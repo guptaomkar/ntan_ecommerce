@@ -49,6 +49,7 @@ const productSchema = z.object({
   colors: z.array(z.string()).min(1, { message: "At least one color is required" }),
   variantType: z.enum(["size", "weight", "screenSize", "sizeInches"]),
   variants: z.array(z.string()).min(1, { message: "At least one variant option is required" }),
+  stock: z.coerce.number().int().min(0, { message: "Stock must be a non-negative number" }).default(0),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -97,6 +98,7 @@ const AdminAddProduct = () => {
       colors: [],
       variantType: "size",
       variants: [],
+      stock: 10, // Default stock value
     },
   });
 
@@ -309,6 +311,7 @@ const AdminAddProduct = () => {
         variantType: data.variantType,
         variants: data.variants,
         variantImages: groupedImages,
+        stock: data.stock,
       };
       
       // Initialize the category array if it doesn't exist
@@ -896,6 +899,30 @@ const AdminAddProduct = () => {
                     )}
                   />
                 </div>
+                
+                {/* Stock Field */}
+                <FormField
+                  control={form.control}
+                  name="stock"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Number of Stock*</FormLabel>
+                      <FormDescription>
+                        Enter the available quantity of this product
+                      </FormDescription>
+                      <FormControl>
+                        <Input 
+                          type="number" 
+                          min="0"
+                          step="1"
+                          placeholder="10"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 
                 <div className="flex justify-end space-x-4">
                   <Button 

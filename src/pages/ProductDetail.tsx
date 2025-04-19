@@ -350,6 +350,18 @@ const ProductDetail = () => {
   }, [selectedColor, selectedVariant, product.variantImages]);
   
   const handleAddToCart = () => {
+    // Check if product is in stock
+    if (product.stock <= 0) {
+      toast.error(`Sorry, ${product.name} is out of stock`);
+      return;
+    }
+    
+    // Check if adding another quantity would exceed stock
+    if (quantity > product.stock) {
+      toast.error(`Sorry, only ${product.stock} items available in stock`);
+      return;
+    }
+    
     const cartProduct = {
       ...product,
       image: product.images[selectedImage], // Use selected image as the cart display image
@@ -414,7 +426,7 @@ const ProductDetail = () => {
       <main className="flex-grow py-6 px-4">
         <div className="container mx-auto">
           {/* Breadcrumbs */}
-          <nav className="mb-6 flex items-center text-sm">
+          {/* <nav className="mb-6 flex items-center text-sm">
             <Link to="/" className="text-gray-500 hover:text-joy-red">Home</Link>
             <ChevronRight className="h-4 w-4 mx-2 text-gray-400" />
             <Link to="/shop" className="text-gray-500 hover:text-joy-red">Shop</Link>
@@ -424,12 +436,12 @@ const ProductDetail = () => {
             </Link>
             <ChevronRight className="h-4 w-4 mx-2 text-gray-400" />
             <span className="text-gray-800 font-medium truncate max-w-[150px]">{product.name}</span>
-          </nav>
+          </nav> */}
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
             {/* Product Images */}
-            <div className="space-y-4">
-              <div className="aspect-square overflow-hidden rounded-2xl relative group">
+            <div className="flex flex-col h-[600px]">
+              <div className="flex-1 aspect-square overflow-hidden rounded-2xl relative group">
                 <img 
                   src={product.images[selectedImage]} 
                   alt={product.name} 
@@ -446,7 +458,7 @@ const ProductDetail = () => {
               
               {/* Image thumbnails gallery */}
               {product.images.length > 1 && (
-                <div className="grid grid-cols-4 gap-4">
+                <div className="grid grid-cols-4 gap-4 mt-4">
                   {product.images.map((image, index) => (
                     <button 
                       key={index}
@@ -487,7 +499,15 @@ const ProductDetail = () => {
                     </div>
                     <span className="ml-2 text-gray-600 text-sm">{product.rating} ({reviewCount} reviews)</span>
                   </div>
-                  <span className="text-green-600 text-sm font-medium">In Stock ({product.stock} available)</span>
+                  {product.stock > 0 ? (
+                    <span className="text-green-600 text-sm font-medium">
+                      In Stock ({product.stock} available)
+                    </span>
+                  ) : (
+                    <span className="text-red-600 text-sm font-medium">
+                      Out of Stock
+                    </span>
+                  )}
                 </div>
                 
                 <div className="flex items-center space-x-4 mb-6">
@@ -504,9 +524,9 @@ const ProductDetail = () => {
                 
                 <div className="text-gray-600 mb-2">
                   {/* Show short description (first 150 characters) */}
-                  {product.description.length > 150 
+                  {/* {product.description.length > 150 
                     ? `${product.description.substring(0, 150)}...` 
-                    : product.description}
+                    : product.description} */}
                 </div>
                 
                 {/* Preview Description Button */}
@@ -601,6 +621,11 @@ const ProductDetail = () => {
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+                {product.stock < 10 && product.stock > 0 && (
+                  <p className="text-amber-600 text-xs mt-1">
+                    Only {product.stock} left in stock
+                  </p>
+                )}
               </div>
               
               {/* Action Buttons */}
@@ -614,6 +639,7 @@ const ProductDetail = () => {
                 <Button
                   className="bg-black text-white hover:bg-black/90 flex-1 font-semibold py-2 px-6 rounded-full transition-all duration-300 shadow-md hover:shadow-lg"
                   onClick={handleBuyNow}
+                  disabled={product.stock <= 0}
                 >
                   Buy Now
                 </Button>

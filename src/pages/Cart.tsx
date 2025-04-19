@@ -1,22 +1,61 @@
-
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Trash2, ChevronLeft, ShoppingBag } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Trash2, ChevronLeft, ShoppingBag, AlertCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Product } from "@/components/ProductCard";
 import { useCart } from "@/hooks/use-cart";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 type CartItem = Product & { quantity: number };
 
 const Cart = () => {
-  const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal } = useCart();
+  const navigate = useNavigate();
+  const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, checkout, isStockAvailable } = useCart();
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
+  
+  // Check for stock issues on mount and when cart changes
+  useEffect(() => {
+    const warnings: {[key: string]: boolean} = {};
+    cartItems.forEach(item => {
+      warnings[item.id.toString()] = !isStockAvailable(item.id, item.quantity);
+    });
+    setStockWarnings(warnings);
+  }, [cartItems, isStockAvailable]);
   
   const subtotal = cartTotal;
   const shipping = subtotal > 0 ? 10.00 : 0;
   const tax = subtotal * 0.07;
   const total = subtotal + shipping + tax;
+  
+  const handleCheckout = () => {
+    // Open confirmation modal
+    setIsCheckoutModalOpen(true);
+  };
+  
+  const processCheckout = () => {
+    const success = checkout();
+    setIsCheckoutModalOpen(false);
+    
+    if (success === true) {
+      // Navigate to confirmation page or home
+      setTimeout(() => {
+        navigate("/");
+      }, 1500);
+    }
+  };
+  
+  const hasStockIssues = Object.values(stockWarnings).some(warning => warning);
   
   return (
     <div className="min-h-screen flex flex-col">
@@ -41,6 +80,14 @@ const Cart = () => {
               {/* Cart Items */}
               <div className="lg:col-span-2">
                 <div className="bg-white rounded-lg shadow-sm p-6">
+                  {hasStockIssues && (
+                    <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md flex items-start">
+                      <AlertCircle className="h-5 w-5 text-yellow-500 mr-2 mt-0.5 flex-shrink-0" />
+                      <p className="text-sm text-yellow-700">
+                        Some items in your cart have stock issues. Please review before checkout.
+                      </p>
+                    </div>
+                  )}
                   <div className="overflow-x-auto">
                     <table className="w-full">
                       <thead>
@@ -54,7 +101,7 @@ const Cart = () => {
                       </thead>
                       <tbody>
                         {cartItems.map((item) => (
-                          <tr key={item.id} className="border-b">
+                          <tr key={item.id} className={`border-b ${stockWarnings[item.id.toString()] ? 'bg-red-50' : ''}`}>
                             <td className="py-4 px-2">
                               <div className="flex items-center">
                                 <img 
@@ -65,6 +112,11 @@ const Cart = () => {
                                 <div>
                                   <h3 className="font-medium">{item.name}</h3>
                                   <p className="text-sm text-gray-500">{item.category}</p>
+                                  {stockWarnings[item.id.toString()] && (
+                                    <p className="text-xs text-red-600 mt-1">
+                                      Insufficient stock available
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             </td>
@@ -81,7 +133,10 @@ const Cart = () => {
                                 </div>
                                 <button 
                                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                  className="w-8 h-8 flex items-center justify-center border rounded-r"
+                                  className={`w-8 h-8 flex items-center justify-center border rounded-r ${
+                                    !isStockAvailable(item.id, item.quantity + 1) ? 'opacity-50 cursor-not-allowed' : ''
+                                  }`}
+                                  disabled={!isStockAvailable(item.id, item.quantity + 1)}
                                 >
                                   +
                                 </button>
@@ -139,15 +194,51 @@ const Cart = () => {
                       </div>
                     </div>
                   </div>
-                  <Button className="w-full mt-6 bg-joy-red hover:bg-joy-red/90">
+                  <Button 
+                    className="w-full mt-6 bg-joy-red hover:bg-joy-red/90"
+                    onClick={handleCheckout}
+                    disabled={hasStockIssues || cartItems.length === 0}
+                  >
                     Proceed to Checkout
                   </Button>
+                  {hasStockIssues && (
+                    <p className="text-xs text-red-600 mt-2 text-center">
+                      Please resolve stock issues before checkout
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
           )}
         </div>
       </main>
+      
+      {/* Checkout Confirmation Modal */}
+      <Dialog open={isCheckoutModalOpen} onOpenChange={setIsCheckoutModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Complete Your Purchase</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to complete this purchase? Your cart contains {totalItems} item(s) for a total of ${total.toFixed(2)}.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setIsCheckoutModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-joy-red hover:bg-joy-red/90"
+              onClick={processCheckout}
+            >
+              Complete Purchase
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
       <Footer />
     </div>
   );
