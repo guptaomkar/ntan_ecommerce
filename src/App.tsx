@@ -24,6 +24,8 @@ import TrackOrder from "./pages/account/TrackOrder";
 import HelpCenter from "./pages/account/HelpCenter";
 import Wishlist from "./pages/account/Wishlist";
 import ProfileInfo from "./pages/account/ProfileInfo";
+import Addresses from "./pages/account/Addresses";
+import PanCard from "./pages/account/PanCard";
 
 const queryClient = new QueryClient();
 
@@ -52,6 +54,8 @@ const App = () => (
                 <Route path="/account" element={<UserDashboard />} />
                 <Route path="/account/wishlist" element={<Wishlist />} />
                 <Route path="/account/profile" element={<ProfileInfo />} />
+                <Route path="/account/addresses" element={<Addresses />} />
+                <Route path="/account/pan" element={<PanCard />} />
                 <Route path="/track-order" element={<TrackOrder />} />
                 <Route path="/help" element={<HelpCenter />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
