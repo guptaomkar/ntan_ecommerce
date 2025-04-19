@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
@@ -42,8 +41,7 @@ const Login = () => {
   const onSubmit = (data: FormValues) => {
     console.log("Login form data:", data);
     
-    // For demo purposes, we'll simulate a successful login and set admin status
-    setTimeout(() => {
+    try {
       // Store login state and admin status in localStorage
       localStorage.setItem("isLoggedIn", "true");
       
@@ -51,18 +49,39 @@ const Login = () => {
       const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
       localStorage.setItem("isAdmin", isAdmin ? "true" : "false");
       
+      // Check if productsData exists, if not initialize with empty array
+      if (!localStorage.getItem("productsData")) {
+        localStorage.setItem("productsData", JSON.stringify([]));
+        console.log("Initialized empty productsData in localStorage");
+      }
+      
+      // Check if products exists, if not initialize with empty object
+      if (!localStorage.getItem("products")) {
+        localStorage.setItem("products", JSON.stringify({}));
+        console.log("Initialized empty products in localStorage");
+      }
+      
       toast({
         title: "Success!",
         description: "You have been logged in successfully.",
       });
       
+      console.log("Login successful, isAdmin:", isAdmin);
+      
       // Redirect admin users to admin dashboard, others to homepage
       if (isAdmin) {
-        navigate("/admin");
+        setTimeout(() => navigate("/admin"), 500);
       } else {
-        navigate("/");
+        setTimeout(() => navigate("/"), 500);
       }
-    }, 1000);
+    } catch (error) {
+      console.error("Login error:", error);
+      toast({
+        title: "Error",
+        description: "There was a problem logging in. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   return (

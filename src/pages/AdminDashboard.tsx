@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChartPie, Users, Package, ShoppingCart, BarChart, Calendar, Search, PackagePlus } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -73,46 +73,70 @@ const AdminDashboard = () => {
   const [products, setProducts] = useState<any>({});
   
   useEffect(() => {
-    const loginStatus = localStorage.getItem("isLoggedIn") === "true";
-    const adminStatus = localStorage.getItem("isAdmin") === "true";
-    
-    setIsLoggedIn(loginStatus);
-    setIsAdmin(adminStatus);
-    
-    if (!loginStatus || !isAdmin) {
+    try {
+      const loginStatus = localStorage.getItem("isLoggedIn") === "true";
+      const adminStatus = localStorage.getItem("isAdmin") === "true";
+      
+      console.log("Admin Dashboard - Login status:", loginStatus, "Admin status:", adminStatus);
+      
+      setIsLoggedIn(loginStatus);
+      setIsAdmin(adminStatus);
+      
+      if (!loginStatus || !adminStatus) {
+        console.log("Redirecting to login - not logged in or not admin");
+        navigate("/login");
+      }
+    } catch (error) {
+      console.error("Error checking login status:", error);
       navigate("/login");
     }
   }, [navigate]);
   
   useEffect(() => {
-    // Get admin-added products from localStorage
-    const productsDataString = localStorage.getItem("productsData");
-    
-    if (productsDataString) {
-      try {
-        const adminProducts = JSON.parse(productsDataString);
-        
-        // Organize products by category
-        const productsByCategory: Record<string, any[]> = {};
-        
-        adminProducts.forEach((product: any) => {
-          if (product.category) {
-            if (!productsByCategory[product.category]) {
-              productsByCategory[product.category] = [];
-            }
-            productsByCategory[product.category].push(product);
+    try {
+      // Get admin-added products from localStorage
+      const productsDataString = localStorage.getItem("productsData");
+      console.log("Admin Dashboard - Fetching products data:", productsDataString);
+      
+      if (productsDataString) {
+        try {
+          const adminProducts = JSON.parse(productsDataString);
+          
+          if (!Array.isArray(adminProducts)) {
+            console.error("Admin products data is not an array");
+            setProducts({});
+            return;
           }
-        });
-        
-        setProducts(productsByCategory);
-        // Also store in the "products" key for backwards compatibility
-        localStorage.setItem("products", JSON.stringify(productsByCategory));
-      } catch (error) {
-        console.error("Error parsing admin products:", error);
+          
+          console.log("Admin Dashboard - Found", adminProducts.length, "products");
+          
+          // Organize products by category
+          const productsByCategory: Record<string, any[]> = {};
+          
+          adminProducts.forEach((product: any) => {
+            if (product && product.category) {
+              if (!productsByCategory[product.category]) {
+                productsByCategory[product.category] = [];
+              }
+              productsByCategory[product.category].push(product);
+            }
+          });
+          
+          setProducts(productsByCategory);
+          // Also store in the "products" key for backwards compatibility
+          localStorage.setItem("products", JSON.stringify(productsByCategory));
+        } catch (error) {
+          console.error("Error parsing admin products:", error);
+          setProducts({});
+        }
+      } else {
+        console.log("No admin-added products found, initializing empty products");
+        // Initialize empty products data if it doesn't exist
+        localStorage.setItem("productsData", JSON.stringify([]));
         setProducts({});
       }
-    } else {
-      console.log("No admin-added products found");
+    } catch (error) {
+      console.error("Error in products useEffect:", error);
       setProducts({});
     }
   }, []);
@@ -120,7 +144,7 @@ const AdminDashboard = () => {
   const metrics = {
     totalSales: "$78,650",
     totalOrders: 1254,
-    totalProducts: 86,
+    totalProducts: Object.values(products).flat().length,
     totalUsers: 3720
   };
 
@@ -133,6 +157,21 @@ const AdminDashboard = () => {
     }
     return allProducts;
   };
+
+  const categorySalesData = useMemo(() => {
+    const result = [];
+    
+    for (const categoryKey in products) {
+      if (products[categoryKey] && Array.isArray(products[categoryKey])) {
+        result.push({
+          name: categoryKey,
+          value: products[categoryKey].length,
+        });
+      }
+    }
+    
+    return result.sort((a, b) => b.value - a.value);
+  }, [products]);
 
   const filteredProducts = searchTerm 
     ? getAllProducts().filter(product => 
@@ -317,31 +356,37 @@ const AdminDashboard = () => {
               
               <Card>
                 <CardHeader>
-                  <CardTitle>Sales by Category</CardTitle>
+                  <CardTitle>Products by Category</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="h-[300px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={categorySalesData}
-                          cx="50%"
-                          cy="50%"
-                          labelLine={false}
-                          outerRadius={80}
-                          fill="#8884d8"
-                          dataKey="value"
-                          label={({name, percent}) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                        >
-                          {categorySalesData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(value) => `$${value}`} />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
+                  {categorySalesData.length > 0 ? (
+                    <div className="h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={categorySalesData}
+                            cx="50%"
+                            cy="50%"
+                            labelLine={false}
+                            outerRadius={80}
+                            fill="#8884d8"
+                            dataKey="value"
+                            label={({name, percent}) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                          >
+                            {categorySalesData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value) => `${value} products`} />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div className="h-[300px] flex items-center justify-center">
+                      <p className="text-gray-500">No categories with products to display</p>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
