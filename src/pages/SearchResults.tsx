@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Filter, Star, ArrowUpDown, Check } from "lucide-react";
+import { ChevronRight, Filter, Star, ArrowUpDown, Check, Trash2, AlertCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,14 @@ import {
   SheetClose,
 } from "@/components/ui/sheet";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -32,6 +40,7 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { toast } from "sonner";
 
 // Define product type
 interface Product {
@@ -73,12 +82,24 @@ const SearchResults = () => {
   
   // Filter states
   const [filteredResults, setFilteredResults] = useState<Product[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 2500]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number>(0);
   const [availability, setAvailability] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("relevance");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  
+  // Delete confirmation dialog state
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  
+  // Check if user is admin
+  useEffect(() => {
+    const adminStatus = localStorage.getItem("isAdmin") === "true";
+    setIsAdmin(adminStatus);
+  }, []);
   
   // Get all products function (same as in Navbar)
   const getAllProducts = (): Product[] => {
@@ -111,10 +132,69 @@ const SearchResults = () => {
     console.log("SearchResults - No admin products found, returning empty array");
     return [];
   };
+  
+  // Load products
+  useEffect(() => {
+    const products = getAllProducts();
+    setAllProducts(products);
+  }, []);
+
+  // Handle product deletion
+  const handleDeleteClick = (e: React.MouseEvent, product: Product) => {
+    e.stopPropagation(); // Prevent navigating to product detail
+    setProductToDelete(product);
+    setIsDeleteDialogOpen(true);
+  };
+  
+  // Confirm product deletion
+  const confirmDeleteProduct = () => {
+    if (!productToDelete) return;
+    
+    try {
+      // Remove from productsData
+      const productsDataString = localStorage.getItem("productsData");
+      if (productsDataString) {
+        let productsData = JSON.parse(productsDataString);
+        productsData = productsData.filter((p: Product) => 
+          p.id.toString() !== productToDelete.id.toString()
+        );
+        localStorage.setItem("productsData", JSON.stringify(productsData));
+      }
+      
+      // Remove from products by category
+      const productsString = localStorage.getItem("products");
+      if (productsString) {
+        const products = JSON.parse(productsString);
+        
+        // Iterate through categories to find and remove the product
+        Object.keys(products).forEach(category => {
+          products[category] = products[category].filter(
+            (p: Product) => p.id.toString() !== productToDelete.id.toString()
+          );
+        });
+        
+        localStorage.setItem("products", JSON.stringify(products));
+      }
+      
+      // Update allProducts state and refilter results
+      const updatedProducts = allProducts.filter(
+        p => p.id.toString() !== productToDelete.id.toString()
+      );
+      setAllProducts(updatedProducts);
+      
+      // Show success toast
+      toast.success(`${productToDelete.name} has been deleted successfully`);
+      
+      // Close the dialog
+      setIsDeleteDialogOpen(false);
+      setProductToDelete(null);
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      toast.error("Failed to delete product. Please try again.");
+    }
+  };
 
   // Get all available categories from products
-  const allProducts = getAllProducts();
-  console.log("SearchResults - All products to search through:", allProducts);
   const categories = Array.from(new Set(allProducts.map(product => product.category)));
   
   // Handle search and filtering
@@ -122,7 +202,7 @@ const SearchResults = () => {
     // Scroll to top when component mounts or query changes
     window.scrollTo(0, 0);
     
-    let results = allProducts;
+    let results = [...allProducts];
     console.log("SearchResults - Initial results:", results);
     console.log("SearchResults - Search query:", query);
     
@@ -212,7 +292,7 @@ const SearchResults = () => {
     
     console.log("SearchResults - Final filtered results:", results);
     setFilteredResults(results);
-  }, [query, selectedCategories, priceRange, minRating, availability, sortBy]);
+  }, [query, selectedCategories, priceRange, minRating, availability, sortBy, allProducts]);
   
   // Handler for category selection in filters
   const handleCategoryChange = (category: string) => {
@@ -556,9 +636,19 @@ const SearchResults = () => {
                 {filteredResults.map((product) => (
                   <div 
                     key={product.id} 
-                    className="bg-white rounded-lg border overflow-hidden hover:shadow-md transition-shadow cursor-pointer"
-                    onClick={() => handleProductClick(product.id as number)}
+                    className="bg-white rounded-lg border overflow-hidden hover:shadow-md transition-shadow cursor-pointer relative"
+                    onClick={() => handleProductClick(product.id)}
                   >
+                    {/* Add Delete Button for admins */}
+                    {isAdmin && (
+                      <button
+                        className="absolute top-2 right-2 bg-white/80 hover:bg-red-100 p-1.5 rounded-full text-red-500 hover:text-red-700 z-10 transition-colors"
+                        onClick={(e) => handleDeleteClick(e, product)}
+                        aria-label="Delete product"
+                      >
+                        <Trash2 className="h-5 w-5" />
+                      </button>
+                    )}
                     <div className="aspect-square overflow-hidden">
                       <img 
                         src={product.image} 
@@ -598,6 +688,32 @@ const SearchResults = () => {
           </div>
         </div>
       </main>
+      
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm Deletion</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete <strong>{productToDelete?.name}</strong>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-start space-x-2 bg-amber-50 p-3 rounded-md border border-amber-200">
+            <AlertCircle className="h-5 w-5 text-amber-500 mt-0.5 flex-shrink-0" />
+            <p className="text-sm text-amber-700">
+              Permanently deleting this product will remove it from all areas of the system, including any active carts that contain it.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDeleteProduct}>
+              Delete Product
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       
       <Footer />
     </div>

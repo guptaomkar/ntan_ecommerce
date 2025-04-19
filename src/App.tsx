@@ -1,4 +1,3 @@
-
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +17,7 @@ import AdminProducts from "./pages/AdminProducts";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import SearchResults from "./pages/SearchResults";
+import AdminEditProduct from "./pages/AdminEditProduct";
 
 const queryClient = new QueryClient();
 
@@ -38,6 +38,7 @@ const App = () => (
               <Route path="/admin/categories" element={<AdminCategories />} />
               <Route path="/admin/products" element={<AdminProducts />} />
               <Route path="/admin/add-product" element={<AdminAddProduct />} />
+              <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/search" element={<SearchResults />} />
