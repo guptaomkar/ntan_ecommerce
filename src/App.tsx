@@ -18,6 +18,9 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import SearchResults from "./pages/SearchResults";
 import AdminEditProduct from "./pages/AdminEditProduct";
+import UserDashboard from "./pages/UserDashboard";
+import TrackOrder from "./pages/account/TrackOrder";
+import HelpCenter from "./pages/account/HelpCenter";
 
 const queryClient = new QueryClient();
 
@@ -42,6 +45,9 @@ const App = () => (
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/search" element={<SearchResults />} />
+              <Route path="/account" element={<UserDashboard />} />
+              <Route path="/track-order" element={<TrackOrder />} />
+              <Route path="/help" element={<HelpCenter />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>

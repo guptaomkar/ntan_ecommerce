@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Menu, X, ShoppingCart, Search, User, LogIn, UserPlus, GanttChart, LogOut } from "lucide-react";
+import { Menu, X, ShoppingCart, Search, User, LogIn, UserPlus, GanttChart, LogOut, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,7 @@ const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [userName, setUserName] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
@@ -43,9 +44,11 @@ const Navbar = () => {
   useEffect(() => {
     const loginStatus = localStorage.getItem("isLoggedIn") === "true";
     const adminStatus = localStorage.getItem("isAdmin") === "true";
+    const storedUserName = localStorage.getItem("userName");
     
     setIsLoggedIn(loginStatus);
     setIsAdmin(adminStatus);
+    setUserName(storedUserName || "User");
   }, []);
 
   const handleLogout = () => {
@@ -253,7 +256,7 @@ const Navbar = () => {
                   <Button variant="ghost" size="icon" className="rounded-full">
                     <Avatar className="h-8 w-8">
                       <AvatarFallback className="bg-joy-red text-white">
-                        JD
+                        {userName ? userName.substring(0, 2).toUpperCase() : "JD"}
                       </AvatarFallback>
                     </Avatar>
                   </Button>
@@ -274,7 +277,8 @@ const Navbar = () => {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link to="/orders" className="flex items-center">
+                    <Link to="/account" className="flex items-center">
+                      <ShoppingBag className="mr-2 h-4 w-4" />
                       <span>My Orders</span>
                     </Link>
                   </DropdownMenuItem>

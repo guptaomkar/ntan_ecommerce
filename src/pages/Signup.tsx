@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
@@ -55,14 +54,26 @@ const Signup = () => {
   const onSubmit = (data: FormValues) => {
     console.log("Signup form data:", data);
     
-    // For demo purposes, we'll simulate a successful registration
-    setTimeout(() => {
+    try {
+      // Store user information for demo purposes
+      localStorage.setItem("userName", data.name);
+      
+      // For demo purposes, we'll simulate a successful registration
       toast({
         title: "Account created!",
         description: "Your account has been created successfully.",
       });
-      navigate("/login");
-    }, 1000);
+      
+      // Navigate to login after a short delay
+      setTimeout(() => navigate("/login"), 1000);
+    } catch (error) {
+      console.error("Signup error:", error);
+      toast({
+        title: "Error",
+        description: "There was a problem creating your account. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   return (

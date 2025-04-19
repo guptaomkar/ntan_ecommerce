@@ -1,0 +1,456 @@
+import { useState, useEffect } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import {
+  ShoppingBag,
+  User,
+  CreditCard,
+  Gift,
+  Home,
+  LogOut,
+  ChevronRight,
+  Heart,
+  Bell,
+  Star,
+  Tag,
+  Map,
+  FileText,
+  Smartphone,
+  HelpCircle,
+  Truck,
+  Info
+} from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { useToast } from "@/hooks/use-toast";
+
+const UserDashboard = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userName, setUserName] = useState("User");
+  const [activeTab, setActiveTab] = useState("orders");
+
+  useEffect(() => {
+    // Check if user is logged in
+    const loginStatus = localStorage.getItem("isLoggedIn") === "true";
+    if (!loginStatus) {
+      toast({
+        variant: "destructive",
+        title: "Please login",
+        description: "You need to be logged in to access your account.",
+      });
+      navigate("/login");
+      return;
+    }
+    
+    // Set login status and get user info
+    setIsLoggedIn(loginStatus);
+    const storedUserName = localStorage.getItem("userName");
+    if (storedUserName) {
+      setUserName(storedUserName);
+    }
+  }, [navigate, toast]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("isLoggedIn");
+    localStorage.removeItem("isAdmin");
+    localStorage.removeItem("userName");
+    setIsLoggedIn(false);
+    navigate("/");
+    toast({
+      title: "Logged out",
+      description: "You have been successfully logged out.",
+    });
+  };
+
+  if (!isLoggedIn) {
+    return <div>Redirecting to login...</div>;
+  }
+
+  return (
+    <>
+      <Navbar />
+      <main className="container mx-auto px-4 py-8 max-w-7xl">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold">My Account</h1>
+          <p className="text-gray-600">Hello, {userName}</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          {/* Sidebar for Desktop */}
+          <div className="hidden md:block">
+            <Card className="sticky top-24">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-3">
+                  <Avatar className="h-10 w-10">
+                    <AvatarFallback className="bg-joy-red text-white">
+                      {userName.substring(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="font-medium">{userName}</p>
+                    <p className="text-sm text-gray-500">Customer</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="pb-6 pt-0">
+                <nav className="space-y-1">
+                  <Button
+                    variant={activeTab === "orders" ? "default" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => setActiveTab("orders")}
+                  >
+                    <ShoppingBag className="mr-2 h-4 w-4" />
+                    My Orders
+                  </Button>
+                  <Button
+                    variant={activeTab === "account" ? "default" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => setActiveTab("account")}
+                  >
+                    <User className="mr-2 h-4 w-4" />
+                    Account Settings
+                  </Button>
+                  <Button
+                    variant={activeTab === "payments" ? "default" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => setActiveTab("payments")}
+                  >
+                    <CreditCard className="mr-2 h-4 w-4" />
+                    Payments
+                  </Button>
+                  <Button
+                    variant={activeTab === "stuff" ? "default" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => setActiveTab("stuff")}
+                  >
+                    <Gift className="mr-2 h-4 w-4" />
+                    My Stuff
+                  </Button>
+                  <Separator className="my-2" />
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
+                    onClick={handleLogout}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Logout
+                  </Button>
+                </nav>
+              </CardContent>
+              <CardFooter className="bg-gray-50 rounded-b-lg px-6 py-4">
+                <div className="space-y-3 w-full">
+                  <h4 className="text-sm font-medium">Frequently Visited</h4>
+                  <div className="grid grid-cols-2 gap-2 w-full">
+                    <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
+                      <Link to="/track-order">
+                        <Truck className="mr-1 h-3 w-3" />
+                        Track Order
+                      </Link>
+                    </Button>
+                    <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
+                      <Link to="/help">
+                        <HelpCircle className="mr-1 h-3 w-3" />
+                        Help Center
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+              </CardFooter>
+            </Card>
+          </div>
+
+          {/* Mobile Tabs */}
+          <div className="md:hidden mb-6">
+            <Tabs
+              defaultValue="orders"
+              value={activeTab}
+              onValueChange={setActiveTab}
+              className="w-full"
+            >
+              <TabsList className="grid w-full grid-cols-4">
+                <TabsTrigger value="orders">Orders</TabsTrigger>
+                <TabsTrigger value="account">Account</TabsTrigger>
+                <TabsTrigger value="payments">Payments</TabsTrigger>
+                <TabsTrigger value="stuff">My Stuff</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+
+          {/* Main Content Area */}
+          <div className="md:col-span-3">
+            {/* Orders Tab */}
+            {activeTab === "orders" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <ShoppingBag className="mr-2 h-5 w-5" />
+                    My Orders
+                  </CardTitle>
+                  <CardDescription>
+                    Track, view, and manage your order history
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-col items-center justify-center py-12 text-center">
+                    <div className="rounded-full bg-gray-100 p-6 mb-4">
+                      <ShoppingBag className="h-10 w-10 text-gray-400" />
+                    </div>
+                    <h3 className="text-lg font-medium mb-2">No orders yet</h3>
+                    <p className="text-gray-500 mb-4">Items you purchase will appear here</p>
+                    <Button className="bg-joy-red hover:bg-joy-red/90" asChild>
+                      <Link to="/">Continue Shopping</Link>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Account Settings Tab */}
+            {activeTab === "account" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <User className="mr-2 h-5 w-5" />
+                    Account Settings
+                  </CardTitle>
+                  <CardDescription>
+                    Manage your personal information and preferences
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="border rounded-lg overflow-hidden">
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/profile")}
+                      >
+                        <div className="flex items-center">
+                          <User className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">Profile Information</h3>
+                            <p className="text-sm text-gray-500">Manage your personal details</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/addresses")}
+                      >
+                        <div className="flex items-center">
+                          <Home className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">Manage Addresses</h3>
+                            <p className="text-sm text-gray-500">Add, edit, or remove delivery addresses</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/pan")}
+                      >
+                        <div className="flex items-center">
+                          <FileText className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">PAN Card Information</h3>
+                            <p className="text-sm text-gray-500">Add or update your PAN details</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Payments Tab */}
+            {activeTab === "payments" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <CreditCard className="mr-2 h-5 w-5" />
+                    Payments
+                  </CardTitle>
+                  <CardDescription>
+                    Manage your payment methods and options
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="border rounded-lg overflow-hidden">
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/gift-cards")}
+                      >
+                        <div className="flex items-center">
+                          <Gift className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">Gift Cards</h3>
+                            <p className="text-sm text-gray-500">View and redeem gift cards</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/upi")}
+                      >
+                        <div className="flex items-center">
+                          <Smartphone className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">Saved UPI</h3>
+                            <p className="text-sm text-gray-500">Manage your saved UPI payment options</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/cards")}
+                      >
+                        <div className="flex items-center">
+                          <CreditCard className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">Saved Cards</h3>
+                            <p className="text-sm text-gray-500">Manage your saved credit/debit cards</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* My Stuff Tab */}
+            {activeTab === "stuff" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Gift className="mr-2 h-5 w-5" />
+                    My Stuff
+                  </CardTitle>
+                  <CardDescription>
+                    Manage your wishlist, reviews, coupons, and notifications
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="border rounded-lg overflow-hidden">
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/coupons")}
+                      >
+                        <div className="flex items-center">
+                          <Tag className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">My Coupons</h3>
+                            <p className="text-sm text-gray-500">View and use your available coupons</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline" className="text-green-600 bg-green-50 border-green-200">4 Active</Badge>
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/reviews")}
+                      >
+                        <div className="flex items-center">
+                          <Star className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">My Reviews & Ratings</h3>
+                            <p className="text-sm text-gray-500">Manage your product reviews</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/notifications")}
+                      >
+                        <div className="flex items-center">
+                          <Bell className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">All Notifications</h3>
+                            <p className="text-sm text-gray-500">Manage your notifications and alerts</p>
+                          </div>
+                        </div>
+                        <Badge className="bg-joy-red">3</Badge>
+                      </div>
+                      <Separator />
+                      <div 
+                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/wishlist")}
+                      >
+                        <div className="flex items-center">
+                          <Heart className="h-5 w-5 mr-3 text-gray-500" />
+                          <div>
+                            <h3 className="font-medium">My Wishlist</h3>
+                            <p className="text-sm text-gray-500">View and manage your saved items</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline">12 items</Badge>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Mobile Only: Frequent Links and Logout */}
+            <div className="md:hidden mt-6 space-y-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Frequently Visited</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button variant="outline" size="sm" className="justify-start" asChild>
+                      <Link to="/track-order">
+                        <Truck className="mr-2 h-4 w-4" />
+                        Track Order
+                      </Link>
+                    </Button>
+                    <Button variant="outline" size="sm" className="justify-start" asChild>
+                      <Link to="/help">
+                        <HelpCircle className="mr-2 h-4 w-4" />
+                        Help Center
+                      </Link>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+              
+              <Button
+                variant="outline"
+                className="w-full justify-center text-red-600 border-red-200 hover:bg-red-50"
+                onClick={handleLogout}
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Logout
+              </Button>
+            </div>
+          </div>
+        </div>
+      </main>
+      <Footer />
+    </>
+  );
+};
+
+export default UserDashboard; 

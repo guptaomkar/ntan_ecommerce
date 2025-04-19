@@ -49,6 +49,12 @@ const Login = () => {
       const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
       localStorage.setItem("isAdmin", isAdmin ? "true" : "false");
       
+      // Set user name based on email (for demo purposes)
+      const userName = data.email.split('@')[0];
+      // Capitalize first letter of the username
+      const formattedName = userName.charAt(0).toUpperCase() + userName.slice(1);
+      localStorage.setItem("userName", formattedName);
+      
       // Check if productsData exists, if not initialize with empty array
       if (!localStorage.getItem("productsData")) {
         localStorage.setItem("productsData", JSON.stringify([]));
