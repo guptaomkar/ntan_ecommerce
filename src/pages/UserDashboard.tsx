@@ -28,10 +28,12 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { useWishlist } from "@/hooks/use-wishlist";
 
 const UserDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { wishlistItems } = useWishlist();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState("User");
   const [activeTab, setActiveTab] = useState("orders");
@@ -404,7 +406,7 @@ const UserDashboard = () => {
                             <p className="text-sm text-gray-500">View and manage your saved items</p>
                           </div>
                         </div>
-                        <Badge variant="outline">12 items</Badge>
+                        <Badge variant="outline">{wishlistItems.length} items</Badge>
                       </div>
                     </div>
                   </div>

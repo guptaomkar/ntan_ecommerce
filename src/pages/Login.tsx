@@ -45,6 +45,9 @@ const Login = () => {
       // Store login state and admin status in localStorage
       localStorage.setItem("isLoggedIn", "true");
       
+      // Store user email
+      localStorage.setItem("userEmail", data.email);
+      
       // Check if this is an admin email (for demo purposes)
       const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
       localStorage.setItem("isAdmin", isAdmin ? "true" : "false");

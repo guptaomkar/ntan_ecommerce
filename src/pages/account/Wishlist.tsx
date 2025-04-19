@@ -33,7 +33,7 @@ const Wishlist = () => {
     setIsLoggedIn(loginStatus);
   }, [navigate, toast]);
 
-  const handleRemoveFromWishlist = (productId: string) => {
+  const handleRemoveFromWishlist = (productId: string | number) => {
     removeFromWishlist(productId);
     toast({
       title: "Item removed",
@@ -108,7 +108,7 @@ const Wishlist = () => {
                     variant="destructive"
                     size="icon"
                     className="absolute top-2 right-2 w-8 h-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleRemoveFromWishlist(product.id)}
+                    onClick={() => handleRemoveFromWishlist(String(product.id))}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>

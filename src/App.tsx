@@ -22,6 +22,8 @@ import AdminEditProduct from "./pages/AdminEditProduct";
 import UserDashboard from "./pages/UserDashboard";
 import TrackOrder from "./pages/account/TrackOrder";
 import HelpCenter from "./pages/account/HelpCenter";
+import Wishlist from "./pages/account/Wishlist";
+import ProfileInfo from "./pages/account/ProfileInfo";
 
 const queryClient = new QueryClient();
 
@@ -48,6 +50,8 @@ const App = () => (
                 <Route path="/signup" element={<Signup />} />
                 <Route path="/search" element={<SearchResults />} />
                 <Route path="/account" element={<UserDashboard />} />
+                <Route path="/account/wishlist" element={<Wishlist />} />
+                <Route path="/account/profile" element={<ProfileInfo />} />
                 <Route path="/track-order" element={<TrackOrder />} />
                 <Route path="/help" element={<HelpCenter />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
