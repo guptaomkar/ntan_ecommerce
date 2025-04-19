@@ -12,7 +12,8 @@ import {
   Minus,
   ImageIcon,
   Maximize2,
-  X
+  X,
+  FileText
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
@@ -20,6 +21,14 @@ import Footer from "@/components/Footer";
 import ProductDetailReviews from "@/components/ProductDetailReviews";
 import { toast } from "sonner";
 import { useCart } from "@/hooks/use-cart";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
 
 // Define a unified Product interface
 interface Product {
@@ -33,7 +42,10 @@ interface Product {
   image?: string; // Some products may have a single image property
   defaultImageIndex?: number; // Index of the default image
   colors: string[];
-  sizes: string[];
+  sizes?: string[]; // Made optional
+  variantType?: 'size' | 'weight' | 'screenSize' | 'sizeInches'; // New field
+  variants?: string[]; // New field for variant options
+  variantImages?: Record<string, Record<string, string[]>>; // Images organized by color and variant
   rating: number;
   reviewCount: number;
   stock: number;
@@ -151,15 +163,46 @@ const ImageModal = ({
   );
 };
 
+// Description Preview Modal Component
+const DescriptionPreviewModal = ({ 
+  isOpen, 
+  description,
+  onClose
+}: { 
+  isOpen: boolean; 
+  description: string;
+  onClose: () => void;
+}) => {
+  if (!isOpen) return null;
+  
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Product Description</DialogTitle>
+        </DialogHeader>
+        <div className="mt-4 max-h-[60vh] overflow-y-auto">
+          <p className="text-gray-700 whitespace-pre-line">{description}</p>
+        </div>
+        <DialogClose className="absolute top-4 right-4" onClick={onClose}>
+          <X className="h-4 w-4" />
+          <span className="sr-only">Close</span>
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const ProductDetail = () => {
   const { id } = useParams();
   const [product, setProduct] = useState<Product>(productData);
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedColor, setSelectedColor] = useState(product.colors[0]);
-  const [selectedSize, setSelectedSize] = useState(product.sizes[2]);
+  const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [quantity, setQuantity] = useState(1);
   const [reviewCount, setReviewCount] = useState(0);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [isDescriptionModalOpen, setIsDescriptionModalOpen] = useState(false);
   const { addToCart } = useCart();
   
   // Load product data from localStorage or use mock data
@@ -207,7 +250,12 @@ const ProductDetail = () => {
             images: productImages,
             defaultImageIndex: initialSelectedImage,
             colors: foundProduct.colors || ["Default"],
-            sizes: foundProduct.sizes || ["S", "M", "L"],
+            // Handle the new variant structure
+            variantType: foundProduct.variantType,
+            variants: foundProduct.variants,
+            variantImages: foundProduct.variantImages,
+            // Keep backward compatibility with old size structure
+            sizes: !foundProduct.variantType && foundProduct.sizes ? foundProduct.sizes : undefined,
             rating: foundProduct.rating || 5,
             reviewCount: 0, // Will be updated from reviews data
             stock: foundProduct.stock || 10,
@@ -216,6 +264,14 @@ const ProductDetail = () => {
           
           setProduct(enrichedProduct);
           setSelectedImage(initialSelectedImage);
+          
+          // Initialize selected variant based on product variant structure
+          if (enrichedProduct.variants && enrichedProduct.variants.length > 0) {
+            setSelectedVariant(enrichedProduct.variants[0]);
+          } else if (enrichedProduct.sizes && enrichedProduct.sizes.length > 0) {
+            // Backward compatibility with old size structure
+            setSelectedVariant(enrichedProduct.sizes[0]);
+          }
           
           // Load reviews count for this product
           loadReviewsCount(id.toString());
@@ -261,22 +317,44 @@ const ProductDetail = () => {
     window.scrollTo(0, 0);
   }, []);
   
-  // Update selected color and size when product changes
+  // Update selected color and variant when product changes
   useEffect(() => {
     if (product.colors && product.colors.length > 0) {
       setSelectedColor(product.colors[0]);
     }
-    if (product.sizes && product.sizes.length > 0) {
-      setSelectedSize(product.sizes[1]);
+    
+    // Set variant based on product structure
+    if (product.variants && product.variants.length > 0) {
+      setSelectedVariant(product.variants[0]);
+    } else if (product.sizes && product.sizes.length > 0) {
+      setSelectedVariant(product.sizes[0]);
     }
   }, [product]);
+  
+  // Update product image when color or variant changes
+  useEffect(() => {
+    // If product has variantImages structure, try to update the displayed image
+    if (
+      product.variantImages && 
+      product.variantImages[selectedColor] && 
+      product.variantImages[selectedColor][selectedVariant] &&
+      product.variantImages[selectedColor][selectedVariant].length > 0
+    ) {
+      // Find the image for this color-variant combination in the full product.images array
+      const variantImageUrl = product.variantImages[selectedColor][selectedVariant][0];
+      const imageIndex = product.images.findIndex(img => img === variantImageUrl);
+      if (imageIndex >= 0) {
+        setSelectedImage(imageIndex);
+      }
+    }
+  }, [selectedColor, selectedVariant, product.variantImages]);
   
   const handleAddToCart = () => {
     const cartProduct = {
       ...product,
-      image: product.images[0], // Use first image as the cart display image
+      image: product.images[selectedImage], // Use selected image as the cart display image
       color: selectedColor,
-      size: selectedSize,
+      variant: selectedVariant,
     };
     
     for (let i = 0; i < quantity; i++) {
@@ -306,6 +384,27 @@ const ProductDetail = () => {
   
   const openImageModal = () => {
     setIsImageModalOpen(true);
+  };
+  
+  const openDescriptionModal = () => {
+    setIsDescriptionModalOpen(true);
+  };
+  
+  const getVariantLabel = () => {
+    if (!product.variantType) return "Size";
+    
+    switch (product.variantType) {
+      case "size":
+        return "Size";
+      case "weight":
+        return "Weight";
+      case "screenSize":
+        return "Screen Size";
+      case "sizeInches":
+        return "Size (inches)";
+      default:
+        return "Variant";
+    }
   };
   
   return (
@@ -403,9 +502,23 @@ const ProductDetail = () => {
                   )}
                 </div>
                 
-                <p className="text-gray-600 mb-6">
-                  {product.description}
-                </p>
+                <div className="text-gray-600 mb-2">
+                  {/* Show short description (first 150 characters) */}
+                  {product.description.length > 150 
+                    ? `${product.description.substring(0, 150)}...` 
+                    : product.description}
+                </div>
+                
+                {/* Preview Description Button */}
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="mb-4"
+                  onClick={openDescriptionModal}
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  Preview Description
+                </Button>
               </div>
               
               {/* Color Selection */}
@@ -428,25 +541,45 @@ const ProductDetail = () => {
                 </div>
               </div>
               
-              {/* Size Selection */}
-              <div>
-                <h3 className="font-medium mb-2">Size: <span className="text-gray-600">{selectedSize}</span></h3>
-                <div className="flex flex-wrap gap-3">
-                  {product.sizes.map((size) => (
-                    <button 
-                      key={size}
-                      className={`border px-4 py-2 rounded-full min-w-[45px] text-center transition-all ${
-                        selectedSize === size 
-                          ? "border-joy-red bg-joy-red/5 text-joy-red" 
-                          : "border-gray-300 hover:border-gray-400"
-                      }`}
-                      onClick={() => setSelectedSize(size)}
-                    >
-                      {size}
-                    </button>
-                  ))}
+              {/* Conditional Variant Selection */}
+              {((product.variants && product.variants.length > 0) || (product.sizes && product.sizes.length > 0)) && (
+                <div>
+                  <h3 className="font-medium mb-2">
+                    {getVariantLabel()}: <span className="text-gray-600">{selectedVariant}</span>
+                  </h3>
+                  <div className="flex flex-wrap gap-3">
+                    {/* Show new variants if available */}
+                    {product.variants && product.variants.map((variant) => (
+                      <button 
+                        key={variant}
+                        className={`border px-4 py-2 rounded-full min-w-[45px] text-center transition-all ${
+                          selectedVariant === variant 
+                            ? "border-joy-red bg-joy-red/5 text-joy-red" 
+                            : "border-gray-300 hover:border-gray-400"
+                        }`}
+                        onClick={() => setSelectedVariant(variant)}
+                      >
+                        {variant}
+                      </button>
+                    ))}
+                    
+                    {/* Fallback to old sizes if variants not available */}
+                    {!product.variants && product.sizes && product.sizes.map((size) => (
+                      <button 
+                        key={size}
+                        className={`border px-4 py-2 rounded-full min-w-[45px] text-center transition-all ${
+                          selectedVariant === size
+                            ? "border-joy-red bg-joy-red/5 text-joy-red" 
+                            : "border-gray-300 hover:border-gray-400"
+                        }`}
+                        onClick={() => setSelectedVariant(size)}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
               
               {/* Quantity */}
               <div>
@@ -540,6 +673,13 @@ const ProductDetail = () => {
         onClose={() => setIsImageModalOpen(false)} 
         images={product.images} 
         currentIndex={selectedImage}
+      />
+      
+      {/* Description Preview Modal */}
+      <DescriptionPreviewModal
+        isOpen={isDescriptionModalOpen}
+        description={product.description}
+        onClose={() => setIsDescriptionModalOpen(false)}
       />
       
       <Footer />

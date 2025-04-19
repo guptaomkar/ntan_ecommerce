@@ -20,14 +20,20 @@ import { useCategories } from "@/contexts/CategoryContext";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PackagePlus, X, CheckCircle2, Image as ImageIcon, Plus } from "lucide-react";
+import { PackagePlus, X, CheckCircle2, Image as ImageIcon, Plus, Trash } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Define a product image type
 interface ProductImage {
   url: string;
   isDefault: boolean;
+  colorId?: string;
+  variantId?: string;
 }
+
+// Define the variant type
+type VariantType = "size" | "weight" | "screenSize" | "sizeInches";
 
 // Define the schema for the form
 const productSchema = z.object({
@@ -39,6 +45,10 @@ const productSchema = z.object({
   isSale: z.boolean().default(false),
   isNew: z.boolean().default(false),
   rating: z.coerce.number().min(1).max(5).default(5),
+  // New fields
+  colors: z.array(z.string()).min(1, { message: "At least one color is required" }),
+  variantType: z.enum(["size", "weight", "screenSize", "sizeInches"]),
+  variants: z.array(z.string()).min(1, { message: "At least one variant option is required" }),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -51,6 +61,12 @@ const AdminAddProduct = () => {
   const [productImages, setProductImages] = useState<ProductImage[]>([]);
   const [newImageUrl, setNewImageUrl] = useState("");
   const [imageError, setImageError] = useState("");
+  
+  // New state variables for colors and variants
+  const [newColor, setNewColor] = useState("");
+  const [variantOptions, setVariantOptions] = useState<string[]>([]);
+  const [newVariantOption, setNewVariantOption] = useState("");
+  const [currentColorVariant, setCurrentColorVariant] = useState<{colorId: string, variantId: string} | null>(null);
 
   // Check if user is admin
   useEffect(() => {
@@ -77,10 +93,87 @@ const AdminAddProduct = () => {
       isSale: false,
       isNew: true,
       rating: 5,
+      // New default values
+      colors: [],
+      variantType: "size",
+      variants: [],
     },
   });
 
-  // Handle adding a new image to the collection
+  // Add a color to the product
+  const handleAddColor = () => {
+    if (!newColor.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Please enter a color name",
+      });
+      return;
+    }
+
+    const currentColors = form.getValues("colors");
+    if (currentColors.includes(newColor.trim())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "This color already exists",
+      });
+      return;
+    }
+
+    form.setValue("colors", [...currentColors, newColor.trim()]);
+    setNewColor("");
+  };
+
+  // Remove a color
+  const handleRemoveColor = (colorToRemove: string) => {
+    const currentColors = form.getValues("colors");
+    form.setValue("colors", currentColors.filter(color => color !== colorToRemove));
+    
+    // Remove images associated with this color
+    setProductImages(productImages.filter(img => img.colorId !== colorToRemove));
+  };
+
+  // Add a variant option
+  const handleAddVariantOption = () => {
+    if (!newVariantOption.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Please enter a variant option",
+      });
+      return;
+    }
+
+    const currentVariants = form.getValues("variants");
+    if (currentVariants.includes(newVariantOption.trim())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "This variant option already exists",
+      });
+      return;
+    }
+
+    form.setValue("variants", [...currentVariants, newVariantOption.trim()]);
+    setNewVariantOption("");
+  };
+
+  // Remove a variant option
+  const handleRemoveVariantOption = (variantToRemove: string) => {
+    const currentVariants = form.getValues("variants");
+    form.setValue("variants", currentVariants.filter(variant => variant !== variantToRemove));
+    
+    // Remove images associated with this variant
+    setProductImages(productImages.filter(img => img.variantId !== variantToRemove));
+  };
+
+  // Set the current color-variant combination for image upload
+  const setImageUploadTarget = (colorId: string, variantId: string) => {
+    setCurrentColorVariant({ colorId, variantId });
+  };
+
+  // Handle adding a new image to the collection for a specific color-variant combo
   const handleAddImage = () => {
     // Basic URL validation
     if (!newImageUrl.trim()) {
@@ -93,15 +186,29 @@ const AdminAddProduct = () => {
       return;
     }
     
-    if (productImages.length >= 16) {
-      setImageError("Maximum 16 images allowed");
+    if (productImages.length >= 32) {
+      setImageError("Maximum 32 images allowed");
       return;
     }
     
-    // If this is the first image, make it default
-    const isDefault = productImages.length === 0;
+    // Check if we have a color-variant selection
+    if (!currentColorVariant) {
+      setImageError("Please select a color and variant combination first");
+      return;
+    }
     
-    setProductImages([...productImages, { url: newImageUrl, isDefault }]);
+    // If this is the first image for this color-variant, make it default for this combo
+    const isDefault = !productImages.some(img => 
+      img.colorId === currentColorVariant.colorId && 
+      img.variantId === currentColorVariant.variantId
+    );
+    
+    setProductImages([...productImages, { 
+      url: newImageUrl, 
+      isDefault,
+      colorId: currentColorVariant.colorId,
+      variantId: currentColorVariant.variantId
+    }]);
     setNewImageUrl("");
     setImageError("");
   };
@@ -135,6 +242,24 @@ const AdminAddProduct = () => {
       return;
     }
     
+    // Check if each color-variant combination has at least one image
+    const colorVariantCombos = [];
+    for (const color of data.colors) {
+      for (const variant of data.variants) {
+        colorVariantCombos.push({ color, variant });
+      }
+    }
+    
+    const missingImageCombos = colorVariantCombos.filter(combo => 
+      !productImages.some(img => img.colorId === combo.color && img.variantId === combo.variant)
+    );
+    
+    if (missingImageCombos.length > 0) {
+      const missingCombo = missingImageCombos[0];
+      setImageError(`Missing image for ${missingCombo.color} - ${missingCombo.variant}`);
+      return;
+    }
+    
     setIsSubmitting(true);
     
     try {
@@ -149,7 +274,19 @@ const AdminAddProduct = () => {
       const selectedCategory = categories.find(cat => cat.id === data.categoryId);
       const categoryName = selectedCategory ? selectedCategory.name : data.categoryId;
       
-      // Find the default image
+      // Group images by color and variant
+      const groupedImages: Record<string, Record<string, string[]>> = {};
+      data.colors.forEach(color => {
+        groupedImages[color] = {};
+        data.variants.forEach(variant => {
+          const images = productImages
+            .filter(img => img.colorId === color && img.variantId === variant)
+            .map(img => img.url);
+          groupedImages[color][variant] = images;
+        });
+      });
+      
+      // Find a default image
       const defaultImage = productImages.find(img => img.isDefault)?.url || productImages[0].url;
       
       // Create the new product object
@@ -166,16 +303,21 @@ const AdminAddProduct = () => {
         isSale: data.isSale,
         isNew: data.isNew,
         rating: data.rating,
-        inStock: true // Add inStock property for proper filtering
+        inStock: true, // Add inStock property for proper filtering
+        // New properties
+        colors: data.colors,
+        variantType: data.variantType,
+        variants: data.variants,
+        variantImages: groupedImages,
       };
       
       // Initialize the category array if it doesn't exist
-      if (!allProducts[data.categoryId]) {
-        allProducts[data.categoryId] = [];
+      if (!allProducts[categoryName]) {
+        allProducts[categoryName] = [];
       }
       
       // Add the new product to the category array
-      allProducts[data.categoryId].push(newProduct);
+      allProducts[categoryName].push(newProduct);
       
       // Save all products back to localStorage
       localStorage.setItem("products", JSON.stringify(allProducts));
@@ -316,84 +458,368 @@ const AdminAddProduct = () => {
                   />
                 </div>
                 
-                {/* Product Images Section */}
-                <div className="space-y-4">
-                  <div>
-                    <FormLabel>Product Images* (1-16 images)</FormLabel>
-                    <FormDescription>
-                      Add up to 16 images. One image must be marked as default.
-                    </FormDescription>
-                    
-                    <div className="flex mt-2">
-                      <Input
-                        placeholder="Enter image URL"
-                        value={newImageUrl}
-                        onChange={(e) => {
-                          setNewImageUrl(e.target.value);
-                          setImageError("");
-                        }}
-                        className="flex-1 mr-2"
-                      />
-                      <Button 
-                        type="button" 
-                        onClick={handleAddImage}
-                        disabled={productImages.length >= 16}
-                      >
-                        <Plus className="h-4 w-4 mr-1" /> Add
-                      </Button>
-                    </div>
-                    {imageError && <p className="text-red-500 text-sm mt-1">{imageError}</p>}
-                    
-                    {/* Image Gallery */}
-                    {productImages.length > 0 && (
-                      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                        {productImages.map((image, index) => (
-                          <div 
-                            key={index} 
-                            className={`relative rounded-md overflow-hidden border ${
-                              image.isDefault ? 'border-joy-red' : 'border-gray-200'
-                            }`}
-                          >
-                            <img 
-                              src={image.url} 
-                              alt={`Product image ${index + 1}`} 
-                              className="w-full h-24 object-cover"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=Error';
-                              }}
-                            />
-                            <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 transition-opacity flex flex-col items-center justify-center">
-                              <div className="flex space-x-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleSetDefaultImage(index)}
-                                  className={`bg-white p-1 rounded-full ${image.isDefault ? 'text-joy-red' : 'text-gray-600'}`}
-                                  disabled={image.isDefault}
-                                  title="Set as default image"
-                                >
-                                  <CheckCircle2 className="h-5 w-5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveImage(index)}
-                                  className="bg-white p-1 rounded-full text-gray-600 hover:text-red-500"
-                                  title="Remove image"
-                                >
-                                  <X className="h-5 w-5" />
-                                </button>
-                              </div>
-                            </div>
-                            {image.isDefault && (
-                              <div className="absolute top-0 left-0 bg-joy-red text-white text-xs px-2 py-1 rounded-br-md">
-                                Default
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                {/* Colors Section */}
+                <FormField
+                  control={form.control}
+                  name="colors"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Colors*</FormLabel>
+                      <FormDescription>
+                        Add at least one color for this product (e.g., Red, Blue, Black)
+                      </FormDescription>
+                      
+                      <div className="flex mt-2">
+                        <Input
+                          placeholder="Enter color name"
+                          value={newColor}
+                          onChange={(e) => setNewColor(e.target.value)}
+                          className="flex-1 mr-2"
+                        />
+                        <Button 
+                          type="button" 
+                          onClick={handleAddColor}
+                        >
+                          <Plus className="h-4 w-4 mr-1" /> Add Color
+                        </Button>
                       </div>
-                    )}
+                      
+                      {field.value.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {field.value.map((color, index) => (
+                            <div 
+                              key={index} 
+                              className="px-3 py-1 bg-gray-100 rounded-full flex items-center gap-2"
+                            >
+                              <span>{color}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveColor(color)}
+                                className="text-gray-500 hover:text-red-500"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                {/* Variant Type Selection */}
+                <FormField
+                  control={form.control}
+                  name="variantType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Variant Type*</FormLabel>
+                      <FormDescription>
+                        Choose how you want to display product variants
+                      </FormDescription>
+                      <FormControl>
+                        <RadioGroup
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          className="flex flex-col space-y-1"
+                        >
+                          <FormItem className="flex items-center space-x-3 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value="size" />
+                            </FormControl>
+                            <FormLabel className="font-normal">
+                              Size (S, M, L, XL, etc.)
+                            </FormLabel>
+                          </FormItem>
+                          <FormItem className="flex items-center space-x-3 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value="sizeInches" />
+                            </FormControl>
+                            <FormLabel className="font-normal">
+                              Size (in inches)
+                            </FormLabel>
+                          </FormItem>
+                          <FormItem className="flex items-center space-x-3 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value="weight" />
+                            </FormControl>
+                            <FormLabel className="font-normal">
+                              Weight (kg or lb)
+                            </FormLabel>
+                          </FormItem>
+                          <FormItem className="flex items-center space-x-3 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value="screenSize" />
+                            </FormControl>
+                            <FormLabel className="font-normal">
+                              Screen Size (in inches)
+                            </FormLabel>
+                          </FormItem>
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                {/* Variant Options */}
+                <FormField
+                  control={form.control}
+                  name="variants"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Variant Options*</FormLabel>
+                      <FormDescription>
+                        {form.watch("variantType") === "size" && "Enter size options (e.g., S, M, L, XL)"}
+                        {form.watch("variantType") === "weight" && "Enter weight options (e.g., 1kg, 2kg, 3kg)"}
+                        {form.watch("variantType") === "screenSize" && "Enter screen size options (e.g., 13\", 15\", 17\")"}
+                        {form.watch("variantType") === "sizeInches" && "Enter size in inches (e.g., 24\", 28\", 32\")"}
+                      </FormDescription>
+                      
+                      <div className="flex mt-2">
+                        <Input
+                          placeholder={`Enter ${form.watch("variantType")} option`}
+                          value={newVariantOption}
+                          onChange={(e) => setNewVariantOption(e.target.value)}
+                          className="flex-1 mr-2"
+                        />
+                        <Button 
+                          type="button" 
+                          onClick={handleAddVariantOption}
+                        >
+                          <Plus className="h-4 w-4 mr-1" /> Add Option
+                        </Button>
+                      </div>
+                      
+                      {field.value.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {field.value.map((variant, index) => (
+                            <div 
+                              key={index} 
+                              className="px-3 py-1 bg-gray-100 rounded-full flex items-center gap-2"
+                            >
+                              <span>{variant}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveVariantOption(variant)}
+                                className="text-gray-500 hover:text-red-500"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                {/* Product Images Section */}
+                {form.watch("colors").length > 0 && form.watch("variants").length > 0 && (
+                  <div className="space-y-4">
+                    <div>
+                      <FormLabel>Product Images*</FormLabel>
+                      <FormDescription>
+                        Add at least one image for each color and variant combination.
+                      </FormDescription>
+                      
+                      {/* Color-Variant Selector */}
+                      <div className="mt-4 border rounded-md p-4">
+                        <h3 className="font-medium mb-2">Select Color-Variant Combination for Images</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                          <div>
+                            <h4 className="text-sm font-medium mb-2">Color</h4>
+                            <div className="flex flex-wrap gap-2">
+                              {form.watch("colors").map((color) => (
+                                <Button
+                                  key={color}
+                                  type="button"
+                                  variant={currentColorVariant?.colorId === color ? "default" : "outline"}
+                                  size="sm"
+                                  onClick={() => setImageUploadTarget(
+                                    color, 
+                                    currentColorVariant?.variantId || form.watch("variants")[0]
+                                  )}
+                                >
+                                  {color}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                          
+                          <div>
+                            <h4 className="text-sm font-medium mb-2">
+                              {form.watch("variantType") === "size" && "Size"}
+                              {form.watch("variantType") === "weight" && "Weight"}
+                              {form.watch("variantType") === "screenSize" && "Screen Size"}
+                              {form.watch("variantType") === "sizeInches" && "Size Inches"}
+                            </h4>
+                            <div className="flex flex-wrap gap-2">
+                              {form.watch("variants").map((variant) => (
+                                <Button
+                                  key={variant}
+                                  type="button"
+                                  variant={currentColorVariant?.variantId === variant ? "default" : "outline"}
+                                  size="sm"
+                                  onClick={() => setImageUploadTarget(
+                                    currentColorVariant?.colorId || form.watch("colors")[0],
+                                    variant
+                                  )}
+                                >
+                                  {variant}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        
+                        {currentColorVariant && (
+                          <div className="p-3 bg-gray-50 rounded-md">
+                            <p className="text-sm font-medium">
+                              Uploading images for: {currentColorVariant.colorId} - {currentColorVariant.variantId}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {/* Image Upload */}
+                      {currentColorVariant && (
+                        <>
+                          <div className="flex mt-4">
+                            <Input
+                              placeholder="Enter image URL"
+                              value={newImageUrl}
+                              onChange={(e) => {
+                                setNewImageUrl(e.target.value);
+                                setImageError("");
+                              }}
+                              className="flex-1 mr-2"
+                            />
+                            <Button 
+                              type="button" 
+                              onClick={handleAddImage}
+                              disabled={productImages.length >= 32}
+                            >
+                              <Plus className="h-4 w-4 mr-1" /> Add Image
+                            </Button>
+                          </div>
+                          {imageError && <p className="text-red-500 text-sm mt-1">{imageError}</p>}
+                        </>
+                      )}
+                      
+                      {/* Image Gallery - filtered by current color and variant */}
+                      {currentColorVariant && productImages.filter(
+                        img => img.colorId === currentColorVariant.colorId && 
+                               img.variantId === currentColorVariant.variantId
+                      ).length > 0 && (
+                        <div className="mt-4">
+                          <h4 className="text-sm font-medium mb-2">
+                            Images for {currentColorVariant.colorId} - {currentColorVariant.variantId}
+                          </h4>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                            {productImages
+                              .filter(img => 
+                                img.colorId === currentColorVariant.colorId && 
+                                img.variantId === currentColorVariant.variantId
+                              )
+                              .map((image, index) => (
+                                <div 
+                                  key={index} 
+                                  className={`relative rounded-md overflow-hidden border ${
+                                    image.isDefault ? 'border-joy-red' : 'border-gray-200'
+                                  }`}
+                                >
+                                  <img 
+                                    src={image.url} 
+                                    alt={`Product image for ${image.colorId} - ${image.variantId}`} 
+                                    className="w-full h-24 object-cover"
+                                    onError={(e) => {
+                                      (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=Error';
+                                    }}
+                                  />
+                                  <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 transition-opacity flex flex-col items-center justify-center">
+                                    <div className="flex space-x-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          // Set as default for this color-variant combination
+                                          const updatedImages = productImages.map(img => ({
+                                            ...img,
+                                            isDefault: img.colorId === image.colorId && 
+                                                      img.variantId === image.variantId ? 
+                                                      img === image : img.isDefault
+                                          }));
+                                          setProductImages(updatedImages);
+                                        }}
+                                        className={`bg-white p-1 rounded-full ${image.isDefault ? 'text-joy-red' : 'text-gray-600'}`}
+                                        disabled={image.isDefault}
+                                        title="Set as default image"
+                                      >
+                                        <CheckCircle2 className="h-5 w-5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const imgIndex = productImages.findIndex(img => img === image);
+                                          if (imgIndex >= 0) {
+                                            handleRemoveImage(imgIndex);
+                                          }
+                                        }}
+                                        className="bg-white p-1 rounded-full text-gray-600 hover:text-red-500"
+                                        title="Remove image"
+                                      >
+                                        <X className="h-5 w-5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {image.isDefault && (
+                                    <div className="absolute top-0 left-0 bg-joy-red text-white text-xs px-2 py-1 rounded-br-md">
+                                      Default
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* Combinations Status */}
+                      <div className="mt-6 bg-gray-50 p-4 rounded-md">
+                        <h4 className="font-medium mb-2">Color-Variant Combinations</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                          {form.watch("colors").map(color => 
+                            form.watch("variants").map(variant => {
+                              const hasImages = productImages.some(
+                                img => img.colorId === color && img.variantId === variant
+                              );
+                              return (
+                                <div 
+                                  key={`${color}-${variant}`}
+                                  className={`p-2 rounded-md text-sm ${hasImages ? 'bg-green-100' : 'bg-red-100'}`}
+                                  onClick={() => setImageUploadTarget(color, variant)}
+                                  style={{ cursor: 'pointer' }}
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <span>{color} - {variant}</span>
+                                    {hasImages ? (
+                                      <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                    ) : (
+                                      <X className="h-4 w-4 text-red-600" />
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                )}
                 
                 <FormField
                   control={form.control}
