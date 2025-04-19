@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "./hooks/use-cart";
 import { CategoryProvider } from "./contexts/CategoryContext";
+import { WishlistProvider } from "./hooks/use-wishlist";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
@@ -28,31 +29,33 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <CartProvider>
-        <CategoryProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <Routes>
-              <Route path="/" element={<Index />} />
-              <Route path="/product/:id" element={<ProductDetail />} />
-              <Route path="/cart" element={<Cart />} />
-              <Route path="/category/:categoryId" element={<CategoryPage />} />
-              <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/categories" element={<AdminCategories />} />
-              <Route path="/admin/products" element={<AdminProducts />} />
-              <Route path="/admin/add-product" element={<AdminAddProduct />} />
-              <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/search" element={<SearchResults />} />
-              <Route path="/account" element={<UserDashboard />} />
-              <Route path="/track-order" element={<TrackOrder />} />
-              <Route path="/help" element={<HelpCenter />} />
-              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
-        </CategoryProvider>
+        <WishlistProvider>
+          <CategoryProvider>
+            <Toaster />
+            <Sonner />
+            <BrowserRouter>
+              <Routes>
+                <Route path="/" element={<Index />} />
+                <Route path="/product/:id" element={<ProductDetail />} />
+                <Route path="/cart" element={<Cart />} />
+                <Route path="/category/:categoryId" element={<CategoryPage />} />
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/categories" element={<AdminCategories />} />
+                <Route path="/admin/products" element={<AdminProducts />} />
+                <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/signup" element={<Signup />} />
+                <Route path="/search" element={<SearchResults />} />
+                <Route path="/account" element={<UserDashboard />} />
+                <Route path="/track-order" element={<TrackOrder />} />
+                <Route path="/help" element={<HelpCenter />} />
+                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </BrowserRouter>
+          </CategoryProvider>
+        </WishlistProvider>
       </CartProvider>
     </TooltipProvider>
   </QueryClientProvider>

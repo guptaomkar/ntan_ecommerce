@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
-import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import WishlistButton from "./WishlistButton";
 
 export interface Product {
   id: string | number;
@@ -56,12 +56,14 @@ const ProductCard = ({ product, onAddToCart }: ProductCardProps) => {
         </div>
         
         {/* Wishlist Button */}
-        <button 
-          className="absolute top-2 right-2 bg-white p-1.5 rounded-full shadow-md hover:bg-joy-red hover:text-white transition-colors duration-200"
-          aria-label="Add to wishlist"
-        >
-          <Heart className="h-4 w-4" />
-        </button>
+        <div className="absolute top-2 right-2">
+          <WishlistButton 
+            product={product} 
+            size="sm" 
+            iconOnly 
+            className="bg-white/80 backdrop-blur-sm p-1.5 rounded-full shadow-md hover:bg-white"
+          />
+        </div>
         
         {/* Quick Add Button - Now with hover animation */}
         {onAddToCart && (
