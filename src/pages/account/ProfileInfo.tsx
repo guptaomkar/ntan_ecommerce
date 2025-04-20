@@ -38,6 +38,7 @@ const ProfileInfo = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState<ProfileFormValues | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -49,22 +50,22 @@ const ProfileInfo = () => {
     },
   });
 
-  // Check if user is logged in
   useEffect(() => {
+    // Check if user is logged in
     const loginStatus = localStorage.getItem("isLoggedIn") === "true";
     if (!loginStatus) {
       toast.error("Please login to access your profile");
       navigate("/login");
       return;
     }
-    
+
     setIsLoggedIn(loginStatus);
     
-    // Load existing profile data if available
-    const storedProfile = localStorage.getItem("userProfile");
-    if (storedProfile) {
+    // Load existing profile data from localStorage
+    const savedProfile = localStorage.getItem("profileData");
+    if (savedProfile) {
       try {
-        const parsedProfile = JSON.parse(storedProfile);
+        const parsedProfile = JSON.parse(savedProfile);
         setProfileData(parsedProfile);
         
         // Set form values
@@ -78,7 +79,7 @@ const ProfileInfo = () => {
         console.error("Failed to parse profile data:", error);
       }
     } else {
-      // If no profile data exists, pre-fill what we know
+      // If no profile data exists but email is stored, pre-fill it
       const userName = localStorage.getItem("userName") || "";
       const userEmail = localStorage.getItem("userEmail") || "";
       
@@ -89,6 +90,8 @@ const ProfileInfo = () => {
         mobile: "",
       });
     }
+
+    setIsLoading(false);
   }, [navigate, form]);
 
   const onSubmit = (data: ProfileFormValues) => {

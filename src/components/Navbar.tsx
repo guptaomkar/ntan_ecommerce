@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Menu, X, ShoppingCart, Search, User, LogIn, UserPlus, GanttChart, LogOut, ShoppingBag } from "lucide-react";
+import { Menu, X, ShoppingCart, Search, User, LogIn, UserPlus, GanttChart, LogOut, ShoppingBag, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCart } from "@/hooks/use-cart";
+import { useNotifications } from "@/hooks/use-notifications";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +21,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import logo_ntan from "./logo_ntan.png"
+
 
 const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -31,6 +34,7 @@ const Navbar = () => {
   const [showResults, setShowResults] = useState(false);
   const isMobile = useIsMobile();
   const { totalItems } = useCart();
+  const { unreadCount } = useNotifications();
   const navigate = useNavigate();
   
   const categories = [
@@ -169,7 +173,7 @@ const Navbar = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           <Link to="/" className="flex items-center">
-            <h1 className="text-2xl font-bold text-joy-red">JoyRed</h1>
+            <img src={logo_ntan} alt="ntan" className="h-16" />
           </Link>
           
           {!isMobile && (
@@ -251,46 +255,69 @@ const Navbar = () => {
           
           <div className="flex items-center space-x-4">
             {isLoggedIn ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="rounded-full">
-                    <Avatar className="h-8 w-8">
-                      <AvatarFallback className="bg-joy-red text-white">
-                        {userName ? userName.substring(0, 2).toUpperCase() : "JD"}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  {isAdmin && (
+              <>
+                {/* Notifications Bell */}
+                <Link to="/account/notifications" className="text-gray-700 hover:text-joy-red relative">
+                  <Bell className="h-5 w-5" />
+                  {unreadCount > 0 && (
+                    <Badge className="absolute -top-2 -right-2 bg-joy-red" variant="destructive">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </Badge>
+                  )}
+                </Link>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="rounded-full">
+                      <Avatar className="h-8 w-8">
+                        <AvatarFallback className="bg-joy-red text-white">
+                          {userName ? userName.substring(0, 2).toUpperCase() : "JD"}
+                        </AvatarFallback>
+                      </Avatar>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    {isAdmin && (
+                      <DropdownMenuItem asChild>
+                        <Link to="/admin" className="flex items-center">
+                          <GanttChart className="mr-2 h-4 w-4" />
+                          <span>Admin Dashboard</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem asChild>
-                      <Link to="/admin" className="flex items-center">
-                        <GanttChart className="mr-2 h-4 w-4" />
-                        <span>Admin Dashboard</span>
+                      <Link to="/account" className="flex items-center">
+                        <User className="mr-2 h-4 w-4" />
+                        <span>My Account</span>
                       </Link>
                     </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem asChild>
-                    <Link to="/account" className="flex items-center">
-                      <User className="mr-2 h-4 w-4" />
-                      <span>My Account</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/account" className="flex items-center">
-                      <ShoppingBag className="mr-2 h-4 w-4" />
-                      <span>My Orders</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem 
-                    onClick={handleLogout} 
-                    className="text-red-600"
-                  >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>Sign Out</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <DropdownMenuItem asChild>
+                      <Link to="/account" className="flex items-center">
+                        <ShoppingBag className="mr-2 h-4 w-4" />
+                        <span>My Orders</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to="/account/notifications" className="flex items-center">
+                        <Bell className="mr-2 h-4 w-4" />
+                        <span>Notifications</span>
+                        {unreadCount > 0 && (
+                          <Badge className="ml-auto bg-joy-red" variant="destructive">
+                            {unreadCount}
+                          </Badge>
+                        )}
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={handleLogout} 
+                      className="text-red-600"
+                    >
+                      <LogOut className="mr-2 h-4 w-4" />
+                      <span>Sign Out</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
             ) : (
               <div className="flex items-center space-x-2">
                 <Button 
@@ -441,6 +468,19 @@ const Navbar = () => {
                   </>
                 ) : (
                   <>
+                    <Link 
+                      to="/account/notifications" 
+                      className="flex items-center gap-2 py-2 relative"
+                      onClick={() => setIsMenuOpen(false)}
+                    >
+                      <Bell className="h-5 w-5" />
+                      <span>Notifications</span>
+                      {unreadCount > 0 && (
+                        <Badge className="ml-auto bg-joy-red" variant="destructive">
+                          {unreadCount}
+                        </Badge>
+                      )}
+                    </Link>
                     {isAdmin && (
                       <Link 
                         to="/admin" 

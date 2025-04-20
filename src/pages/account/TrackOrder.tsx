@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
+import OrderProgressTracker from "@/components/OrderProgressTracker";
 import { toast } from "sonner";
 
 interface OrderItem {
@@ -289,25 +290,39 @@ const TrackOrder = () => {
               </div>
             </div>
           </CardHeader>
+          
           <CardContent>
             <div className="space-y-8">
-              {/* Order Status Timeline */}
+              {/* Order Progress Tracker */}
+              <div className="py-4">
+                <h3 className="text-lg font-medium mb-6">Order Progress</h3>
+                <OrderProgressTracker 
+                  currentStatus={order.status}
+                  statusHistory={order.statusHistory}
+                  showLabels={true}
+                  showTimestamps={true}
+                />
+              </div>
+              
+              <Separator />
+              
+              {/* Order Status Details */}
               <div className="space-y-4">
-                <h3 className="text-lg font-medium">Order Status</h3>
+                <h3 className="text-lg font-medium">Order Details</h3>
                 <div className="relative">
                   {/* Status Timeline */}
                   <div className="hidden md:block absolute left-7 top-7 h-[calc(100%-3rem)] w-px bg-gray-200"></div>
                   
                   <div className="space-y-6">
-                    {order.statusHistory.map((status, index) => (
+                    {order.statusHistory.map((statusEntry, index) => (
                       <div key={index} className="flex items-start">
                         <div className="flex items-center justify-center w-14 h-14 rounded-full bg-gray-100 mr-4 flex-shrink-0">
-                          {getStatusIcon(status.status)}
+                          {getStatusIcon(statusEntry.status)}
                         </div>
                         <div>
-                          <h4 className="font-medium">{formatStatus(status.status)}</h4>
+                          <h4 className="font-medium">{formatStatus(statusEntry.status)}</h4>
                           <p className="text-sm text-gray-500">
-                            {new Date(status.timestamp).toLocaleString('en-US', {
+                            {new Date(statusEntry.timestamp).toLocaleString('en-US', {
                               month: 'long',
                               day: 'numeric',
                               year: 'numeric',

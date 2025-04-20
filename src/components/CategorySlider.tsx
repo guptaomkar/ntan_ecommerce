@@ -30,14 +30,14 @@ const CategorySlider = () => {
       <div className="container mx-auto">
         {/* Category navigation */}
         <div className="overflow-x-auto overflow-y-hidden scrollbar-hide">
-          <div className="flex justify-between items-center min-w-max px-4">
+          <div className="flex justify-center items-center min-w-max px-4">
             {categories.map((category) => (
               <Link 
                 key={category.id}
                 to={category.path}
-                className="flex flex-col items-center mx-4 transition-transform hover:scale-105"
+                className="flex flex-col items-center mx-8 transition-transform hover:scale-105"
               >
-                <div className="w-16 h-16 mb-2 rounded-full overflow-hidden bg-white shadow-sm">
+                <div className="w-16 h-16 my-2 rounded-full overflow-hidden bg-white shadow-sm">
                   <img 
                     src={category.image} 
                     alt={category.name} 

@@ -28,6 +28,7 @@ import ProfileInfo from "./pages/account/ProfileInfo";
 import Addresses from "./pages/account/Addresses";
 import PanCard from "./pages/account/PanCard";
 import Notifications from "./pages/account/Notifications";
+import WriteReview from "./pages/account/WriteReview";
 
 const queryClient = new QueryClient();
 
@@ -60,6 +61,7 @@ const App = () => (
                   <Route path="/account/addresses" element={<Addresses />} />
                   <Route path="/account/pan" element={<PanCard />} />
                   <Route path="/account/notifications" element={<Notifications />} />
+                  <Route path="/account/reviews" element={<WriteReview />} />
                   <Route path="/track-order" element={<TrackOrder />} />
                   <Route path="/help" element={<HelpCenter />} />
                   {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
