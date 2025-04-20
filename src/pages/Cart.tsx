@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Product } from "@/components/ProductCard";
 import { useCart } from "@/hooks/use-cart";
+import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -18,9 +19,15 @@ import {
 
 type CartItem = Product & { quantity: number };
 
+// Function to generate a unique order ID
+const generateOrderId = () => {
+  return Math.floor(10000 + Math.random() * 90000).toString();
+};
+
 const Cart = () => {
   const navigate = useNavigate();
   const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, checkout, isStockAvailable } = useCart();
+  const { createOrderNotification } = useNotifications();
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
   
@@ -48,10 +55,63 @@ const Cart = () => {
     setIsCheckoutModalOpen(false);
     
     if (success === true) {
+      // Generate a unique order ID for this purchase
+      const orderId = generateOrderId();
+      
+      // Save order details to localStorage for tracking
+      saveOrderToLocalStorage(orderId);
+      
+      // Create order placed notification
+      createOrderNotification(orderId, OrderStatus.PLACED, {
+        items: cartItems,
+        total: total
+      });
+      
+      // Simulate order confirmation after a short delay
+      setTimeout(() => {
+        createOrderNotification(orderId, OrderStatus.CONFIRMED);
+      }, 60000); // 1 minute delay
+      
       // Navigate to confirmation page or home
       setTimeout(() => {
         navigate("/");
       }, 1500);
+    }
+  };
+  
+  // Save order information to localStorage for tracking
+  const saveOrderToLocalStorage = (orderId: string) => {
+    try {
+      // Create order object with products, totals, and timestamps
+      const order = {
+        id: orderId,
+        items: cartItems,
+        subtotal,
+        shipping,
+        tax,
+        total,
+        status: OrderStatus.PLACED,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        statusHistory: [
+          {
+            status: OrderStatus.PLACED,
+            timestamp: new Date().toISOString()
+          }
+        ]
+      };
+      
+      // Get existing orders or initialize empty array
+      const existingOrdersJSON = localStorage.getItem('userOrders');
+      const existingOrders = existingOrdersJSON ? JSON.parse(existingOrdersJSON) : [];
+      
+      // Add new order to array
+      const updatedOrders = [order, ...existingOrders];
+      
+      // Save back to localStorage
+      localStorage.setItem('userOrders', JSON.stringify(updatedOrders));
+    } catch (error) {
+      console.error('Error saving order to localStorage:', error);
     }
   };
   

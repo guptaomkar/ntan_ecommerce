@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "./hooks/use-cart";
 import { CategoryProvider } from "./contexts/CategoryContext";
 import { WishlistProvider } from "./hooks/use-wishlist";
+import { NotificationsProvider } from "./hooks/use-notifications";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
@@ -26,6 +27,7 @@ import Wishlist from "./pages/account/Wishlist";
 import ProfileInfo from "./pages/account/ProfileInfo";
 import Addresses from "./pages/account/Addresses";
 import PanCard from "./pages/account/PanCard";
+import Notifications from "./pages/account/Notifications";
 
 const queryClient = new QueryClient();
 
@@ -34,35 +36,38 @@ const App = () => (
     <TooltipProvider>
       <CartProvider>
         <WishlistProvider>
-          <CategoryProvider>
-            <Toaster />
-            <Sonner />
-            <BrowserRouter>
-              <Routes>
-                <Route path="/" element={<Index />} />
-                <Route path="/product/:id" element={<ProductDetail />} />
-                <Route path="/cart" element={<Cart />} />
-                <Route path="/category/:categoryId" element={<CategoryPage />} />
-                <Route path="/admin" element={<AdminDashboard />} />
-                <Route path="/admin/categories" element={<AdminCategories />} />
-                <Route path="/admin/products" element={<AdminProducts />} />
-                <Route path="/admin/add-product" element={<AdminAddProduct />} />
-                <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route path="/search" element={<SearchResults />} />
-                <Route path="/account" element={<UserDashboard />} />
-                <Route path="/account/wishlist" element={<Wishlist />} />
-                <Route path="/account/profile" element={<ProfileInfo />} />
-                <Route path="/account/addresses" element={<Addresses />} />
-                <Route path="/account/pan" element={<PanCard />} />
-                <Route path="/track-order" element={<TrackOrder />} />
-                <Route path="/help" element={<HelpCenter />} />
-                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </BrowserRouter>
-          </CategoryProvider>
+          <NotificationsProvider>
+            <CategoryProvider>
+              <Toaster />
+              <Sonner />
+              <BrowserRouter>
+                <Routes>
+                  <Route path="/" element={<Index />} />
+                  <Route path="/product/:id" element={<ProductDetail />} />
+                  <Route path="/cart" element={<Cart />} />
+                  <Route path="/category/:categoryId" element={<CategoryPage />} />
+                  <Route path="/admin" element={<AdminDashboard />} />
+                  <Route path="/admin/categories" element={<AdminCategories />} />
+                  <Route path="/admin/products" element={<AdminProducts />} />
+                  <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                  <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/signup" element={<Signup />} />
+                  <Route path="/search" element={<SearchResults />} />
+                  <Route path="/account" element={<UserDashboard />} />
+                  <Route path="/account/wishlist" element={<Wishlist />} />
+                  <Route path="/account/profile" element={<ProfileInfo />} />
+                  <Route path="/account/addresses" element={<Addresses />} />
+                  <Route path="/account/pan" element={<PanCard />} />
+                  <Route path="/account/notifications" element={<Notifications />} />
+                  <Route path="/track-order" element={<TrackOrder />} />
+                  <Route path="/help" element={<HelpCenter />} />
+                  {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </BrowserRouter>
+            </CategoryProvider>
+          </NotificationsProvider>
         </WishlistProvider>
       </CartProvider>
     </TooltipProvider>
