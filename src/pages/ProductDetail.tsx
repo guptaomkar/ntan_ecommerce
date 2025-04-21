@@ -442,7 +442,29 @@ const ProductDetail = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
             {/* Product Images */}
             <div className="relative">
-              <div className="flex flex-col h-[600px]">
+              <div className="flex flex-row h-[600px] gap-4">
+                {/* Image thumbnails gallery - Vertical on left side */}
+                {product.images.length > 1 && (
+                  <div className="flex flex-col gap-2 overflow-y-auto h-full w-24">
+                    {product.images.map((image, index) => (
+                      <button 
+                        key={index}
+                        className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                          selectedImage === index ? "border-joy-red" : "border-transparent hover:border-gray-300"
+                        }`}
+                        onClick={() => setSelectedImage(index)}
+                      >
+                        <img 
+                          src={image} 
+                          alt={`${product.name} view ${index + 1}`} 
+                          className="w-full h-full object-cover object-center"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                
+                {/* Main image */}
                 <div className="flex-1 aspect-square overflow-hidden rounded-2xl relative group">
                   <img 
                     src={product.images[selectedImage]} 
@@ -472,27 +494,6 @@ const ProductDetail = () => {
                     <Maximize2 className="h-5 w-5" />
                   </button>
                 </div>
-                
-                {/* Image thumbnails gallery */}
-                {product.images.length > 1 && (
-                  <div className="grid grid-cols-4 gap-4 mt-4">
-                    {product.images.map((image, index) => (
-                      <button 
-                        key={index}
-                        className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                          selectedImage === index ? "border-joy-red" : "border-transparent hover:border-gray-300"
-                        }`}
-                        onClick={() => setSelectedImage(index)}
-                      >
-                        <img 
-                          src={image} 
-                          alt={`${product.name} view ${index + 1}`} 
-                          className="w-full h-full object-cover object-center"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
             
