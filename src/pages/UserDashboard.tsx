@@ -19,7 +19,8 @@ import {
   Smartphone,
   HelpCircle,
   Truck,
-  Info
+  Info,
+  Receipt
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,34 @@ import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useWishlist } from "@/hooks/use-wishlist";
+import { OrderStatus } from "@/hooks/use-notifications";
+
+// Define the order interface based on how it's stored in localStorage
+interface OrderItem {
+  id: string | number;
+  name: string;
+  price: number;
+  quantity: number;
+  image: string;
+  category: string;
+  [key: string]: any;
+}
+
+interface Order {
+  id: string;
+  items: OrderItem[];
+  subtotal: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  status: OrderStatus;
+  createdAt: string;
+  updatedAt: string;
+  statusHistory: {
+    status: OrderStatus;
+    timestamp: string;
+  }[];
+}
 
 const UserDashboard = () => {
   const navigate = useNavigate();
@@ -37,6 +66,7 @@ const UserDashboard = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState("User");
   const [activeTab, setActiveTab] = useState("orders");
+  const [userOrders, setUserOrders] = useState<Order[]>([]);
 
   useEffect(() => {
     // Check if user is logged in
@@ -57,7 +87,23 @@ const UserDashboard = () => {
     if (storedUserName) {
       setUserName(storedUserName);
     }
+
+    // Load order history
+    loadUserOrders();
   }, [navigate, toast]);
+
+  // Load orders from localStorage
+  const loadUserOrders = () => {
+    try {
+      const ordersJSON = localStorage.getItem('userOrders');
+      if (ordersJSON) {
+        const orders = JSON.parse(ordersJSON);
+        setUserOrders(orders);
+      }
+    } catch (error) {
+      console.error('Error loading orders from localStorage:', error);
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("isLoggedIn");
@@ -68,6 +114,16 @@ const UserDashboard = () => {
     toast({
       title: "Logged out",
       description: "You have been successfully logged out.",
+    });
+  };
+
+  // Format date string for display
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
     });
   };
 
@@ -200,16 +256,79 @@ const UserDashboard = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="flex flex-col items-center justify-center py-12 text-center">
-                    <div className="rounded-full bg-gray-100 p-6 mb-4">
-                      <ShoppingBag className="h-10 w-10 text-gray-400" />
+                  {userOrders.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                      <div className="rounded-full bg-gray-100 p-6 mb-4">
+                        <ShoppingBag className="h-10 w-10 text-gray-400" />
+                      </div>
+                      <h3 className="text-lg font-medium mb-2">No orders yet</h3>
+                      <p className="text-gray-500 mb-4">Items you purchase will appear here</p>
+                      <Button className="bg-joy-red hover:bg-joy-red/90" asChild>
+                        <Link to="/">Continue Shopping</Link>
+                      </Button>
                     </div>
-                    <h3 className="text-lg font-medium mb-2">No orders yet</h3>
-                    <p className="text-gray-500 mb-4">Items you purchase will appear here</p>
-                    <Button className="bg-joy-red hover:bg-joy-red/90" asChild>
-                      <Link to="/">Continue Shopping</Link>
-                    </Button>
-                  </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {userOrders.map((order) => (
+                        <div key={order.id} className="border rounded-lg overflow-hidden">
+                          <div className="p-4 bg-gray-50 flex justify-between items-center">
+                            <div>
+                              <p className="font-medium">Order #{order.id}</p>
+                              <p className="text-sm text-gray-500">{formatDate(order.createdAt)}</p>
+                            </div>
+                            <Badge className={
+                              order.status === OrderStatus.DELIVERED ? "bg-green-600" : 
+                              order.status === OrderStatus.CANCELLED ? "bg-red-600" : 
+                              "bg-blue-600"
+                            }>
+                              {order.status}
+                            </Badge>
+                          </div>
+                          <div className="p-4">
+                            <div className="flex items-center gap-4 mb-3">
+                              <div className="flex -space-x-2">
+                                {order.items.slice(0, 3).map((item, index) => (
+                                  <img key={index} src={item.image} alt={item.name} className="w-8 h-8 rounded-full border-2 border-white object-cover" />
+                                ))}
+                                {order.items.length > 3 && (
+                                  <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-xs font-medium border-2 border-white">
+                                    +{order.items.length - 3}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1">
+                                <p className="text-sm font-medium">
+                                  {order.items.length > 1 
+                                    ? `${order.items[0].name} and ${order.items.length - 1} more item${order.items.length > 2 ? 's' : ''}` 
+                                    : order.items[0].name}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-medium">${order.total.toFixed(2)}</p>
+                                <p className="text-xs text-gray-500">{order.items.reduce((acc, item) => acc + item.quantity, 0)} items</p>
+                              </div>
+                            </div>
+                            <div className="flex justify-between pt-3 border-t border-gray-100">
+                              <Button variant="outline" size="sm" asChild>
+                                <Link to={`/track-order?id=${order.id}`}>
+                                  <Truck className="mr-1 h-4 w-4" />
+                                  Track Order
+                                </Link>
+                              </Button>
+                              {order.status === OrderStatus.DELIVERED && (
+                                <Button variant="outline" size="sm" asChild>
+                                  <Link to={`/account/reviews?orderId=${order.id}`}>
+                                    <Star className="mr-1 h-4 w-4" />
+                                    Write Review
+                                  </Link>
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}
@@ -282,58 +401,65 @@ const UserDashboard = () => {
                 <CardHeader>
                   <CardTitle className="flex items-center">
                     <CreditCard className="mr-2 h-5 w-5" />
-                    Payments
+                    Payment History
                   </CardTitle>
                   <CardDescription>
-                    Manage your payment methods and options
+                    View your payment history and completed transactions
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-4">
-                    <div className="border rounded-lg overflow-hidden">
-                      <div 
-                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/gift-cards")}
-                      >
-                        <div className="flex items-center">
-                          <Gift className="h-5 w-5 mr-3 text-gray-500" />
-                          <div>
-                            <h3 className="font-medium">Gift Cards</h3>
-                            <p className="text-sm text-gray-500">View and redeem gift cards</p>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                  {userOrders.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                      <div className="rounded-full bg-gray-100 p-6 mb-4">
+                        <Receipt className="h-10 w-10 text-gray-400" />
                       </div>
-                      <Separator />
-                      <div 
-                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/upi")}
-                      >
-                        <div className="flex items-center">
-                          <Smartphone className="h-5 w-5 mr-3 text-gray-500" />
-                          <div>
-                            <h3 className="font-medium">Saved UPI</h3>
-                            <p className="text-sm text-gray-500">Manage your saved UPI payment options</p>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-5 w-5 text-gray-400" />
-                      </div>
-                      <Separator />
-                      <div 
-                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/cards")}
-                      >
-                        <div className="flex items-center">
-                          <CreditCard className="h-5 w-5 mr-3 text-gray-500" />
-                          <div>
-                            <h3 className="font-medium">Saved Cards</h3>
-                            <p className="text-sm text-gray-500">Manage your saved credit/debit cards</p>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      <h3 className="text-lg font-medium mb-2">No payment history</h3>
+                      <p className="text-gray-500 mb-4">Your completed transactions will appear here</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="overflow-hidden border rounded-lg">
+                        <table className="min-w-full divide-y divide-gray-200">
+                          <thead className="bg-gray-50">
+                            <tr>
+                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="bg-white divide-y divide-gray-200">
+                            {userOrders.map((order) => (
+                              <tr key={order.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/track-order?id=${order.id}`)}>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                  {formatDate(order.createdAt)}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <div className="text-sm font-medium text-gray-900">#{order.id}</div>
+                                  <div className="text-xs text-gray-500">{order.items.length} item(s)</div>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <div className="text-sm font-medium text-gray-900">${order.total.toFixed(2)}</div>
+                                  <div className="text-xs text-gray-500">
+                                    Subtotal: ${order.subtotal.toFixed(2)}
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
+                                    ${order.status === OrderStatus.DELIVERED ? 'bg-green-100 text-green-800' : 
+                                    order.status === OrderStatus.CANCELLED ? 'bg-red-100 text-red-800' : 
+                                    'bg-blue-100 text-blue-800'}`
+                                  }>
+                                    {order.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </CardContent>
               </Card>
             )}

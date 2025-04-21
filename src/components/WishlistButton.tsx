@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 interface WishlistButtonProps {
   product: {
@@ -25,6 +26,7 @@ const WishlistButton = ({
 }: WishlistButtonProps) => {
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const [liked, setLiked] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const navigate = useNavigate();
 
@@ -47,14 +49,21 @@ const WishlistButton = ({
     e.stopPropagation();
     
     if (!isLoggedIn) {
+      toast.error("Please log in to manage your wishlist.");
       navigate("/login");
       return;
     }
 
+    // Start animation
+    setIsAnimating(true);
+    setTimeout(() => setIsAnimating(false), 300); // Reset animation after 300ms
+
     if (liked) {
       removeFromWishlist(product.id);
+      toast.success(`${product.name} removed from wishlist`);
     } else {
       addToWishlist(product);
+      toast.success(`${product.name} added to wishlist`);
     }
     
     setLiked(!liked);
@@ -63,17 +72,13 @@ const WishlistButton = ({
   return (
     <Button
       variant="ghost"
-      size="icon"
-      className={`group ${className}`}
+      size={iconOnly ? "icon" : "default"}
+      className={`group transition-transform duration-300 ease-in-out ${isAnimating ? 'scale-125' : 'scale-100'} ${className}`}
       onClick={handleToggleWishlist}
       aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
     >
       <Heart 
-        className={`${sizeMap[size]} ${
-          liked 
-            ? "fill-red-500 text-red-500" 
-            : "fill-transparent text-gray-500 group-hover:text-red-500"
-        } transition-colors`} 
+        className={`${sizeMap[size]} ${liked ? "fill-red-500 text-red-500" : "fill-transparent text-gray-500 group-hover:text-red-500"} transition-colors`} 
       />
       {!iconOnly && (
         <span className={`ml-2 ${liked ? "text-red-500" : "text-gray-500"}`}>

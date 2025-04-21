@@ -29,6 +29,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
+import WishlistButton from "@/components/WishlistButton";
 
 // Define a unified Product interface
 interface Product {
@@ -64,7 +65,7 @@ const productData: Product = {
     "https://images.unsplash.com/photo-1572804013427-4d7ca7268217?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=765&q=80",
     "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=688&q=80",
     "https://images.unsplash.com/photo-1618932260643-eee4a2f652a6?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=780&q=80",
-    "https://images.unsplash.com/photo-1562137369-1a1a0bc66744?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=735&q=80"
+    "https://images.unsplash.com/photo-1618932260643-eee4a2f652a6?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=780&q=80"
   ],
   defaultImageIndex: 0,
   colors: ["White", "Blue", "Pink", "Black"],
@@ -440,42 +441,59 @@ const ProductDetail = () => {
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
             {/* Product Images */}
-            <div className="flex flex-col h-[600px]">
-              <div className="flex-1 aspect-square overflow-hidden rounded-2xl relative group">
-                <img 
-                  src={product.images[selectedImage]} 
-                  alt={product.name} 
-                  className="w-full h-full object-cover object-center"
-                />
-                <button 
-                  className="absolute bottom-4 right-4 p-2 bg-white/70 rounded-full text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={openImageModal}
-                  title="View full size"
-                >
-                  <Maximize2 className="h-5 w-5" />
-                </button>
-              </div>
-              
-              {/* Image thumbnails gallery */}
-              {product.images.length > 1 && (
-                <div className="grid grid-cols-4 gap-4 mt-4">
-                  {product.images.map((image, index) => (
-                    <button 
-                      key={index}
-                      className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                        selectedImage === index ? "border-joy-red" : "border-transparent hover:border-gray-300"
-                      }`}
-                      onClick={() => setSelectedImage(index)}
-                    >
-                      <img 
-                        src={image} 
-                        alt={`${product.name} view ${index + 1}`} 
-                        className="w-full h-full object-cover object-center"
-                      />
-                    </button>
-                  ))}
+            <div className="relative">
+              <div className="flex flex-col h-[600px]">
+                <div className="flex-1 aspect-square overflow-hidden rounded-2xl relative group">
+                  <img 
+                    src={product.images[selectedImage]} 
+                    alt={product.name} 
+                    className="w-full h-full object-cover object-center"
+                  />
+                  {/* Floating Wishlist Button */}
+                  <div className="absolute top-4 right-4 z-10">
+                    <WishlistButton 
+                      product={{ 
+                        id: product.id,
+                        name: product.name,
+                        price: product.price,
+                        // Provide the selected image URL, falling back to a placeholder
+                        image: product.images[selectedImage] || "/placeholder.svg" 
+                      }} 
+                      size="lg" 
+                      iconOnly 
+                      className="bg-white/80 hover:bg-white rounded-full shadow-md" 
+                    />
+                  </div>
+                  <button 
+                    className="absolute bottom-4 right-4 p-2 bg-white/70 rounded-full text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={openImageModal}
+                    title="View full size"
+                  >
+                    <Maximize2 className="h-5 w-5" />
+                  </button>
                 </div>
-              )}
+                
+                {/* Image thumbnails gallery */}
+                {product.images.length > 1 && (
+                  <div className="grid grid-cols-4 gap-4 mt-4">
+                    {product.images.map((image, index) => (
+                      <button 
+                        key={index}
+                        className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                          selectedImage === index ? "border-joy-red" : "border-transparent hover:border-gray-300"
+                        }`}
+                        onClick={() => setSelectedImage(index)}
+                      >
+                        <img 
+                          src={image} 
+                          alt={`${product.name} view ${index + 1}`} 
+                          className="w-full h-full object-cover object-center"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             
             {/* Product Info */}
