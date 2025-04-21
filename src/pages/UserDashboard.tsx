@@ -59,14 +59,36 @@ interface Order {
   }[];
 }
 
+// Define the Review interface
+interface Review {
+  id: string;
+  productId: string | number;
+  orderId?: string;
+  user: {
+    name: string;
+    avatar?: string;
+  };
+  rating: number;
+  date: string;
+  title: string;
+  content: string;
+  helpful: number;
+  images?: string[];
+}
+
 const UserDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { wishlistItems } = useWishlist();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState("User");
+  const [userEmail, setUserEmail] = useState("");
+  const [userPhone, setUserPhone] = useState("");
   const [activeTab, setActiveTab] = useState("orders");
   const [userOrders, setUserOrders] = useState<Order[]>([]);
+  const [userReviews, setUserReviews] = useState<Review[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [showReviewsSection, setShowReviewsSection] = useState(false);
 
   useEffect(() => {
     // Check if user is logged in
@@ -88,8 +110,25 @@ const UserDashboard = () => {
       setUserName(storedUserName);
     }
 
+    // Get additional profile information from localStorage if available
+    const storedUserEmail = localStorage.getItem("userEmail");
+    if (storedUserEmail) {
+      setUserEmail(storedUserEmail);
+    }
+
+    const storedUserPhone = localStorage.getItem("userPhone");
+    if (storedUserPhone) {
+      setUserPhone(storedUserPhone);
+    }
+
     // Load order history
     loadUserOrders();
+
+    // Load user reviews
+    loadUserReviews();
+    
+    // Load unread notifications count
+    loadUnreadNotifications();
   }, [navigate, toast]);
 
   // Load orders from localStorage
@@ -102,6 +141,77 @@ const UserDashboard = () => {
       }
     } catch (error) {
       console.error('Error loading orders from localStorage:', error);
+    }
+  };
+
+  // Load user reviews from localStorage
+  const loadUserReviews = () => {
+    try {
+      const reviewsJSON = localStorage.getItem('productReviews');
+      if (reviewsJSON) {
+        const allReviews: Review[] = JSON.parse(reviewsJSON);
+        // Filter reviews made by this user
+        const currentUserName = localStorage.getItem("userName");
+        if (currentUserName) {
+          const userReviews = allReviews.filter(
+            review => review.user.name === currentUserName
+          );
+          setUserReviews(userReviews);
+        }
+      }
+    } catch (error) {
+      console.error('Error loading reviews from localStorage:', error);
+    }
+  };
+  
+  // Load unread notifications count
+  const loadUnreadNotifications = () => {
+    try {
+      const notificationsJSON = localStorage.getItem('userNotifications');
+      if (notificationsJSON) {
+        const notifications = JSON.parse(notificationsJSON);
+        const unreadCount = notifications.filter((notification: any) => !notification.read).length;
+        setUnreadNotifications(unreadCount);
+      }
+    } catch (error) {
+      console.error('Error loading notifications from localStorage:', error);
+    }
+  };
+
+  // Handle review deletion
+  const handleDeleteReview = (reviewId: string) => {
+    try {
+      // Get all reviews from localStorage
+      const reviewsJSON = localStorage.getItem('productReviews');
+      if (reviewsJSON) {
+        const allReviews: Review[] = JSON.parse(reviewsJSON);
+        // Filter out the review to delete
+        const updatedReviews = allReviews.filter(review => review.id !== reviewId);
+        
+        // Update localStorage
+        localStorage.setItem('productReviews', JSON.stringify(updatedReviews));
+        
+        // Update state with filtered user reviews
+        const currentUserName = localStorage.getItem("userName");
+        if (currentUserName) {
+          const updatedUserReviews = updatedReviews.filter(
+            review => review.user.name === currentUserName
+          );
+          setUserReviews(updatedUserReviews);
+        }
+        
+        toast({
+          title: "Review deleted",
+          description: "Your review has been successfully deleted.",
+        });
+      }
+    } catch (error) {
+      console.error('Error deleting review:', error);
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to delete review. Please try again.",
+      });
     }
   };
 
@@ -359,7 +469,11 @@ const UserDashboard = () => {
                             <p className="text-sm text-gray-500">Manage your personal details</p>
                           </div>
                         </div>
-                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                        <div className="flex flex-col items-end">
+                          <p className="text-sm font-medium">{userName}</p>
+                          {userEmail && <p className="text-xs text-gray-500">{userEmail}</p>}
+                          <ChevronRight className="h-5 w-5 text-gray-400" />
+                        </div>
                       </div>
                       <Separator />
                       <div 
@@ -473,7 +587,7 @@ const UserDashboard = () => {
                     My Stuff
                   </CardTitle>
                   <CardDescription>
-                    Manage your wishlist, reviews, coupons, and notifications
+                    Manage your wishlist, reviews, and notifications
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -481,21 +595,7 @@ const UserDashboard = () => {
                     <div className="border rounded-lg overflow-hidden">
                       <div 
                         className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/coupons")}
-                      >
-                        <div className="flex items-center">
-                          <Tag className="h-5 w-5 mr-3 text-gray-500" />
-                          <div>
-                            <h3 className="font-medium">My Coupons</h3>
-                            <p className="text-sm text-gray-500">View and use your available coupons</p>
-                          </div>
-                        </div>
-                        <Badge variant="outline" className="text-green-600 bg-green-50 border-green-200">4 Active</Badge>
-                      </div>
-                      <Separator />
-                      <div 
-                        className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/reviews")}
+                        onClick={() => setShowReviewsSection(!showReviewsSection)}
                       >
                         <div className="flex items-center">
                           <Star className="h-5 w-5 mr-3 text-gray-500" />
@@ -504,8 +604,109 @@ const UserDashboard = () => {
                             <p className="text-sm text-gray-500">Manage your product reviews</p>
                           </div>
                         </div>
-                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                        <div className="flex items-center">
+                          <Badge variant="outline" className="mr-2">{userReviews.length} reviews</Badge>
+                          <ChevronRight className={`h-5 w-5 text-gray-400 transition-transform ${showReviewsSection ? 'rotate-90' : ''}`} />
+                        </div>
                       </div>
+                      
+                      {/* Display User Reviews - Conditionally shown */}
+                      {showReviewsSection && (
+                        <div className="border-t border-gray-100 bg-gray-50">
+                          <div className="p-4">
+                            <h3 className="font-medium flex items-center text-sm text-gray-600">
+                              <Star className="h-4 w-4 mr-2 text-yellow-500" />
+                              Your Recent Reviews
+                            </h3>
+                          </div>
+                          
+                          {userReviews.length === 0 ? (
+                            <div className="p-8 text-center bg-white">
+                              <div className="rounded-full bg-gray-100 p-4 mx-auto w-fit mb-3">
+                                <Star className="h-6 w-6 text-gray-400" />
+                              </div>
+                              <p className="text-gray-500 mb-3">You haven't written any reviews yet</p>
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                onClick={() => navigate("/")}
+                              >
+                                Browse Products
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="bg-white">
+                              {userReviews.map((review) => (
+                                <div key={review.id} className="p-4 border-b last:border-b-0">
+                                  <div className="flex justify-between items-start">
+                                    <div>
+                                      <h4 className="font-medium">{review.title}</h4>
+                                      <div className="flex items-center mt-1 mb-2">
+                                        {Array.from({ length: 5 }).map((_, i) => (
+                                          <Star
+                                            key={i}
+                                            className={`h-4 w-4 ${
+                                              i < review.rating
+                                                ? "text-yellow-400 fill-yellow-400"
+                                                : "text-gray-300"
+                                            }`}
+                                          />
+                                        ))}
+                                        <span className="text-xs text-gray-500 ml-2">
+                                          {formatDate(review.date)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Button 
+                                        variant="ghost" 
+                                        size="sm"
+                                        onClick={() => navigate(`/product/${review.productId}`)}
+                                      >
+                                        View Product
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="text-red-600 border-red-200 hover:bg-red-50"
+                                        onClick={() => handleDeleteReview(review.id)}
+                                      >
+                                        Delete
+                                      </Button>
+                                    </div>
+                                  </div>
+                                  <p className="text-sm text-gray-600 line-clamp-2">{review.content}</p>
+                                  {review.images && review.images.length > 0 && (
+                                    <div className="flex gap-2 mt-3">
+                                      {review.images.slice(0, 3).map((img, idx) => (
+                                        <img 
+                                          key={idx} 
+                                          src={img} 
+                                          alt={`Review ${idx + 1}`}
+                                          className="w-16 h-16 object-cover rounded"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                              {userReviews.length > 5 && (
+                                <div className="p-3 bg-gray-50 border-t">
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm"
+                                    className="w-full"
+                                    onClick={() => navigate("/account/reviews")}
+                                  >
+                                    View All Reviews ({userReviews.length})
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      
                       <Separator />
                       <div 
                         className="flex justify-between items-center p-4 cursor-pointer hover:bg-gray-50"
@@ -518,7 +719,9 @@ const UserDashboard = () => {
                             <p className="text-sm text-gray-500">Manage your notifications and alerts</p>
                           </div>
                         </div>
-                        <Badge className="bg-joy-red">3</Badge>
+                        {unreadNotifications > 0 && (
+                          <Badge className="bg-joy-red">{unreadNotifications}</Badge>
+                        )}
                       </div>
                       <Separator />
                       <div 

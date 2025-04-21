@@ -96,7 +96,7 @@ const ProfileInfo = () => {
 
   const onSubmit = (data: ProfileFormValues) => {
     // Save to localStorage (in a real app, this would be an API call)
-    localStorage.setItem("userProfile", JSON.stringify(data));
+    localStorage.setItem("profileData", JSON.stringify(data));
     localStorage.setItem("userName", data.fullName); // Update the name for other parts of the app
     localStorage.setItem("userEmail", data.email);
     
