@@ -186,6 +186,40 @@ const ProductDetailReviews = () => {
     }
   };
 
+  // Handle review deletion
+  const handleDeleteReview = (reviewId: string) => {
+    // Confirm deletion
+    if (!window.confirm("Are you sure you want to delete your review? This action cannot be undone.")) {
+      return;
+    }
+    
+    // Filter out the deleted review
+    const updatedReviews = reviews.filter(review => review.id !== reviewId);
+    setReviews(updatedReviews);
+    
+    // Update localStorage
+    updateReviewsInLocalStorage(updatedReviews);
+    
+    // Update rating summary
+    if (updatedReviews.length > 0) {
+      calculateRatingSummary(updatedReviews);
+    } else {
+      setRatingSummary({
+        average: 0,
+        total: 0,
+        distribution: [
+          { rating: 5, percentage: 0 },
+          { rating: 4, percentage: 0 },
+          { rating: 3, percentage: 0 },
+          { rating: 2, percentage: 0 },
+          { rating: 1, percentage: 0 },
+        ],
+      });
+    }
+    
+    toast.success("Your review has been deleted");
+  };
+
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -447,68 +481,100 @@ const ProductDetailReviews = () => {
           </div>
           
           {/* Reviews List */}
-          <div className="lg:col-span-7 space-y-8">
-            {reviews.map((review) => (
-              <div key={review.id} className="border-b border-gray-200 pb-8 last:border-b-0">
-                <div className="flex justify-between items-start mb-3">
-                  <div className="flex items-center">
-                    <Avatar className="h-10 w-10 mr-3">
-                      {review.user.avatar ? (
-                        <AvatarImage src={review.user.avatar} alt={review.user.name} />
-                      ) : (
-                        <AvatarFallback>{review.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-                      )}
-                    </Avatar>
-                    <div>
-                      <h4 className="font-medium">{review.user.name}</h4>
-                      <p className="text-gray-500 text-sm">{review.date}</p>
+          <div className="lg:col-span-7">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-semibold text-lg">Customer Reviews ({reviews.length})</h3>
+              <p className="text-gray-500 text-sm">Scroll to view all reviews</p>
+            </div>
+            <div className="max-h-[500px] overflow-y-auto pr-4 
+              scrollbar-thin scrollbar-thumb-gray-300 hover:scrollbar-thumb-gray-400 
+              scrollbar-track-gray-100 scroll-smooth rounded-lg border border-gray-100 p-4">
+              {reviews.map((review) => (
+                <div key={review.id} className="border-b border-gray-200 pb-8 mb-8 last:border-b-0 last:mb-0 last:pb-0">
+                  <div className="flex justify-between items-start mb-3">
+                    <div className="flex items-center">
+                      <Avatar className="h-10 w-10 mr-3">
+                        {review.user.avatar ? (
+                          <AvatarImage src={review.user.avatar} alt={review.user.name} />
+                        ) : (
+                          <AvatarFallback>{review.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                        )}
+                      </Avatar>
+                      <div>
+                        <h4 className="font-medium">{review.user.name}</h4>
+                        <p className="text-gray-500 text-sm">{review.date}</p>
+                      </div>
+                    </div>
+                    <div className="flex">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-4 h-4 ${
+                            i < review.rating ? "text-yellow-400 fill-yellow-400" : "text-gray-300"
+                          }`}
+                        />
+                      ))}
                     </div>
                   </div>
-                  <div className="flex">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`w-4 h-4 ${
-                          i < review.rating ? "text-yellow-400 fill-yellow-400" : "text-gray-300"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-                
-                <h4 className="font-medium text-lg mb-2">{review.title}</h4>
-                <p className="text-gray-600 mb-4">{review.content}</p>
-                
-                {review.images && review.images.length > 0 && (
-                  <div className="flex flex-wrap gap-3 mb-4">
-                    {review.images.map((image, i) => (
-                      <div
-                        key={i}
-                        className="h-20 w-20 rounded-lg overflow-hidden border border-gray-200"
+                  
+                  <h4 className="font-medium text-lg mb-2">{review.title}</h4>
+                  <p className="text-gray-600 mb-4">{review.content}</p>
+                  
+                  {review.images && review.images.length > 0 && (
+                    <div className="flex flex-wrap gap-3 mb-4">
+                      {review.images.map((image, i) => (
+                        <div
+                          key={i}
+                          className="h-20 w-20 rounded-lg overflow-hidden border border-gray-200"
+                        >
+                          <img
+                            src={image}
+                            alt={`Review ${review.id} image ${i + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  <div className="flex items-center">
+                    <button
+                      className={`flex items-center text-sm text-gray-500 hover:text-joy-red ${
+                        helpfulClicked.includes(review.id) ? "text-joy-red" : ""
+                      }`}
+                      onClick={() => handleHelpfulClick(review.id)}
+                    >
+                      <ThumbsUp className="h-4 w-4 mr-2" />
+                      Helpful ({helpfulClicked.includes(review.id) ? review.helpful : review.helpful})
+                    </button>
+                    
+                    {/* Show delete button only if the logged-in user is the review author */}
+                    {isLoggedIn && localStorage.getItem("userName") === review.user.name && (
+                      <button 
+                        className="flex items-center text-sm text-red-500 hover:text-red-700 ml-4"
+                        onClick={() => handleDeleteReview(review.id)}
                       >
-                        <img
-                          src={image}
-                          alt={`Review ${review.id} image ${i + 1}`}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    ))}
+                        <svg 
+                          xmlns="http://www.w3.org/2000/svg" 
+                          className="h-4 w-4 mr-2" 
+                          fill="none" 
+                          viewBox="0 0 24 24" 
+                          stroke="currentColor"
+                        >
+                          <path 
+                            strokeLinecap="round" 
+                            strokeLinejoin="round" 
+                            strokeWidth={2} 
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" 
+                          />
+                        </svg>
+                        Delete
+                      </button>
+                    )}
                   </div>
-                )}
-                
-                <div className="flex items-center">
-                  <button
-                    className={`flex items-center text-sm text-gray-500 hover:text-joy-red ${
-                      helpfulClicked.includes(review.id) ? "text-joy-red" : ""
-                    }`}
-                    onClick={() => handleHelpfulClick(review.id)}
-                  >
-                    <ThumbsUp className="h-4 w-4 mr-2" />
-                    Helpful ({helpfulClicked.includes(review.id) ? review.helpful : review.helpful})
-                  </button>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </div>

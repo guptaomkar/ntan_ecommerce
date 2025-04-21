@@ -95,21 +95,7 @@ const HelpCenter = () => {
                     <p className="text-xs text-gray-500">24/7, response within 24 hours</p>
                   </div>
                 </div>
-                
-                <div className="flex items-start">
-                  <MessageSquare className="h-5 w-5 mr-3 text-gray-500 mt-0.5" />
-                  <div>
-                    <h3 className="font-medium">Live Chat</h3>
-                    <p className="text-sm text-gray-500">Chat with our team</p>
-                    <p className="text-xs text-gray-500">Available 24/7</p>
-                  </div>
-                </div>
               </CardContent>
-              <CardFooter>
-                <Button className="w-full bg-joy-red hover:bg-joy-red/90">
-                  Start Live Chat
-                </Button>
-              </CardFooter>
             </Card>
             
             <Card>
