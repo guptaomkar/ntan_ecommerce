@@ -5,6 +5,8 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Product } from "@/components/ProductCard";
+import { RoleIndicator } from "@/components/RoleIndicator";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/use-cart";
 import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
 import { toast } from "sonner";
@@ -26,6 +28,7 @@ const generateOrderId = () => {
 
 const Cart = () => {
   const navigate = useNavigate();
+  const { isLoggedIn } = useAuth();
   const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, checkout, isStockAvailable } = useCart();
   const { createOrderNotification } = useNotifications();
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
@@ -122,6 +125,7 @@ const Cart = () => {
       <Navbar />
       <main className="flex-grow py-10">
         <div className="container mx-auto px-4">
+          {isLoggedIn && <RoleIndicator requiredRole="user" />}
           <h1 className="text-2xl md:text-3xl font-bold mb-6">Your Shopping Cart</h1>
           
           {cartItems.length === 0 ? (

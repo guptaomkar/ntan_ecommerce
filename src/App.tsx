@@ -2,11 +2,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { CartProvider } from "./hooks/use-cart";
 import { CategoryProvider } from "./contexts/CategoryContext";
 import { WishlistProvider } from "./hooks/use-wishlist";
 import { NotificationsProvider } from "./hooks/use-notifications";
+import { AuthProvider } from "./contexts/AuthContext";
+import { useAuth } from "./contexts/AuthContext";
+import { AdminRoute, UserRoute, ProtectedRoute } from "./components/ProtectedRoutes";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
@@ -16,6 +19,8 @@ import AdminCategories from "./pages/AdminCategories";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAddProduct from "./pages/AdminAddProduct";
 import AdminProducts from "./pages/AdminProducts";
+import AdminOrders from "./pages/AdminOrders";
+import AdminPayments from "./pages/AdminPayments";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import SearchResults from "./pages/SearchResults";
@@ -35,6 +40,7 @@ const queryClient = new QueryClient();
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
+      <AuthProvider>
       <CartProvider>
         <WishlistProvider>
           <NotificationsProvider>
@@ -43,18 +49,30 @@ const App = () => (
               <Sonner />
               <BrowserRouter>
                 <Routes>
-                  <Route path="/" element={<Index />} />
-                  <Route path="/product/:id" element={<ProductDetail />} />
-                  <Route path="/cart" element={<Cart />} />
-                  <Route path="/category/:categoryId" element={<CategoryPage />} />
+                    {/* Public routes (accessible to non-logged in users) */}
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/signup" element={<Signup />} />
+                    
+                    {/* Conditional routes - accessible only to non-admin users */}
+                    <Route path="/" element={<AdminRedirect fallback={<Index />} />} />
+                    <Route path="/product/:id" element={<AdminRedirect fallback={<ProductDetail />} />} />
+                    <Route path="/category/:categoryId" element={<AdminRedirect fallback={<CategoryPage />} />} />
+                    <Route path="/search" element={<AdminRedirect fallback={<SearchResults />} />} />
+                    
+                    {/* Admin-only routes */}
+                    <Route element={<AdminRoute />}>
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/categories" element={<AdminCategories />} />
                   <Route path="/admin/products" element={<AdminProducts />} />
                   <Route path="/admin/add-product" element={<AdminAddProduct />} />
                   <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/signup" element={<Signup />} />
-                  <Route path="/search" element={<SearchResults />} />
+                      <Route path="/admin/orders" element={<AdminOrders />} />
+                      <Route path="/admin/payments" element={<AdminPayments />} />
+                    </Route>
+
+                    {/* User-only routes (regular users, not admins) */}
+                    <Route element={<UserRoute />}>
+                      <Route path="/cart" element={<Cart />} />
                   <Route path="/account" element={<UserDashboard />} />
                   <Route path="/account/wishlist" element={<Wishlist />} />
                   <Route path="/account/profile" element={<ProfileInfo />} />
@@ -64,7 +82,9 @@ const App = () => (
                   <Route path="/account/reviews" element={<WriteReview />} />
                   <Route path="/track-order" element={<TrackOrder />} />
                   <Route path="/help" element={<HelpCenter />} />
-                  {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                    </Route>
+                    
+                    {/* Catch-all route */}
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </BrowserRouter>
@@ -72,8 +92,20 @@ const App = () => (
           </NotificationsProvider>
         </WishlistProvider>
       </CartProvider>
+      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
+
+// Component to redirect admins to NotFound page when trying to access user pages
+const AdminRedirect = ({ fallback }: { fallback: JSX.Element }) => {
+  const { isLoggedIn, isAdminUser } = useAuth();
+  
+  if (isLoggedIn && isAdminUser()) {
+    return <NotFound />;
+  }
+  
+  return fallback;
+};
 
 export default App;

@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -7,6 +6,8 @@ import FeaturedProducts from "@/components/FeaturedProducts";
 import PromoSection from "@/components/PromoSection";
 import Newsletter from "@/components/Newsletter";
 import CategoryProducts from "@/components/CategoryProducts";
+import { RoleIndicator } from "@/components/RoleIndicator";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/use-cart";
 import { useCategories } from "@/contexts/CategoryContext";
 import { Product } from "@/components/ProductCard";
@@ -14,6 +15,7 @@ import { Product } from "@/components/ProductCard";
 const Index = () => {
   const { addToCart } = useCart();
   const { categories } = useCategories();
+  const { isLoggedIn } = useAuth();
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   
   useEffect(() => {
@@ -35,6 +37,7 @@ const Index = () => {
     <div className="min-h-screen flex flex-col">
       <Navbar />
       <main className="flex-grow">
+        {isLoggedIn && <div className="container mx-auto px-4 pt-4"><RoleIndicator requiredRole="user" /></div>}
         <CategorySlider />
         <PromoSection />
         <FeaturedProducts />

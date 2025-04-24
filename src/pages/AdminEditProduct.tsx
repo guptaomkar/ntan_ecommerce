@@ -32,6 +32,18 @@ interface ProductImage {
   variantId?: string;
 }
 
+// Define specification type for product details
+interface ProductSpecification {
+  name: string;
+  value: string;
+}
+
+// Define specification section type
+interface SpecificationSection {
+  title: string;
+  specifications: ProductSpecification[];
+}
+
 // Define the variant type
 type VariantType = "size" | "weight" | "screenSize" | "sizeInches";
 
@@ -49,6 +61,13 @@ const productSchema = z.object({
   variantType: z.enum(["size", "weight", "screenSize", "sizeInches"]),
   variants: z.array(z.string()).min(1, { message: "At least one variant option is required" }),
   stock: z.coerce.number().int().min(0, { message: "Stock must be a non-negative number" }).default(0),
+  specificationSections: z.array(z.object({
+    title: z.string().min(1, { message: "Section title is required" }),
+    specifications: z.array(z.object({
+      name: z.string().min(1, { message: "Specification name is required" }),
+      value: z.string().min(1, { message: "Specification value is required" })
+    }))
+  })).default([]),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -69,6 +88,11 @@ const AdminEditProduct = () => {
   const [newVariantOption, setNewVariantOption] = useState("");
   const [currentColorVariant, setCurrentColorVariant] = useState<{colorId: string, variantId: string} | null>(null);
   const [productLoaded, setProductLoaded] = useState(false);
+  
+  // New state variables for specifications
+  const [newSpecName, setNewSpecName] = useState("");
+  const [newSpecValue, setNewSpecValue] = useState("");
+  const [newSectionTitle, setNewSectionTitle] = useState("");
 
   // Form instance
   const form = useForm<ProductFormValues>({
@@ -85,6 +109,7 @@ const AdminEditProduct = () => {
       variantType: "size",
       variants: [],
       stock: 10,
+      specificationSections: [],
     },
   });
 
@@ -147,10 +172,22 @@ const AdminEditProduct = () => {
           variantType: product.variantType || "size",
           variants: product.variants || [],
           stock: product.stock || 0,
+          specificationSections: product.specificationSections || [],
         };
         
         // Reset form with loaded product data
         form.reset(formValues);
+        
+        // Convert old specifications to new format if needed
+        if (!product.specificationSections && product.specifications && product.specifications.length > 0) {
+          // Create a default section with all specifications
+          const defaultSection = {
+            title: "General Specifications",
+            specifications: product.specifications
+          };
+          
+          form.setValue("specificationSections", [defaultSection]);
+        }
         
         // Load product images if available
         if (product.variantImages) {
@@ -359,6 +396,95 @@ const AdminEditProduct = () => {
     setProductImages(newImages);
   };
 
+  // Add new function for handling specification sections
+  const handleAddSpecificationSection = () => {
+    if (!newSectionTitle.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Please enter a section title",
+      });
+      return;
+    }
+
+    const currentSections = form.getValues("specificationSections") || [];
+    
+    // Check if this section title already exists
+    if (currentSections.some(section => section.title.toLowerCase() === newSectionTitle.trim().toLowerCase())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: `A section with title "${newSectionTitle}" already exists.`,
+      });
+      return;
+    }
+
+    // Add the new section
+    const updatedSections = [
+      ...currentSections,
+      { 
+        title: newSectionTitle.trim(), 
+        specifications: [] 
+      }
+    ];
+    
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+    setNewSectionTitle("");
+  };
+
+  // Add specification to a section
+  const handleAddSpecification = (sectionIndex: number) => {
+    if (!newSpecName.trim() || !newSpecValue.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Both specification name and value are required.",
+      });
+      return;
+    }
+
+    const currentSections = form.getValues("specificationSections") || [];
+    const currentSection = currentSections[sectionIndex];
+    
+    // Check if this specification name already exists in the section
+    if (currentSection.specifications.some(spec => spec.name.toLowerCase() === newSpecName.trim().toLowerCase())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: `A specification with name "${newSpecName}" already exists in this section.`,
+      });
+      return;
+    }
+
+    // Add the new specification to the section
+    const updatedSections = [...currentSections];
+    updatedSections[sectionIndex].specifications.push({
+      name: newSpecName.trim(),
+      value: newSpecValue.trim()
+    });
+    
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+    
+    // Clear inputs
+    setNewSpecName("");
+    setNewSpecValue("");
+  };
+
+  // Remove a specification from a section
+  const handleRemoveSpecification = (sectionIndex: number, specIndex: number) => {
+    const currentSections = form.getValues("specificationSections") || [];
+    const updatedSections = [...currentSections];
+    updatedSections[sectionIndex].specifications.splice(specIndex, 1);
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+  };
+
+  // Remove an entire section
+  const handleRemoveSection = (sectionIndex: number) => {
+    const currentSections = form.getValues("specificationSections") || [];
+    const updatedSections = currentSections.filter((_, i) => i !== sectionIndex);
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+  };
+
   // Submit form handler
   const onSubmit = (data: ProductFormValues) => {
     // Validate that at least one image is provided
@@ -441,6 +567,10 @@ const AdminEditProduct = () => {
         variantType: data.variantType,
         variants: data.variants,
         variantImages: groupedImages,
+        // Remove old specifications
+        specifications: undefined, 
+        // Add new specification sections
+        specificationSections: data.specificationSections || [],
       };
       
       // Update the product in the array
@@ -521,6 +651,11 @@ const AdminEditProduct = () => {
         <Footer />
       </>
     );
+  }
+
+  // Make sure the specifications table display is safe
+  const getFormSpecificationSections = () => {
+    return form.getValues("specificationSections") || [];
   }
 
   return (
@@ -1082,6 +1217,127 @@ const AdminEditProduct = () => {
                     </FormItem>
                   )}
                 />
+                
+                {/* Product Specifications Section */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Product Specifications</h3>
+                  
+                  {/* Add New Section */}
+                  <div className="p-4 border rounded-md space-y-4">
+                    <div className="flex space-x-2">
+                      <Input
+                        placeholder="Enter section title (e.g., Display Features)"
+                        value={newSectionTitle}
+                        onChange={(e) => setNewSectionTitle(e.target.value)}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        onClick={handleAddSpecificationSection}
+                        variant="outline"
+                      >
+                        <Plus className="h-4 w-4 mr-1" /> Add Section
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Specification Sections */}
+                  {getFormSpecificationSections().map((section, sectionIndex) => (
+                    <div key={sectionIndex} className="p-4 border rounded-md space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-lg font-medium">{section.title}</h4>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveSection(sectionIndex)}
+                          className="text-red-600 hover:text-red-800"
+                        >
+                          <Trash className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {/* Add Specification to Section */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-sm font-medium">Specification Name</label>
+                          <Input
+                            placeholder="e.g., Resolution, Screen Size"
+                            value={newSpecName}
+                            onChange={(e) => setNewSpecName(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium">Specification Value</label>
+                          <div className="flex space-x-2">
+                            <Input
+                              placeholder="e.g., 1080p, 15.6 inches"
+                              value={newSpecValue}
+                              onChange={(e) => setNewSpecValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddSpecification(sectionIndex);
+                                }
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              onClick={() => handleAddSpecification(sectionIndex)}
+                              variant="outline"
+                            >
+                              <Plus className="h-4 w-4 mr-1" /> Add
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Specifications Table */}
+                      {section.specifications.length > 0 && (
+                        <div className="mt-4">
+                          <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Label
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Value
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Action
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                              {section.specifications.map((spec, specIndex) => (
+                                <tr key={specIndex}>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {spec.name}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {spec.value}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleRemoveSpecification(sectionIndex, specIndex)}
+                                      className="text-red-600 hover:text-red-800"
+                                    >
+                                      <Trash className="h-4 w-4" />
+                                    </Button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
                 
                 {/* For now we'll jump to the buttons */}
                 <div className="flex justify-end space-x-4">

@@ -32,6 +32,17 @@ interface ProductImage {
   variantId?: string;
 }
 
+// Define specification type for product details
+interface ProductSpecification {
+  name: string;
+  value: string;
+}
+
+interface SpecificationSection {
+  title: string;
+  specifications: ProductSpecification[];
+}
+
 // Define the variant type
 type VariantType = "size" | "weight" | "screenSize" | "sizeInches";
 
@@ -50,6 +61,13 @@ const productSchema = z.object({
   variantType: z.enum(["size", "weight", "screenSize", "sizeInches"]),
   variants: z.array(z.string()).min(1, { message: "At least one variant option is required" }),
   stock: z.coerce.number().int().min(0, { message: "Stock must be a non-negative number" }).default(0),
+  specificationSections: z.array(z.object({
+    title: z.string().min(1, { message: "Section title is required" }),
+    specifications: z.array(z.object({
+      name: z.string().min(1, { message: "Specification name is required" }),
+      value: z.string().min(1, { message: "Specification value is required" })
+    }))
+  })).default([]),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -68,6 +86,11 @@ const AdminAddProduct = () => {
   const [variantOptions, setVariantOptions] = useState<string[]>([]);
   const [newVariantOption, setNewVariantOption] = useState("");
   const [currentColorVariant, setCurrentColorVariant] = useState<{colorId: string, variantId: string} | null>(null);
+  
+  // New state variables for specifications
+  const [newSpecName, setNewSpecName] = useState("");
+  const [newSpecValue, setNewSpecValue] = useState("");
+  const [newSectionTitle, setNewSectionTitle] = useState("");
 
   // Check if user is admin
   useEffect(() => {
@@ -99,6 +122,7 @@ const AdminAddProduct = () => {
       variantType: "size",
       variants: [],
       stock: 10, // Default stock value
+      specificationSections: [], // Initialize empty specification sections array
     },
   });
 
@@ -230,11 +254,108 @@ const AdminAddProduct = () => {
 
   // Handle setting an image as default
   const handleSetDefaultImage = (index: number) => {
-    const newImages = productImages.map((img, i) => ({
+    if (index < 0 || index >= productImages.length) return;
+    
+    const imageToSetDefault = productImages[index];
+    
+    const newImages = productImages.map((img) => ({
       ...img,
-      isDefault: i === index
+      isDefault: img.colorId === imageToSetDefault.colorId && 
+                img.variantId === imageToSetDefault.variantId
+        ? img === imageToSetDefault
+        : img.isDefault
     }));
+    
     setProductImages(newImages);
+  };
+
+  // Add new function for handling specification sections
+  const handleAddSpecificationSection = () => {
+    if (!newSectionTitle.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Please enter a section title",
+      });
+      return;
+    }
+
+    const currentSections = form.getValues("specificationSections") || [];
+    
+    // Check if this section title already exists
+    if (currentSections.some(section => section.title.toLowerCase() === newSectionTitle.trim().toLowerCase())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: `A section with title "${newSectionTitle}" already exists.`,
+      });
+      return;
+    }
+
+    // Add the new section
+    const updatedSections = [
+      ...currentSections,
+      { 
+        title: newSectionTitle.trim(), 
+        specifications: [] 
+      }
+    ];
+    
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+    setNewSectionTitle("");
+  };
+
+  // Add specification to a section
+  const handleAddSpecification = (sectionIndex: number) => {
+    if (!newSpecName.trim() || !newSpecValue.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Both specification name and value are required.",
+      });
+      return;
+    }
+
+    const currentSections = form.getValues("specificationSections") || [];
+    const currentSection = currentSections[sectionIndex];
+    
+    // Check if this specification name already exists in the section
+    if (currentSection.specifications.some(spec => spec.name.toLowerCase() === newSpecName.trim().toLowerCase())) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: `A specification with name "${newSpecName}" already exists in this section.`,
+      });
+      return;
+    }
+
+    // Add the new specification to the section
+    const updatedSections = [...currentSections];
+    updatedSections[sectionIndex].specifications.push({
+      name: newSpecName.trim(),
+      value: newSpecValue.trim()
+    });
+    
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+    
+    // Clear inputs
+    setNewSpecName("");
+    setNewSpecValue("");
+  };
+
+  // Remove a specification from a section
+  const handleRemoveSpecification = (sectionIndex: number, specIndex: number) => {
+    const currentSections = form.getValues("specificationSections") || [];
+    const updatedSections = [...currentSections];
+    updatedSections[sectionIndex].specifications.splice(specIndex, 1);
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
+  };
+
+  // Remove an entire section
+  const handleRemoveSection = (sectionIndex: number) => {
+    const currentSections = form.getValues("specificationSections") || [];
+    const updatedSections = currentSections.filter((_, i) => i !== sectionIndex);
+    form.setValue("specificationSections", updatedSections, { shouldValidate: true });
   };
 
   const onSubmit = (data: ProductFormValues) => {
@@ -244,7 +365,7 @@ const AdminAddProduct = () => {
       return;
     }
     
-    // Check if each color-variant combination has at least one image
+    // Check that each color-variant combination has at least one image
     const colorVariantCombos = [];
     for (const color of data.colors) {
       for (const variant of data.variants) {
@@ -266,15 +387,15 @@ const AdminAddProduct = () => {
     
     try {
       // Get existing products from localStorage
-      const productsString = localStorage.getItem("products");
-      const allProducts = productsString ? JSON.parse(productsString) : {};
-      
-      // Generate a unique ID for the new product
-      const productId = Date.now().toString();
+      const productsString = localStorage.getItem("productsData");
+      const allProducts = productsString ? JSON.parse(productsString) : [];
       
       // Find the category name from the selected category ID
       const selectedCategory = categories.find(cat => cat.id === data.categoryId);
-      const categoryName = selectedCategory ? selectedCategory.name : data.categoryId;
+      const categoryName = selectedCategory ? selectedCategory.name : "Uncategorized";
+      
+      // Generate a unique ID for the new product
+      const productId = Date.now().toString();
       
       // Group images by color and variant
       const groupedImages: Record<string, Record<string, string[]>> = {};
@@ -301,10 +422,12 @@ const AdminAddProduct = () => {
         images: productImages.map(img => img.url), // All product images
         defaultImageIndex: productImages.findIndex(img => img.isDefault), // Index of default image
         category: categoryName, // Use category name instead of ID for consistency
+        categoryId: data.categoryId, // Store original category ID for editing
         description: data.description || "",
         isSale: data.isSale,
         isNew: data.isNew,
         rating: data.rating,
+        reviewCount: 0, // New products start with 0 reviews
         inStock: true, // Add inStock property for proper filtering
         // New properties
         colors: data.colors,
@@ -312,28 +435,18 @@ const AdminAddProduct = () => {
         variants: data.variants,
         variantImages: groupedImages,
         stock: data.stock,
+        specificationSections: data.specificationSections || [],
       };
       
-      // Initialize the category array if it doesn't exist
-      if (!allProducts[categoryName]) {
-        allProducts[categoryName] = [];
-      }
-      
       // Add the new product to the category array
-      allProducts[categoryName].push(newProduct);
+      allProducts.push(newProduct);
       
       // Save all products back to localStorage
-      localStorage.setItem("products", JSON.stringify(allProducts));
-      
-      // Also save to productsData for immediate access
-      const productsDataString = localStorage.getItem("productsData");
-      const productsData = productsDataString ? JSON.parse(productsDataString) : [];
-      productsData.push(newProduct);
-      localStorage.setItem("productsData", JSON.stringify(productsData));
+      localStorage.setItem("productsData", JSON.stringify(allProducts));
       
       // Log for debugging
       console.log("Product added successfully:", newProduct);
-      console.log("All products data:", productsData);
+      console.log("All products data:", allProducts);
       
       toast({
         title: "Success!",
@@ -829,11 +942,11 @@ const AdminAddProduct = () => {
                   name="description"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Description</FormLabel>
+                      <FormLabel>Product Description</FormLabel>
                       <FormControl>
-                        <Textarea 
-                          placeholder="Enter product description" 
-                          className="min-h-[100px]"
+                        <Textarea
+                          placeholder="Enter product description"
+                          className="min-h-32"
                           {...field}
                         />
                       </FormControl>
@@ -841,6 +954,127 @@ const AdminAddProduct = () => {
                     </FormItem>
                   )}
                 />
+                
+                {/* Product Specifications Section */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Product Specifications</h3>
+                  
+                  {/* Add New Section */}
+                  <div className="p-4 border rounded-md space-y-4">
+                    <div className="flex space-x-2">
+                      <Input
+                        placeholder="Enter section title (e.g., Display Features)"
+                        value={newSectionTitle}
+                        onChange={(e) => setNewSectionTitle(e.target.value)}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        onClick={handleAddSpecificationSection}
+                        variant="outline"
+                      >
+                        <Plus className="h-4 w-4 mr-1" /> Add Section
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Specification Sections */}
+                  {form.getValues("specificationSections")?.map((section, sectionIndex) => (
+                    <div key={sectionIndex} className="p-4 border rounded-md space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-lg font-medium">{section.title}</h4>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveSection(sectionIndex)}
+                          className="text-red-600 hover:text-red-800"
+                        >
+                          <Trash className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {/* Add Specification to Section */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-sm font-medium">Specification Name</label>
+                          <Input
+                            placeholder="e.g., Resolution, Screen Size"
+                            value={newSpecName}
+                            onChange={(e) => setNewSpecName(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium">Specification Value</label>
+                          <div className="flex space-x-2">
+                            <Input
+                              placeholder="e.g., 1080p, 15.6 inches"
+                              value={newSpecValue}
+                              onChange={(e) => setNewSpecValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddSpecification(sectionIndex);
+                                }
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              onClick={() => handleAddSpecification(sectionIndex)}
+                              variant="outline"
+                            >
+                              <Plus className="h-4 w-4 mr-1" /> Add
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Specifications Table */}
+                      {section.specifications.length > 0 && (
+                        <div className="mt-4">
+                          <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Label
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Value
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Action
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                              {section.specifications.map((spec, specIndex) => (
+                                <tr key={specIndex}>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {spec.name}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {spec.value}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleRemoveSpecification(sectionIndex, specIndex)}
+                                      className="text-red-600 hover:text-red-800"
+                                    >
+                                      <Trash className="h-4 w-4" />
+                                    </Button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <FormField

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address" }),
@@ -27,8 +28,13 @@ type FormValues = z.infer<typeof formSchema>;
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
+  const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
+  
+  // Get the redirect path from location state or default to home
+  const from = (location.state as any)?.from?.pathname || "/";
   
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -38,33 +44,19 @@ const Login = () => {
     },
   });
 
-  const onSubmit = (data: FormValues) => {
+  const onSubmit = async (data: FormValues) => {
     console.log("Login form data:", data);
     
     try {
-      // Store login state and admin status in localStorage
-      localStorage.setItem("isLoggedIn", "true");
+      // Use the login function from auth context
+      await login(data.email, data.password);
       
-      // Store user email
-      localStorage.setItem("userEmail", data.email);
-      
-      // Check if this is an admin email (for demo purposes)
-      const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
-      localStorage.setItem("isAdmin", isAdmin ? "true" : "false");
-      
-      // Set user name based on email (for demo purposes)
-      const userName = data.email.split('@')[0];
-      // Capitalize first letter of the username
-      const formattedName = userName.charAt(0).toUpperCase() + userName.slice(1);
-      localStorage.setItem("userName", formattedName);
-      
-      // Check if productsData exists, if not initialize with empty array
+      // Initialize localStorage data if needed
       if (!localStorage.getItem("productsData")) {
         localStorage.setItem("productsData", JSON.stringify([]));
         console.log("Initialized empty productsData in localStorage");
       }
       
-      // Check if products exists, if not initialize with empty object
       if (!localStorage.getItem("products")) {
         localStorage.setItem("products", JSON.stringify({}));
         console.log("Initialized empty products in localStorage");
@@ -75,13 +67,14 @@ const Login = () => {
         description: "You have been logged in successfully.",
       });
       
-      console.log("Login successful, isAdmin:", isAdmin);
+      // Determine redirect based on user role
+      const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
       
-      // Redirect admin users to admin dashboard, others to homepage
+      // Immediately redirect admins to admin dashboard, regular users to home or the return path
       if (isAdmin) {
-        setTimeout(() => navigate("/admin"), 500);
+        navigate("/admin");
       } else {
-        setTimeout(() => navigate("/"), 500);
+        navigate(from === "/login" ? "/" : from);
       }
     } catch (error) {
       console.error("Login error:", error);

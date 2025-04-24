@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChartPie, Users, Package, ShoppingCart, BarChart, Calendar, Search, PackagePlus } from "lucide-react";
+import { ChartPie, Users, Package, ShoppingCart, BarChart, Calendar, PackagePlus, CreditCard, TruckIcon } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCategories } from "@/contexts/CategoryContext";
+import { RoleIndicator } from "@/components/RoleIndicator";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   ChartContainer,
   ChartTooltip,
@@ -30,28 +31,192 @@ import {
   Legend
 } from "recharts";
 
-const salesData = [
-  { month: "Jan", revenue: 4000 },
-  { month: "Feb", revenue: 3000 },
-  { month: "Mar", revenue: 5000 },
-  { month: "Apr", revenue: 4500 },
-  { month: "May", revenue: 6000 },
-  { month: "Jun", revenue: 5500 },
-  { month: "Jul", revenue: 7000 },
-  { month: "Aug", revenue: 8000 },
-  { month: "Sep", revenue: 7500 },
-  { month: "Oct", revenue: 9000 },
-  { month: "Nov", revenue: 10000 },
-  { month: "Dec", revenue: 12000 },
+// Sample payment data - same as in AdminPayments.tsx
+const DUMMY_PAYMENTS = [
+  {
+    id: "PAY-10023",
+    orderId: "10543",
+    customer: {
+      name: "John Smith",
+      email: "john@example.com"
+    },
+    amount: 1129.98,
+    status: "Successful",
+    method: "Credit Card",
+    cardDetails: "Visa ****4567",
+    date: "2023-05-15T14:30:00Z",
+    transactionId: "TXN-876543210"
+  },
+  {
+    id: "PAY-10024",
+    orderId: "10544",
+    customer: {
+      name: "Emily Johnson",
+      email: "emily@example.com"
+    },
+    amount: 299.99,
+    status: "Successful",
+    method: "PayPal",
+    cardDetails: "PayPal Account",
+    date: "2023-04-14T15:45:00Z",
+    transactionId: "TXN-987654321"
+  },
+  {
+    id: "PAY-10025",
+    orderId: "10545",
+    customer: {
+      name: "Michael Brown",
+      email: "michael@example.com"
+    },
+    amount: 579.96,
+    status: "Successful",
+    method: "Credit Card",
+    cardDetails: "Mastercard ****8901",
+    date: "2023-05-15T09:20:00Z",
+    transactionId: "TXN-765432109"
+  },
+  {
+    id: "PAY-10026",
+    orderId: "10546",
+    customer: {
+      name: "Sophia Davis",
+      email: "sophia@example.com"
+    },
+    amount: 1899.99,
+    status: "Successful",
+    method: "Credit Card",
+    cardDetails: "Amex ****1234",
+    date: "2023-03-14T13:15:00Z",
+    transactionId: "TXN-654321098"
+  },
+  {
+    id: "PAY-10027",
+    orderId: "10547",
+    customer: {
+      name: "David Wilson",
+      email: "david@example.com"
+    },
+    amount: 179.98,
+    status: "Successful",
+    method: "Apple Pay",
+    cardDetails: "Apple Pay",
+    date: "2023-02-12T10:05:00Z",
+    transactionId: "TXN-543210987"
+  },
+  {
+    id: "PAY-10028",
+    orderId: "10548",
+    customer: {
+      name: "Jennifer Garcia",
+      email: "jennifer@example.com"
+    },
+    amount: 449.99,
+    status: "Failed",
+    method: "Credit Card",
+    cardDetails: "Visa ****7890",
+    date: "2023-05-15T11:30:00Z",
+    transactionId: "TXN-432109876"
+  },
+  {
+    id: "PAY-10029",
+    orderId: "10549",
+    customer: {
+      name: "Robert Martinez",
+      email: "robert@example.com"
+    },
+    amount: 129.99,
+    status: "Refunded",
+    method: "Debit Card",
+    cardDetails: "Visa ****5678",
+    date: "2023-05-11T16:45:00Z",
+    transactionId: "TXN-321098765"
+  },
+  {
+    id: "PAY-10030",
+    orderId: "10550",
+    customer: {
+      name: "Jessica Anderson",
+      email: "jessica@example.com"
+    },
+    amount: 799.99,
+    status: "Pending",
+    method: "Bank Transfer",
+    cardDetails: "Direct Deposit",
+    date: "2023-05-15T08:50:00Z",
+    transactionId: "TXN-210987654"
+  },
+  {
+    id: "PAY-10031",
+    orderId: "10551",
+    customer: {
+      name: "Thomas White",
+      email: "thomas@example.com"
+    },
+    amount: 349.99,
+    status: "Successful",
+    method: "Credit Card",
+    cardDetails: "Visa ****1234",
+    date: "2023-01-18T14:30:00Z",
+    transactionId: "TXN-109876543"
+  }
 ];
 
-const categorySalesData = [
-  { name: "Electronics", value: 400 },
-  { name: "Clothing", value: 300 },
-  { name: "Home", value: 200 },
-  { name: "Sports", value: 150 },
-  { name: "Beauty", value: 100 },
-];
+// Function to convert order data to payment data (same as in AdminPayments.tsx)
+const generatePaymentDataFromOrders = (orders: any[]) => {
+  return orders.map(order => {
+    // Determine payment status based on order status
+    let paymentStatus = "Pending";
+    if (order.status === "Delivered" || order.status === "Shipped" || order.status === "Out for Delivery") {
+      paymentStatus = "Successful";
+    } else if (order.status === "Cancelled") {
+      paymentStatus = "Refunded";
+    } else if (order.status === "Placed" || order.status === "Confirmed" || order.status === "Processing") {
+      paymentStatus = "Successful"; // Assuming payment is made at order placement
+    }
+
+    // Generate a unique payment ID based on order ID
+    const paymentId = `PAY-${order.id}`;
+
+    // Extract payment method if available
+    const paymentMethod = order.paymentMethod || "Credit Card";
+    
+    // Extract card details if available
+    const cardDetails = order.paymentMethod || "Card details not available";
+
+    return {
+      id: paymentId,
+      orderId: order.id,
+      customer: {
+        name: order.customer?.name || "Unknown",
+        email: order.customer?.email || "No email"
+      },
+      amount: parseFloat(order.total),
+      status: paymentStatus,
+      method: paymentMethod.split("(")[0].trim(),
+      cardDetails: paymentMethod.includes("(") ? paymentMethod.split("(")[1].replace(")", "") : cardDetails,
+      date: order.createdAt,
+      transactionId: `TXN-${Math.floor(Math.random() * 1000000000)}`,
+      orderStatus: order.status
+    };
+  });
+};
+
+// Get orders from local storage or API
+const getOrders = (): any[] => {
+  // Check if orders exist in localStorage
+  const ordersFromStorage = localStorage.getItem('userOrders');
+  if (ordersFromStorage) {
+    try {
+      return JSON.parse(ordersFromStorage);
+    } catch (e) {
+      console.error("Error parsing orders from localStorage:", e);
+      return [];
+    }
+  }
+
+  // If no orders in local storage, return an empty array
+  return [];
+};
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
@@ -65,32 +230,11 @@ const recentOrders = [
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
+  const { isAdminUser } = useAuth();
   const [timeframe, setTimeframe] = useState("yearly");
-  const [searchTerm, setSearchTerm] = useState("");
   const { categories } = useCategories();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [products, setProducts] = useState<any>({});
-  
-  useEffect(() => {
-    try {
-      const loginStatus = localStorage.getItem("isLoggedIn") === "true";
-      const adminStatus = localStorage.getItem("isAdmin") === "true";
-      
-      console.log("Admin Dashboard - Login status:", loginStatus, "Admin status:", adminStatus);
-      
-      setIsLoggedIn(loginStatus);
-      setIsAdmin(adminStatus);
-      
-      if (!loginStatus || !adminStatus) {
-        console.log("Redirecting to login - not logged in or not admin");
-        navigate("/login");
-      }
-    } catch (error) {
-      console.error("Error checking login status:", error);
-      navigate("/login");
-    }
-  }, [navigate]);
+  const [payments, setPayments] = useState([]);
   
   useEffect(() => {
     try {
@@ -141,9 +285,135 @@ const AdminDashboard = () => {
     }
   }, []);
   
+  // New useEffect to load real payment data from orders
+  useEffect(() => {
+    // Load orders from localStorage
+    const loadedOrders = getOrders();
+    console.log("Admin Dashboard - Found orders:", loadedOrders?.length || 0);
+    
+    if (loadedOrders && loadedOrders.length > 0) {
+      // Generate payment data from orders
+      const generatedPayments = generatePaymentDataFromOrders(loadedOrders);
+      console.log("Admin Dashboard - Generated payments:", generatedPayments.length);
+      setPayments(generatedPayments);
+    } else {
+      // Fall back to dummy data if no orders exist
+      console.log("Admin Dashboard - No orders found, using dummy payments");
+      setPayments(DUMMY_PAYMENTS);
+    }
+  }, []);
+  
+  // Filter payments to only include successful ones
+  const successfulPayments = useMemo(() => {
+    return payments.filter(payment => payment.status === "Successful");
+  }, [payments]);
+  
+  // Calculate total sales from successful payments
+  const totalSales = useMemo(() => {
+    const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
+    return `$${total.toFixed(2)}`;
+  }, [successfulPayments]);
+  
+  // Count the number of successful orders
+  const totalOrders = useMemo(() => {
+    return successfulPayments.length;
+  }, [successfulPayments]);
+  
+  // Generate revenue data by month for the chart
+  const salesData = useMemo(() => {
+    // For yearly view - aggregate by month
+    if (timeframe === "yearly") {
+      const monthlyData = [
+        { month: "Jan", revenue: 0 },
+        { month: "Feb", revenue: 0 },
+        { month: "Mar", revenue: 0 },
+        { month: "Apr", revenue: 0 },
+        { month: "May", revenue: 0 },
+        { month: "Jun", revenue: 0 },
+        { month: "Jul", revenue: 0 },
+        { month: "Aug", revenue: 0 },
+        { month: "Sep", revenue: 0 },
+        { month: "Oct", revenue: 0 },
+        { month: "Nov", revenue: 0 },
+        { month: "Dec", revenue: 0 },
+      ];
+      
+      // Aggregate successful payments by month
+      successfulPayments.forEach(payment => {
+        const date = new Date(payment.date);
+        const month = date.getMonth(); // 0-11 for Jan-Dec
+        monthlyData[month].revenue += payment.amount;
+      });
+      
+      // Round to 2 decimal places
+      monthlyData.forEach(data => {
+        data.revenue = parseFloat(data.revenue.toFixed(2));
+      });
+      
+      return monthlyData;
+    } 
+    // For monthly view - show current month data by day
+    else {
+      // Get current month and year
+      const currentDate = new Date();
+      const currentMonth = currentDate.getMonth(); // 0-11
+      const currentYear = currentDate.getFullYear();
+      
+      // Get days in current month
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      
+      // Initialize data array with all days in the month
+      const dailyData = Array.from({ length: daysInMonth }, (_, i) => ({
+        day: (i + 1).toString(), // 1-based day of month
+        revenue: 0
+      }));
+      
+      // Filter payments for the current month only
+      const currentMonthPayments = successfulPayments.filter(payment => {
+        const paymentDate = new Date(payment.date);
+        return paymentDate.getMonth() === currentMonth && 
+               paymentDate.getFullYear() === currentYear;
+      });
+      
+      // Aggregate payments by day
+      currentMonthPayments.forEach(payment => {
+        const paymentDate = new Date(payment.date);
+        const dayOfMonth = paymentDate.getDate() - 1; // Convert to 0-based index
+        if (dayOfMonth >= 0 && dayOfMonth < daysInMonth) {
+          dailyData[dayOfMonth].revenue += payment.amount;
+        }
+      });
+      
+      // Round to 2 decimal places
+      dailyData.forEach(data => {
+        data.revenue = parseFloat(data.revenue.toFixed(2));
+      });
+      
+      return dailyData;
+    }
+  }, [timeframe, successfulPayments]);
+  
+  // Revenue graph X-axis data key
+  const revenueDateKey = useMemo(() => {
+    return timeframe === "yearly" ? "month" : "day";
+  }, [timeframe]);
+  
+  // Revenue graph title
+  const revenueTitle = useMemo(() => {
+    const currentDate = new Date();
+    const monthNames = ["January", "February", "March", "April", "May", "June", 
+                         "July", "August", "September", "October", "November", "December"];
+    
+    if (timeframe === "yearly") {
+      return "Annual Revenue Overview";
+    } else {
+      return `Revenue for ${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+    }
+  }, [timeframe]);
+  
   const metrics = {
-    totalSales: "$78,650",
-    totalOrders: 1254,
+    totalSales: totalSales,
+    totalOrders: totalOrders,
     totalProducts: Object.values(products).flat().length,
     totalUsers: 3720
   };
@@ -172,52 +442,15 @@ const AdminDashboard = () => {
     
     return result.sort((a, b) => b.value - a.value);
   }, [products]);
-
-  const filteredProducts = searchTerm 
-    ? getAllProducts().filter(product => 
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()))
-    : [];
   
   return (
     <>
       <Navbar />
       <div className="container mx-auto px-4 py-8">
+        <RoleIndicator requiredRole="admin" />
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <h1 className="text-3xl font-bold">Admin Dashboard</h1>
-          <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-            <div className="relative w-full md:w-64">
-              <Input
-                type="text"
-                placeholder="Search products..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 pr-4 py-2 w-full"
-              />
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-              
-              {searchTerm && (
-                <div className="absolute z-10 mt-1 w-full bg-white rounded-md shadow-lg max-h-60 overflow-auto border border-gray-200">
-                  {filteredProducts.length > 0 ? (
-                    filteredProducts.map(product => (
-                      <div key={product.id} className="p-2 hover:bg-gray-100 cursor-pointer flex items-center gap-2">
-                        <img 
-                          src={product.image} 
-                          alt={product.name} 
-                          className="w-8 h-8 object-cover rounded-sm"
-                        />
-                        <div>
-                          <p className="text-sm font-medium">{product.name}</p>
-                          <p className="text-xs text-gray-500">${product.price}</p>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-2 text-gray-500 text-sm">No products found</div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 justify-end">
               <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
                 <Link to="/admin/products" className="flex items-center gap-2">
                   <Package size={18} />
@@ -230,13 +463,24 @@ const AdminDashboard = () => {
                   Manage Categories
                 </Link>
               </Button>
+            <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
+              <Link to="/admin/orders" className="flex items-center gap-2">
+                <TruckIcon size={18} />
+                Manage Orders
+              </Link>
+            </Button>
+            <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
+              <Link to="/admin/payments" className="flex items-center gap-2">
+                <CreditCard size={18} />
+                Payments
+              </Link>
+            </Button>
               <Button asChild variant="outline" className="whitespace-nowrap border-joy-red text-joy-red hover:bg-joy-red/10">
                 <Link to="/admin/add-product" className="flex items-center gap-2">
                   <PackagePlus size={18} />
                   Add Product
                 </Link>
               </Button>
-            </div>
           </div>
         </div>
         
@@ -248,7 +492,7 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalSales}</div>
-              <p className="text-xs text-muted-foreground">+18% from last month</p>
+              <p className="text-xs text-muted-foreground">From {successfulPayments.length} successful transactions</p>
             </CardContent>
           </Card>
           
@@ -259,7 +503,7 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalOrders}</div>
-              <p className="text-xs text-muted-foreground">+7% from last month</p>
+              <p className="text-xs text-muted-foreground">Successful orders only</p>
             </CardContent>
           </Card>
           
@@ -297,7 +541,7 @@ const AdminDashboard = () => {
               <Card className="col-span-1 lg:col-span-2">
                 <CardHeader>
                   <div className="flex items-center justify-between">
-                    <CardTitle>Revenue Overview</CardTitle>
+                    <CardTitle>{revenueTitle}</CardTitle>
                     <div className="flex items-center gap-2">
                       <Button 
                         variant={timeframe === "monthly" ? "default" : "outline"} 
@@ -316,11 +560,13 @@ const AdminDashboard = () => {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="pt-4">
-                  <div className="h-[300px]">
-                    <ChartContainer config={{
+                <CardContent className="pt-4 h-[300px]">
+                  <ChartContainer 
+                    className="h-full w-full" 
+                    config={{
                       revenue: { label: "Revenue", color: "#f74b46" }
-                    }}>
+                    }}
+                  >
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart
                           data={salesData}
@@ -332,7 +578,7 @@ const AdminDashboard = () => {
                           }}
                         >
                           <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="month" />
+                        <XAxis dataKey={revenueDateKey} />
                           <YAxis />
                           <ChartTooltip
                             content={<ChartTooltipContent />}
@@ -350,7 +596,6 @@ const AdminDashboard = () => {
                         </LineChart>
                       </ResponsiveContainer>
                     </ChartContainer>
-                  </div>
                 </CardContent>
               </Card>
               

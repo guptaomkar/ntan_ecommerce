@@ -50,7 +50,11 @@ interface Product {
   rating: number;
   reviewCount: number;
   stock: number;
-  specifications: Array<{name: string, value: string}>;
+  specifications?: Array<{name: string, value: string}>; // Legacy format
+  specificationSections?: Array<{
+    title: string, 
+    specifications: Array<{name: string, value: string}>
+  }>; // New format with sections
 }
 
 // Mock product data
@@ -260,11 +264,20 @@ const ProductDetail = () => {
             rating: foundProduct.rating || 5,
             reviewCount: 0, // Will be updated from reviews data
             stock: foundProduct.stock || 10,
-            specifications: foundProduct.specifications || []
+            specifications: foundProduct.specifications || [],
+            specificationSections: foundProduct.specificationSections || []
           };
           
           setProduct(enrichedProduct);
           setSelectedImage(initialSelectedImage);
+          
+          // Debug logs
+          console.log("Product specs:", {
+            hasSpecifications: !!enrichedProduct.specifications && enrichedProduct.specifications.length > 0,
+            hasSpecificationSections: !!enrichedProduct.specificationSections && enrichedProduct.specificationSections.length > 0,
+            specifications: enrichedProduct.specifications,
+            specificationSections: enrichedProduct.specificationSections
+          });
           
           // Initialize selected variant based on product variant structure
           if (enrichedProduct.variants && enrichedProduct.variants.length > 0) {
@@ -547,17 +560,6 @@ const ProductDetail = () => {
                     ? `${product.description.substring(0, 150)}...` 
                     : product.description} */}
                 </div>
-                
-                {/* Preview Description Button */}
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="mb-4"
-                  onClick={openDescriptionModal}
-                >
-                  <FileText className="h-4 w-4 mr-2" />
-                  Preview Description
-                </Button>
               </div>
               
               {/* Color Selection */}
@@ -694,17 +696,52 @@ const ProductDetail = () => {
             </div>
           </div>
           
+              {/* Product Description */}
+              <div className="mt-16">
+                <h2 className="text-2xl font-bold mb-6">Product Description</h2>
+                <div className="bg-gray-50 rounded-lg p-6">
+                  <p className="text-gray-700 whitespace-pre-line">{product.description}</p>
+                </div>
+              </div>
+              
           {/* Specifications */}
           <div className="mt-16">
             <h2 className="text-2xl font-bold mb-6">Product Specifications</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {product.specifications.map((spec, index) => (
-                <div key={index} className="border-b border-gray-200 pb-4 flex">
-                  <span className="font-medium min-w-[120px]">{spec.name}:</span>
-                  <span className="text-gray-600">{spec.value}</span>
-                </div>
-              ))}
-            </div>
+            
+            {/* New format with sections */}
+            {product.specificationSections && product.specificationSections.length > 0 ? (
+              <div className="space-y-8">
+                {product.specificationSections.map((section, sectionIndex) => (
+                  <div key={sectionIndex} className="border rounded-lg overflow-hidden">
+                    <div className="bg-gray-50 px-6 py-4 border-b">
+                      <h3 className="text-lg font-medium text-gray-900">{section.title}</h3>
+                    </div>
+                    <div className="divide-y divide-gray-200">
+                      {section.specifications.map((spec, specIndex) => (
+                        <div key={specIndex} className="px-6 py-4 flex flex-wrap">
+                          <span className="font-medium w-full sm:w-1/3">{spec.name}</span>
+                          <span className="text-gray-600 w-full sm:w-2/3">{spec.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : product.specifications && product.specifications.length > 0 ? (
+              /* Legacy format */
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {product.specifications.map((spec, index) => (
+                  <div key={index} className="border-b border-gray-200 pb-4 flex">
+                    <span className="font-medium min-w-[120px]">{spec.name}:</span>
+                    <span className="text-gray-600">{spec.value}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-gray-50 p-6 rounded-lg text-center text-gray-500">
+                No specifications available for this product.
+              </div>
+            )}
           </div>
           
           {/* Product Reviews */}

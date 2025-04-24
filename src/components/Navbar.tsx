@@ -1,26 +1,26 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingCart, Search, User, Bell, Store } from "lucide-react";
+import { ShoppingCart, Search, User, Bell, Store, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCart } from "@/hooks/use-cart";
+import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/hooks/use-notifications";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import logo_ntan from "./logo_ntan.png"
 
 
 const Navbar = () => {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [userName, setUserName] = useState("");
+  const { user, isLoggedIn, isAdminUser, logout } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
@@ -29,21 +29,8 @@ const Navbar = () => {
   const { unreadCount } = useNotifications();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const loginStatus = localStorage.getItem("isLoggedIn") === "true";
-    const adminStatus = localStorage.getItem("isAdmin") === "true";
-    const storedUserName = localStorage.getItem("userName");
-    
-    setIsLoggedIn(loginStatus);
-    setIsAdmin(adminStatus);
-    setUserName(storedUserName || "User");
-  }, []);
-
   const handleLogout = () => {
-    localStorage.removeItem("isLoggedIn");
-    localStorage.removeItem("isAdmin");
-    setIsLoggedIn(false);
-    setIsAdmin(false);
+    logout();
     navigate("/");
   };
 
@@ -199,12 +186,13 @@ const Navbar = () => {
     <header className="sticky top-0 z-50 bg-white shadow-sm">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/" className="flex items-center">
+          {/* Logo - redirects to /admin for admins, / for regular users */}
+          <Link to={isAdminUser() ? "/admin" : "/"} className="flex items-center">
             <img src={logo_ntan} alt="ntan" className="h-16" />
           </Link>
           
-          {/* Search Bar */}
+          {/* Search Bar - hide for admin users */}
+          {!isAdminUser() && (
           <div className="flex-1 mx-4 search-container relative">
             <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md mx-auto">
               <Input
@@ -271,10 +259,12 @@ const Navbar = () => {
               )}
             </form>
           </div>
+          )}
           
           {/* Right Side Navigation */}
-          <div className="flex items-center space-x-4">
-            {/* Become a Seller Button */}
+          <div className="flex items-center space-x-4 ml-auto">
+            {/* Become a Seller Button - hide for admin users */}
+            {!isAdminUser() && (
             <Button 
               variant="outline" 
               size="sm" 
@@ -286,6 +276,7 @@ const Navbar = () => {
                 Become a Seller
               </Link>
             </Button>
+            )}
             
             {/* Notifications Bell */}
             <Link to="/account/notifications" className="text-gray-700 hover:text-joy-red relative">
@@ -304,13 +295,13 @@ const Navbar = () => {
                   <Button variant="ghost" size="icon" className="rounded-full">
                     <Avatar className="h-8 w-8">
                       <AvatarFallback className="bg-joy-red text-white">
-                        {userName ? userName.substring(0, 2).toUpperCase() : "JD"}
+                        {user ? user.name.substring(0, 2).toUpperCase() : "JD"}
                       </AvatarFallback>
                     </Avatar>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  {isAdmin && (
+                  {isAdminUser && (
                     <DropdownMenuItem asChild>
                       <Link to="/admin" className="flex items-center">
                         <User className="mr-2 h-4 w-4" />
@@ -345,7 +336,8 @@ const Navbar = () => {
               </Button>
             )}
             
-            {/* Cart Button */}
+            {/* Cart Button - hide for admin users */}
+            {!isAdminUser() && (
             <Link to="/cart" className="text-gray-700 hover:text-joy-red relative">
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (
@@ -354,6 +346,7 @@ const Navbar = () => {
                 </Badge>
               )}
             </Link>
+            )}
           </div>
         </div>
       </div>
