@@ -207,10 +207,10 @@ const Cart = () => {
                               </div>
                             </td>
                             <td className="py-4 px-2 text-right">
-                              ${item.price.toFixed(2)}
+                              ₹{item.price.toFixed(2)}
                             </td>
                             <td className="py-4 px-2 text-right">
-                              ${(item.price * item.quantity).toFixed(2)}
+                              ₹{(item.price * item.quantity).toFixed(2)}
                             </td>
                             <td className="py-4 px-2 text-right">
                               <button 
@@ -239,23 +239,22 @@ const Cart = () => {
                 <div className="bg-white rounded-lg shadow-sm p-6">
                   <h2 className="text-lg font-semibold mb-4">Order Summary</h2>
                   <div className="space-y-3">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Subtotal</span>
-                      <span>${subtotal.toFixed(2)}</span>
+                    <div className="flex justify-between py-2">
+                      <span className="font-medium">Subtotal</span>
+                      <span>₹{subtotal.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Shipping</span>
-                      <span>${shipping.toFixed(2)}</span>
+                    <div className="flex justify-between py-2 border-b">
+                      <span>Shipping</span>
+                      <span>₹{shipping.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Tax</span>
-                      <span>${tax.toFixed(2)}</span>
+                    <div className="flex justify-between py-2 border-b">
+                      <span>Tax</span>
+                      <span>₹{tax.toFixed(2)}</span>
                     </div>
-                    <div className="border-t pt-3 mt-3">
-                      <div className="flex justify-between font-semibold">
-                        <span>Total</span>
-                        <span>${total.toFixed(2)}</span>
-                      </div>
+                    
+                    <div className="flex justify-between py-4 font-bold">
+                      <span>Total</span>
+                      <span>₹{total.toFixed(2)}</span>
                     </div>
                   </div>
                   <Button 
@@ -283,7 +282,7 @@ const Cart = () => {
           <DialogHeader>
             <DialogTitle>Complete Your Purchase</DialogTitle>
             <DialogDescription>
-              Are you sure you want to complete this purchase? Your cart contains {totalItems} item(s) for a total of ${total.toFixed(2)}.
+              Are you sure you want to complete this purchase? Your cart contains {totalItems} item(s) for a total of ₹{total.toFixed(2)}.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:gap-0">

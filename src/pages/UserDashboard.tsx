@@ -407,14 +407,19 @@ const UserDashboard = () => {
                                 )}
                               </div>
                               <div className="flex-1">
-                                <p className="text-sm font-medium">
-                                  {order.items.length > 1 
-                                    ? `${order.items[0].name} and ${order.items.length - 1} more item${order.items.length > 2 ? 's' : ''}` 
-                                    : order.items[0].name}
-                                </p>
+                                <div className="flex justify-between items-start gap-4">
+                                  <div>
+                                    <h3 className="font-medium text-gray-900">{order.items[0].name}</h3>
+                                    {order.items.length > 1 && (
+                                      <p className="text-sm text-gray-500">
+                                        + {order.items.length - 1} more item{order.items.length > 2 ? 's' : ''}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <p className="font-medium">₹{order.total.toFixed(2)}</p>
+                                </div>
                               </div>
                               <div className="text-right">
-                                <p className="font-medium">${order.total.toFixed(2)}</p>
                                 <p className="text-xs text-gray-500">{order.items.reduce((acc, item) => acc + item.quantity, 0)} items</p>
                               </div>
                             </div>
@@ -553,9 +558,9 @@ const UserDashboard = () => {
                                   <div className="text-xs text-gray-500">{order.items.length} item(s)</div>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="text-sm font-medium text-gray-900">${order.total.toFixed(2)}</div>
+                                  <div className="text-sm font-medium text-gray-900">₹{order.total.toFixed(2)}</div>
                                   <div className="text-xs text-gray-500">
-                                    Subtotal: ${order.subtotal.toFixed(2)}
+                                    Subtotal: ₹{order.subtotal.toFixed(2)}
                                   </div>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap">

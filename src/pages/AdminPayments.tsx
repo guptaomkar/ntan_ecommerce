@@ -283,7 +283,7 @@ const AdminPayments = () => {
                             {payment.customer.email}
                           </div>
                         </TableCell>
-                        <TableCell>${parseFloat(payment.amount).toFixed(2)}</TableCell>
+                        <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
                         <TableCell>
                           {payment.method}
                           <div className="text-xs text-gray-500">
@@ -358,7 +358,7 @@ const AdminPayments = () => {
                   {payments.filter(p => p.status === "Successful").length}
                 </div>
                 <div className="text-green-600 font-medium mt-1">
-                  ${payments.filter(p => p.status === "Successful").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
+                  ₹{payments.filter(p => p.status === "Successful").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
                 </div>
               </div>
               
@@ -368,7 +368,7 @@ const AdminPayments = () => {
                   {payments.filter(p => p.status === "Pending").length}
                 </div>
                 <div className="text-yellow-600 font-medium mt-1">
-                  ${payments.filter(p => p.status === "Pending").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
+                  ₹{payments.filter(p => p.status === "Pending").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
                 </div>
               </div>
               
@@ -378,7 +378,7 @@ const AdminPayments = () => {
                   {payments.filter(p => p.status === "Failed").length}
                 </div>
                 <div className="text-red-600 font-medium mt-1">
-                  ${payments.filter(p => p.status === "Failed").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
+                  ₹{payments.filter(p => p.status === "Failed").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
                 </div>
               </div>
               
@@ -388,7 +388,7 @@ const AdminPayments = () => {
                   {payments.filter(p => p.status === "Refunded").length}
                 </div>
                 <div className="text-blue-600 font-medium mt-1">
-                  ${payments.filter(p => p.status === "Refunded").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
+                  ₹{payments.filter(p => p.status === "Refunded").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
                 </div>
               </div>
             </div>

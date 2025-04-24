@@ -542,10 +542,10 @@ const ProductDetail = () => {
                   )}
                 </div>
                 
-                <div className="flex items-center space-x-4 mb-6">
-                  <span className="text-3xl font-bold text-joy-red">${product.price.toFixed(2)}</span>
+                <div className="flex items-start gap-4 mb-4">
+                  <span className="text-3xl font-bold text-joy-red">₹{product.price.toFixed(2)}</span>
                   {product.originalPrice && (
-                    <span className="text-gray-500 line-through text-lg">${product.originalPrice.toFixed(2)}</span>
+                    <span className="text-gray-500 line-through text-lg">₹{product.originalPrice.toFixed(2)}</span>
                   )}
                   {product.originalPrice && (
                     <span className="bg-joy-red/10 text-joy-red px-2 py-1 rounded text-sm font-medium">

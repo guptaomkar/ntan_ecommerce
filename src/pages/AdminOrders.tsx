@@ -326,7 +326,7 @@ const AdminOrders = () => {
                           Updated: {formatDate(order.updatedAt)}
                         </div>
                       </TableCell>
-                      <TableCell>${parseFloat(order.total).toFixed(2)}</TableCell>
+                      <TableCell>₹{parseFloat(order.total).toFixed(2)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
                           {getStatusIcon(order.status)}

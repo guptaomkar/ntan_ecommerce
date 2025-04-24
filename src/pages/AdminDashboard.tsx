@@ -220,14 +220,6 @@ const getOrders = (): any[] => {
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
-const recentOrders = [
-  { id: "#ORD-001", customer: "John Doe", product: "Smartphone X", date: "2023-04-10", amount: "$999" },
-  { id: "#ORD-002", customer: "Jane Smith", product: "Wireless Earbuds", date: "2023-04-09", amount: "$129" },
-  { id: "#ORD-003", customer: "Mike Johnson", product: "Laptop Pro", date: "2023-04-08", amount: "$1599" },
-  { id: "#ORD-004", customer: "Sarah Brown", product: "Smart Watch", date: "2023-04-07", amount: "$299" },
-  { id: "#ORD-005", customer: "Alex Wilson", product: "Tablet Ultra", date: "2023-04-06", amount: "$499" },
-];
-
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdminUser } = useAuth();
@@ -235,6 +227,7 @@ const AdminDashboard = () => {
   const { categories } = useCategories();
   const [products, setProducts] = useState<any>({});
   const [payments, setPayments] = useState([]);
+  const [recentOrders, setRecentOrders] = useState<any[]>([]);
   
   useEffect(() => {
     try {
@@ -311,7 +304,7 @@ const AdminDashboard = () => {
   // Calculate total sales from successful payments
   const totalSales = useMemo(() => {
     const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
-    return `$${total.toFixed(2)}`;
+    return `₹${total.toFixed(2)}`;
   }, [successfulPayments]);
   
   // Count the number of successful orders
@@ -442,6 +435,60 @@ const AdminDashboard = () => {
     
     return result.sort((a, b) => b.value - a.value);
   }, [products]);
+  
+  // New useEffect to generate recent orders from successful payments
+  useEffect(() => {
+    if (payments.length > 0) {
+      // Filter to only successful payments
+      const successfulPayments = payments.filter(payment => payment.status === "Successful");
+      
+      // Sort by date (newest first)
+      const sortedPayments = successfulPayments.sort((a, b) => {
+        return new Date(b.date).getTime() - new Date(a.date).getTime();
+      });
+      
+      // Take only the 5 most recent
+      const mostRecentPayments = sortedPayments.slice(0, 5);
+      
+      // Get all stored orders to look up product details
+      const ordersFromStorage = localStorage.getItem('userOrders');
+      let allOrders: any[] = [];
+      
+      if (ordersFromStorage) {
+        try {
+          allOrders = JSON.parse(ordersFromStorage);
+        } catch (e) {
+          console.error("Error parsing orders from localStorage:", e);
+        }
+      }
+      
+      // Format for display in the table
+      const formattedOrders = mostRecentPayments.map(payment => {
+        // Find the corresponding order to get product details
+        const order = allOrders.find(o => o.id === payment.orderId);
+        
+        // Extract product info if we have it
+        let productDisplay = "Order items";
+        if (order && order.items && order.items.length > 0) {
+          if (order.items.length === 1) {
+            productDisplay = order.items[0].name;
+          } else {
+            productDisplay = `${order.items[0].name} and ${order.items.length - 1} more`;
+          }
+        }
+        
+        return {
+          id: `#${payment.orderId}`,
+          customer: payment.customer.name,
+          product: productDisplay,
+          date: new Date(payment.date).toLocaleDateString(),
+          amount: `₹${payment.amount.toFixed(2)}`
+        };
+      });
+      
+      setRecentOrders(formattedOrders);
+    }
+  }, [payments]);
   
   return (
     <>
@@ -653,17 +700,34 @@ const AdminDashboard = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {recentOrders.map((order) => (
-                        <TableRow key={order.id}>
-                          <TableCell className="font-medium">{order.id}</TableCell>
-                          <TableCell>{order.customer}</TableCell>
-                          <TableCell>{order.product}</TableCell>
-                          <TableCell>{order.date}</TableCell>
-                          <TableCell className="text-right">{order.amount}</TableCell>
+                      {recentOrders.length > 0 ? (
+                        recentOrders.map((order) => (
+                          <TableRow 
+                            key={order.id} 
+                            className="cursor-pointer hover:bg-gray-50"
+                            onClick={() => navigate(`/admin/orders?highlight=${order.id.replace('#', '')}`)}
+                          >
+                            <TableCell className="font-medium">{order.id}</TableCell>
+                            <TableCell>{order.customer}</TableCell>
+                            <TableCell>{order.product}</TableCell>
+                            <TableCell>{order.date}</TableCell>
+                            <TableCell className="text-right">{order.amount}</TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={5} className="text-center py-4 text-gray-500">
+                            No recent orders found
+                          </TableCell>
                         </TableRow>
-                      ))}
+                      )}
                     </TableBody>
                   </Table>
+                </div>
+                <div className="mt-4 text-right">
+                  <Link to="/admin/orders" className="text-joy-red hover:underline text-sm">
+                    See More Orders →
+                  </Link>
                 </div>
               </CardContent>
             </Card>
@@ -708,10 +772,10 @@ const AdminDashboard = () => {
                             </TableCell>
                             <TableCell className="font-medium">{product.name}</TableCell>
                             <TableCell>
-                              ${product.price.toFixed(2)}
+                              ₹{product.price.toFixed(2)}
                               {product.originalPrice && (
                                 <span className="ml-2 line-through text-gray-400 text-xs">
-                                  ${product.originalPrice.toFixed(2)}
+                                  ₹{product.originalPrice.toFixed(2)}
                                 </span>
                               )}
                             </TableCell>

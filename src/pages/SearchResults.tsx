@@ -438,8 +438,10 @@ const SearchResults = () => {
                           className="mb-6"
                         />
                         <div className="flex items-center justify-between">
-                          <span>${priceRange[0]}</span>
-                          <span>${priceRange[1]}</span>
+                          <p className="text-right w-20">
+                            <span>₹{priceRange[0]}</span>
+                            <span>₹{priceRange[1]}</span>
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -556,8 +558,10 @@ const SearchResults = () => {
                       className="mb-6"
                     />
                     <div className="flex items-center justify-between">
-                      <span>${priceRange[0]}</span>
-                      <span>${priceRange[1]}</span>
+                      <p className="text-right w-20">
+                        <span>₹{priceRange[0]}</span>
+                        <span>₹{priceRange[1]}</span>
+                      </p>
                     </div>
                   </div>
                 </CollapsibleContent>
@@ -662,7 +666,7 @@ const SearchResults = () => {
                       </div>
                       <RatingDisplay rating={product.rating} />
                       <div className="flex items-center justify-between mt-2">
-                        <p className="font-semibold">${product.price.toFixed(2)}</p>
+                        <p className="font-semibold">₹{product.price.toFixed(2)}</p>
                         <Badge variant={product.inStock ? "outline" : "secondary"}>
                           {product.inStock ? "In Stock" : "Out of Stock"}
                         </Badge>

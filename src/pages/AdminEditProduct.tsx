@@ -725,7 +725,7 @@ const AdminEditProduct = () => {
                     name="price"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Price* ($)</FormLabel>
+                        <FormLabel>Price* (₹)</FormLabel>
                         <FormControl>
                           <Input 
                             type="number" 
@@ -745,7 +745,7 @@ const AdminEditProduct = () => {
                     name="originalPrice"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Original Price ($) (Optional for sale items)</FormLabel>
+                        <FormLabel>Original Price (₹) (Optional for sale items)</FormLabel>
                         <FormControl>
                           <Input 
                             type="number" 

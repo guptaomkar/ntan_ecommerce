@@ -147,7 +147,7 @@ const AdminProducts = () => {
                     </TableCell>
                     <TableCell className="font-medium">{product.name}</TableCell>
                     <TableCell>{product.category || product.categoryId}</TableCell>
-                    <TableCell>${product.price.toFixed(2)}</TableCell>
+                    <TableCell>₹{product.price.toFixed(2)}</TableCell>
                     <TableCell>
                       <span className={product.stock && product.stock < 5 ? "text-amber-600 font-medium" : ""}>
                         {product.stock || "N/A"}
