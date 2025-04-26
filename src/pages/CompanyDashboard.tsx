@@ -1,0 +1,699 @@
+import { useState, useEffect, useMemo } from "react";
+import { PlusCircle, Pencil, Trash2, BarChart3, Users, ShoppingBag, CreditCard, LayersIcon, CheckCircle, XCircle, Store } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCategories, Category } from "@/contexts/CategoryContext";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+
+const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'];
+
+const CompanyDashboard = () => {
+  const { categories, addCategory, deleteCategory, updateCategory } = useCategories();
+  const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [currentCategory, setCurrentCategory] = useState<Category | null>(null);
+  const [categoryFormData, setCategoryFormData] = useState({
+    name: '',
+    path: '',
+    image: '',
+    bannerImage: ''
+  });
+  
+  const [pendingAdmins, setPendingAdmins] = useState<any[]>([]);
+  const [metrics, setMetrics] = useState({
+    totalRevenue: 0,
+    totalOrders: 0,
+    totalProducts: 0,
+    activeUsers: 0
+  });
+  
+  // For chart data
+  const [productsByCategory, setProductsByCategory] = useState<any[]>([]);
+  
+  useEffect(() => {
+    // Load pending admin requests
+    const storedAdmins = localStorage.getItem('pendingAdminRequests');
+    if (storedAdmins) {
+      try {
+        const parsedAdmins = JSON.parse(storedAdmins);
+        setPendingAdmins(parsedAdmins);
+      } catch (e) {
+        console.error("Error parsing admin requests:", e);
+        setPendingAdmins([]);
+      }
+    } else {
+      // Create demo data if none exists
+      const demoAdmins = [
+        { 
+          id: "adm1", 
+          name: "John's Electronics", 
+          email: "john@electronics.com", 
+          status: "pending", 
+          createdAt: new Date(Date.now() - 3600000 * 24 * 3).toISOString(),
+          companyInfo: {
+            description: "Electronics and gadgets store with over 10 years of experience",
+            address: "123 Tech Street, Silicon Valley, CA",
+            phone: "555-123-4567",
+            website: "www.johnselectronics.com"
+          }
+        },
+        { 
+          id: "adm2", 
+          name: "Fashion Trends", 
+          email: "contact@fashiontrends.com", 
+          status: "pending", 
+          createdAt: new Date(Date.now() - 3600000 * 24 * 5).toISOString(),
+          companyInfo: {
+            description: "Premium clothing and accessory retailer",
+            address: "456 Fashion Avenue, New York, NY",
+            phone: "555-987-6543",
+            website: "www.fashiontrends.com"
+          }
+        },
+        { 
+          id: "adm3", 
+          name: "Home Decor Plus", 
+          email: "sales@homedecorplus.com", 
+          status: "pending", 
+          createdAt: new Date(Date.now() - 3600000 * 24 * 1).toISOString(),
+          companyInfo: {
+            description: "Quality home decoration items and furnishings",
+            address: "789 Interior Lane, Chicago, IL",
+            phone: "555-456-7890",
+            website: "www.homedecorplus.com"
+          }
+        }
+      ];
+      localStorage.setItem('pendingAdminRequests', JSON.stringify(demoAdmins));
+      setPendingAdmins(demoAdmins);
+    }
+    
+    // Calculate metrics
+    calculateMetrics();
+    
+    // Generate product by category data
+    generateProductsByCategoryData();
+  }, []);
+  
+  const calculateMetrics = () => {
+    // Get all orders
+    const ordersString = localStorage.getItem('userOrders');
+    let orders = [];
+    if (ordersString) {
+      try {
+        orders = JSON.parse(ordersString);
+      } catch (e) {
+        console.error("Error parsing orders:", e);
+      }
+    }
+    
+    // Get all products
+    const productsString = localStorage.getItem('productsData');
+    let products = [];
+    if (productsString) {
+      try {
+        products = JSON.parse(productsString);
+      } catch (e) {
+        console.error("Error parsing products:", e);
+      }
+    }
+    
+    // Calculate metrics
+    const totalRevenue = orders.reduce((sum, order) => sum + parseFloat(order.total || 0), 0);
+    const totalOrders = orders.length;
+    const totalProducts = products.length;
+    
+    // Simulate active user count
+    const activeUsers = Math.floor(Math.random() * 100) + 50;
+    
+    setMetrics({
+      totalRevenue,
+      totalOrders,
+      totalProducts,
+      activeUsers
+    });
+  };
+  
+  const generateProductsByCategoryData = () => {
+    // Get all products
+    const productsString = localStorage.getItem('productsData');
+    let products = [];
+    if (productsString) {
+      try {
+        products = JSON.parse(productsString);
+      } catch (e) {
+        console.error("Error parsing products:", e);
+        products = [];
+      }
+    }
+    
+    // Group products by category
+    const categoryCount = {};
+    categories.forEach(cat => {
+      categoryCount[cat.name] = 0;
+    });
+    
+    products.forEach(product => {
+      if (product.category && categoryCount[product.category] !== undefined) {
+        categoryCount[product.category]++;
+      }
+    });
+    
+    const chartData = Object.keys(categoryCount).map(category => ({
+      name: category,
+      value: categoryCount[category]
+    }));
+    
+    setProductsByCategory(chartData);
+  };
+  
+  const handleCategoryInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setCategoryFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleAddCategory = () => {
+    if (!categoryFormData.name || !categoryFormData.image || !categoryFormData.bannerImage) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+    
+    const path = `/category/${categoryFormData.name.toLowerCase().replace(/\s+/g, '-')}`;
+    
+    addCategory({
+      name: categoryFormData.name,
+      path: path,
+      image: categoryFormData.image,
+      bannerImage: categoryFormData.bannerImage
+    });
+    
+    setCategoryFormData({ name: '', path: '', image: '', bannerImage: '' });
+    setOpen(false);
+    toast.success(`Category "${categoryFormData.name}" has been added`);
+    
+    // Update chart data
+    setTimeout(generateProductsByCategoryData, 500);
+  };
+
+  const handleEditClick = (category: Category) => {
+    setCurrentCategory(category);
+    setCategoryFormData({
+      name: category.name,
+      path: category.path,
+      image: category.image,
+      bannerImage: category.bannerImage
+    });
+    setEditOpen(true);
+  };
+
+  const handleUpdateCategory = () => {
+    if (!currentCategory) return;
+    if (!categoryFormData.name || !categoryFormData.image || !categoryFormData.bannerImage) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+
+    const path = `/category/${categoryFormData.name.toLowerCase().replace(/\s+/g, '-')}`;
+    
+    updateCategory(currentCategory.id, {
+      name: categoryFormData.name,
+      path: path,
+      image: categoryFormData.image,
+      bannerImage: categoryFormData.bannerImage
+    });
+    
+    setEditOpen(false);
+    setCurrentCategory(null);
+    setCategoryFormData({ name: '', path: '', image: '', bannerImage: '' });
+    toast.success(`Category "${categoryFormData.name}" has been updated`);
+    
+    // Update chart data
+    setTimeout(generateProductsByCategoryData, 500);
+  };
+
+  const handleDeleteCategory = (id: string, name: string) => {
+    if (window.confirm(`Are you sure you want to delete the "${name}" category?`)) {
+      deleteCategory(id);
+      toast.success(`Category "${name}" has been deleted`);
+      
+      // Update chart data
+      setTimeout(generateProductsByCategoryData, 500);
+    }
+  };
+  
+  const approveAdmin = (adminId: string, isBestSeller: boolean) => {
+    const updatedAdmins = pendingAdmins.map(admin => {
+      if (admin.id === adminId) {
+        return {
+          ...admin,
+          status: 'approved',
+          tag: isBestSeller ? 'Best Seller' : 'New Seller',
+          approvedAt: new Date().toISOString()
+        };
+      }
+      return admin;
+    });
+    
+    setPendingAdmins(updatedAdmins);
+    localStorage.setItem('pendingAdminRequests', JSON.stringify(updatedAdmins));
+    toast.success("Admin approved successfully");
+    
+    // Add to approved admins list too
+    const approvedAdminsStr = localStorage.getItem('approvedAdmins') || '[]';
+    let approvedAdmins = [];
+    try {
+      approvedAdmins = JSON.parse(approvedAdminsStr);
+    } catch (e) {
+      approvedAdmins = [];
+    }
+    
+    const adminToApprove = pendingAdmins.find(admin => admin.id === adminId);
+    if (adminToApprove) {
+      approvedAdmins.push({
+        ...adminToApprove,
+        status: 'approved',
+        tag: isBestSeller ? 'Best Seller' : 'New Seller',
+        approvedAt: new Date().toISOString()
+      });
+      localStorage.setItem('approvedAdmins', JSON.stringify(approvedAdmins));
+    }
+  };
+  
+  const rejectAdmin = (adminId: string) => {
+    const updatedAdmins = pendingAdmins.map(admin => {
+      if (admin.id === adminId) {
+        return {
+          ...admin,
+          status: 'rejected',
+          rejectedAt: new Date().toISOString()
+        };
+      }
+      return admin;
+    });
+    
+    setPendingAdmins(updatedAdmins);
+    localStorage.setItem('pendingAdminRequests', JSON.stringify(updatedAdmins));
+    toast.success("Admin request rejected");
+  };
+  
+  // Filter only pending admins for display
+  const pendingAdminRequests = useMemo(() => {
+    return pendingAdmins.filter(admin => admin.status === 'pending');
+  }, [pendingAdmins]);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      <main className="flex-grow py-8">
+        <div className="container mx-auto px-4">
+          <h1 className="text-3xl font-bold mb-8">Company Dashboard</h1>
+          
+          {/* Metrics Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">${metrics.totalRevenue.toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">
+                  From all orders across the platform
+                </p>
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Orders</CardTitle>
+                <ShoppingBag className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{metrics.totalOrders}</div>
+                <p className="text-xs text-muted-foreground">
+                  Total orders across all sellers
+                </p>
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Products</CardTitle>
+                <LayersIcon className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{metrics.totalProducts}</div>
+                <p className="text-xs text-muted-foreground">
+                  Total products listed
+                </p>
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Active Users</CardTitle>
+                <Users className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{metrics.activeUsers}</div>
+                <p className="text-xs text-muted-foreground">
+                  Currently active on platform
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+          
+          <Tabs defaultValue="categories" className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="categories">Category Management</TabsTrigger>
+              <TabsTrigger value="admins">Admin Approval Workflow</TabsTrigger>
+              <TabsTrigger value="analytics">Analytics</TabsTrigger>
+            </TabsList>
+            
+            {/* Category Management Tab */}
+            <TabsContent value="categories" className="space-y-4">
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-semibold">Categories</h2>
+                <Dialog open={open} onOpenChange={setOpen}>
+                  <DialogTrigger asChild>
+                    <Button className="bg-joy-red hover:bg-joy-red/90">
+                      <PlusCircle className="mr-2 h-4 w-4" /> Add Category
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                      <DialogTitle>Add New Category</DialogTitle>
+                      <DialogDescription>
+                        Create a new category with an icon and banner image
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="name">Category Name</Label>
+                        <Input
+                          id="name"
+                          name="name"
+                          value={categoryFormData.name}
+                          onChange={handleCategoryInputChange}
+                          placeholder="e.g. Laptops"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="image">
+                          Icon Image URL
+                          <span className="text-sm text-muted-foreground ml-2">(Square format recommended)</span>
+                        </Label>
+                        <Input
+                          id="image"
+                          name="image"
+                          value={categoryFormData.image}
+                          onChange={handleCategoryInputChange}
+                          placeholder="https://example.com/icon.jpg"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="bannerImage">
+                          Banner Image URL
+                          <span className="text-sm text-muted-foreground ml-2">(Wide format recommended)</span>
+                        </Label>
+                        <Input
+                          id="bannerImage"
+                          name="bannerImage"
+                          value={categoryFormData.bannerImage}
+                          onChange={handleCategoryInputChange}
+                          placeholder="https://example.com/banner.jpg"
+                        />
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                      <Button className="bg-joy-red hover:bg-joy-red/90" onClick={handleAddCategory}>Add Category</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              </div>
+              
+              <Dialog open={editOpen} onOpenChange={setEditOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                  <DialogHeader>
+                    <DialogTitle>Edit Category</DialogTitle>
+                    <DialogDescription>
+                      Update category information and images
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-name">Category Name</Label>
+                      <Input
+                        id="edit-name"
+                        name="name"
+                        value={categoryFormData.name}
+                        onChange={handleCategoryInputChange}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-image">
+                        Icon Image URL
+                        <span className="text-sm text-muted-foreground ml-2">(Square format recommended)</span>
+                      </Label>
+                      <Input
+                        id="edit-image"
+                        name="image"
+                        value={categoryFormData.image}
+                        onChange={handleCategoryInputChange}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-banner-image">
+                        Banner Image URL
+                        <span className="text-sm text-muted-foreground ml-2">(Wide format recommended)</span>
+                      </Label>
+                      <Input
+                        id="edit-banner-image"
+                        name="bannerImage"
+                        value={categoryFormData.bannerImage}
+                        onChange={handleCategoryInputChange}
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
+                    <Button className="bg-joy-red hover:bg-joy-red/90" onClick={handleUpdateCategory}>Update</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+              
+              <Card>
+                <CardContent className="p-6">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Icon</TableHead>
+                        <TableHead>Banner</TableHead>
+                        <TableHead className="w-[100px]">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {categories.map((category) => (
+                        <TableRow key={category.id}>
+                          <TableCell className="font-medium">{category.name}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center space-x-2">
+                              <div className="w-10 h-10 overflow-hidden rounded">
+                                <img src={category.image} alt={`${category.name} icon`} className="w-full h-full object-cover" />
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center space-x-2">
+                              <div className="w-20 h-10 overflow-hidden rounded">
+                                <img src={category.bannerImage} alt={`${category.name} banner`} className="w-full h-full object-cover" />
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex space-x-2">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => handleEditClick(category)}
+                                title="Edit category"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => handleDeleteCategory(category.id, category.name)}
+                                title="Delete category"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </TabsContent>
+            
+            {/* Admin Approval Tab */}
+            <TabsContent value="admins" className="space-y-4">
+              <h2 className="text-xl font-semibold mb-4">Admin Approval Workflow</h2>
+              
+              {pendingAdminRequests.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6">
+                    <p className="text-center text-muted-foreground py-8">No pending admin requests</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {pendingAdminRequests.map(admin => (
+                    <Card key={admin.id} className="overflow-hidden">
+                      <CardHeader className="pb-2">
+                        <div className="flex justify-between items-center">
+                          <CardTitle>{admin.name}</CardTitle>
+                          <Badge variant="outline" className="bg-yellow-100 text-yellow-800">Pending</Badge>
+                        </div>
+                        <CardDescription>{admin.email}</CardDescription>
+                      </CardHeader>
+                      <CardContent className="pb-2">
+                        <div className="space-y-2 mt-2">
+                          <p className="text-sm"><strong>Description:</strong> {admin.companyInfo.description}</p>
+                          <p className="text-sm"><strong>Address:</strong> {admin.companyInfo.address}</p>
+                          <p className="text-sm"><strong>Phone:</strong> {admin.companyInfo.phone}</p>
+                          <p className="text-sm"><strong>Website:</strong> {admin.companyInfo.website}</p>
+                          <p className="text-sm"><strong>Applied:</strong> {new Date(admin.createdAt).toLocaleDateString()}</p>
+                        </div>
+                      </CardContent>
+                      <div className="p-6 pt-0 flex justify-between">
+                        <div className="space-x-2">
+                          <Button 
+                            variant="outline" 
+                            className="bg-green-100 hover:bg-green-200 text-green-800 border-green-300"
+                            onClick={() => approveAdmin(admin.id, true)}
+                          >
+                            <CheckCircle className="mr-2 h-4 w-4" />
+                            Approve as Best Seller
+                          </Button>
+                          <Button 
+                            variant="outline"
+                            className="bg-blue-100 hover:bg-blue-200 text-blue-800 border-blue-300"
+                            onClick={() => approveAdmin(admin.id, false)}
+                          >
+                            <Store className="mr-2 h-4 w-4" />
+                            Approve as New Seller
+                          </Button>
+                        </div>
+                        <Button 
+                          variant="outline" 
+                          className="bg-red-100 hover:bg-red-200 text-red-800 border-red-300"
+                          onClick={() => rejectAdmin(admin.id)}
+                        >
+                          <XCircle className="mr-2 h-4 w-4" />
+                          Reject
+                        </Button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+            
+            {/* Analytics Tab */}
+            <TabsContent value="analytics" className="space-y-4">
+              <h2 className="text-xl font-semibold mb-4">Analytics</h2>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Products by Category</CardTitle>
+                    <CardDescription>Distribution of products across categories</CardDescription>
+                  </CardHeader>
+                  <CardContent className="h-80">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={productsByCategory}
+                          cx="50%"
+                          cy="50%"
+                          labelLine={false}
+                          outerRadius={80}
+                          fill="#8884d8"
+                          dataKey="value"
+                          label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                        >
+                          {productsByCategory.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </CardContent>
+                </Card>
+                
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Category Performance</CardTitle>
+                    <CardDescription>Products per category</CardDescription>
+                  </CardHeader>
+                  <CardContent className="h-80">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={productsByCategory}
+                        margin={{
+                          top: 5,
+                          right: 30,
+                          left: 20,
+                          bottom: 5,
+                        }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="name" />
+                        <YAxis />
+                        <Tooltip />
+                        <Legend />
+                        <Bar dataKey="value" fill="#8884d8" name="Products" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </CardContent>
+                </Card>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+};
+
+export default CompanyDashboard; 

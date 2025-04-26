@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { useNotifications, NotificationType } from "@/hooks/use-notifications";
 
 // Order status options
 const ORDER_STATUSES = {
@@ -180,11 +181,21 @@ const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderDetailOpen, setOrderDetailOpen] = useState(false);
+  const { notifications, markAsRead } = useNotifications();
   
   useEffect(() => {
     // Load orders when component mounts
     setOrders(getDummyOrders());
-  }, []);
+    
+    // Mark all admin order notifications as read when this page is accessed
+    const adminOrderNotifications = notifications.filter(
+      notif => notif.type === NotificationType.ADMIN_ORDER && !notif.read
+    );
+    
+    adminOrderNotifications.forEach(notification => {
+      markAsRead(notification.id);
+    });
+  }, [notifications, markAsRead]);
   
   const handleStatusChange = (orderId, newStatus) => {
     // Update order status in the state

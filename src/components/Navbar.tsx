@@ -279,7 +279,7 @@ const Navbar = () => {
             )}
             
             {/* Notifications Bell */}
-            <Link to="/account/notifications" className="text-gray-700 hover:text-joy-red relative">
+            <Link to={isAdminUser() ? "/admin/orders" : "/account/notifications"} className="text-gray-700 hover:text-joy-red relative">
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
                 <Badge className="absolute -top-2 -right-2 bg-joy-red" variant="destructive">

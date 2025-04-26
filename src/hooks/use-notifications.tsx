@@ -1,11 +1,13 @@
 import { createContext, useState, useContext, useEffect, ReactNode } from 'react';
 import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
 
 // Define notification types
 export enum NotificationType {
   ORDER = "ORDER",
   TRANSACTION = "TRANSACTION",
-  COMPLETION = "COMPLETION"
+  COMPLETION = "COMPLETION",
+  ADMIN_ORDER = "ADMIN_ORDER"
 }
 
 // Define order status types
@@ -48,6 +50,7 @@ const NotificationsContext = createContext<NotificationsContextType | undefined>
 
 export const NotificationsProvider = ({ children }: { children: ReactNode }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const { isAdminUser } = useAuth();
 
   // Load notifications from localStorage on initial render
   useEffect(() => {
@@ -69,13 +72,62 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     }
   }, []);
 
+  // For admin users, also load notifications about new orders
+  useEffect(() => {
+    if (isAdminUser && isAdminUser()) {
+      try {
+        const ordersFromStorage = localStorage.getItem('userOrders');
+        
+        if (ordersFromStorage) {
+          const orders = JSON.parse(ordersFromStorage);
+          
+          // Find orders with status "Placed" that don't have a corresponding admin notification
+          const newOrders = orders.filter(order => 
+            order.status === "Placed" || order.status === OrderStatus.PLACED
+          );
+          
+          // Get existing admin notifications for orders
+          const existingOrderNotifications = notifications.filter(
+            notif => notif.type === NotificationType.ADMIN_ORDER
+          );
+          
+          // Find orders that don't have notifications yet
+          const ordersWithoutNotifications = newOrders.filter(order => 
+            !existingOrderNotifications.some(notif => notif.orderId === order.id)
+          );
+          
+          // Create admin notifications for new orders
+          ordersWithoutNotifications.forEach(order => {
+            const newNotification: Notification = {
+              id: `admin-order-${order.id}`,
+              title: 'New Order Request',
+              description: `Order #${order.id} has been placed and is waiting for confirmation`,
+              timestamp: new Date(order.createdAt || new Date()),
+              read: false,
+              type: NotificationType.ADMIN_ORDER,
+              orderId: order.id,
+              orderStatus: OrderStatus.PLACED,
+              link: '/admin/orders'
+            };
+            
+            setNotifications(prev => [newNotification, ...prev]);
+          });
+        }
+      } catch (error) {
+        console.error("Error loading admin order notifications:", error);
+      }
+    }
+  }, [isAdminUser]);
+
   // Save to localStorage whenever notifications change
   useEffect(() => {
     localStorage.setItem("userNotifications", JSON.stringify(notifications));
   }, [notifications]);
 
-  // Calculate unread count
-  const unreadCount = notifications.filter(n => !n.read).length;
+  // Calculate unread count based on user type
+  const unreadCount = isAdminUser && isAdminUser()
+    ? notifications.filter(n => !n.read && n.type === NotificationType.ADMIN_ORDER).length
+    : notifications.filter(n => !n.read && n.type !== NotificationType.ADMIN_ORDER).length;
 
   // Add a new notification
   const addNotification = (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => {

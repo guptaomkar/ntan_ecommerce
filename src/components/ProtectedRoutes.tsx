@@ -20,7 +20,26 @@ export const AdminRoute = () => {
   return <Outlet />;
 };
 
-// UserRoute: Only accessible by regular users, not admins
+// CompanyRoute: Only accessible by company users
+export const CompanyRoute = () => {
+  const { isLoggedIn, isCompanyUser } = useAuth();
+  const location = useLocation();
+
+  if (!isLoggedIn) {
+    // Redirect to login if not logged in
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (!isCompanyUser()) {
+    // Redirect non-company users to home page
+    return <Navigate to="/" replace />;
+  }
+
+  // Render the child routes
+  return <Outlet />;
+};
+
+// UserRoute: Only accessible by regular users, not admins or company
 export const UserRoute = () => {
   const { isLoggedIn, isRegularUser } = useAuth();
   const location = useLocation();
@@ -31,8 +50,15 @@ export const UserRoute = () => {
   }
 
   if (!isRegularUser()) {
-    // Redirect admin users to admin dashboard
-    return <Navigate to="/admin" replace />;
+    // Redirect admin users to admin dashboard or company users to company dashboard
+    const { isAdminUser, isCompanyUser } = useAuth();
+    if (isAdminUser()) {
+      return <Navigate to="/admin" replace />;
+    }
+    if (isCompanyUser()) {
+      return <Navigate to="/company" replace />;
+    }
+    return <Navigate to="/" replace />;
   }
 
   // Render the child routes

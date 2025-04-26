@@ -9,7 +9,7 @@ import { WishlistProvider } from "./hooks/use-wishlist";
 import { NotificationsProvider } from "./hooks/use-notifications";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./contexts/AuthContext";
-import { AdminRoute, UserRoute, ProtectedRoute } from "./components/ProtectedRoutes";
+import { AdminRoute, UserRoute, ProtectedRoute, CompanyRoute } from "./components/ProtectedRoutes";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
@@ -21,6 +21,7 @@ import AdminAddProduct from "./pages/AdminAddProduct";
 import AdminProducts from "./pages/AdminProducts";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPayments from "./pages/AdminPayments";
+import CompanyDashboard from "./pages/CompanyDashboard";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import SearchResults from "./pages/SearchResults";
@@ -53,11 +54,11 @@ const App = () => (
                     <Route path="/login" element={<Login />} />
                     <Route path="/signup" element={<Signup />} />
                     
-                    {/* Conditional routes - accessible only to non-admin users */}
-                    <Route path="/" element={<AdminRedirect fallback={<Index />} />} />
-                    <Route path="/product/:id" element={<AdminRedirect fallback={<ProductDetail />} />} />
-                    <Route path="/category/:categoryId" element={<AdminRedirect fallback={<CategoryPage />} />} />
-                    <Route path="/search" element={<AdminRedirect fallback={<SearchResults />} />} />
+                    {/* Conditional routes - accessible only to non-admin and non-company users */}
+                    <Route path="/" element={<UserTypeRedirect fallback={<Index />} />} />
+                    <Route path="/product/:id" element={<UserTypeRedirect fallback={<ProductDetail />} />} />
+                    <Route path="/category/:categoryId" element={<UserTypeRedirect fallback={<CategoryPage />} />} />
+                    <Route path="/search" element={<UserTypeRedirect fallback={<SearchResults />} />} />
                     
                     {/* Admin-only routes */}
                     <Route element={<AdminRoute />}>
@@ -70,8 +71,14 @@ const App = () => (
                       <Route path="/admin/payments" element={<AdminPayments />} />
                       <Route path="/admin/profile" element={<ProfileInfo />} />
                     </Route>
+                    
+                    {/* Company-only routes */}
+                    <Route element={<CompanyRoute />}>
+                      <Route path="/company" element={<CompanyDashboard />} />
+                      <Route path="/company/profile" element={<ProfileInfo />} />
+                    </Route>
 
-                    {/* User-only routes (regular users, not admins) */}
+                    {/* User-only routes (regular users, not admins or company) */}
                     <Route element={<UserRoute />}>
                       <Route path="/cart" element={<Cart />} />
                   <Route path="/account" element={<UserDashboard />} />
@@ -98,12 +105,17 @@ const App = () => (
   </QueryClientProvider>
 );
 
-// Component to redirect admins to NotFound page when trying to access user pages
-const AdminRedirect = ({ fallback }: { fallback: JSX.Element }) => {
-  const { isLoggedIn, isAdminUser } = useAuth();
+// Component to redirect users based on their type when trying to access public pages
+const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
+  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
   
-  if (isLoggedIn && isAdminUser()) {
-    return <NotFound />;
+  if (isLoggedIn) {
+    if (isAdminUser()) {
+      return <Navigate to="/admin" />;
+    }
+    if (isCompanyUser()) {
+      return <Navigate to="/company" />;
+    }
   }
   
   return fallback;

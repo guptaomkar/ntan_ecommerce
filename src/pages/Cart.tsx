@@ -8,7 +8,7 @@ import { Product } from "@/components/ProductCard";
 import { RoleIndicator } from "@/components/RoleIndicator";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/use-cart";
-import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
+import { useNotifications, OrderStatus, NotificationType } from "@/hooks/use-notifications";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -30,7 +30,7 @@ const Cart = () => {
   const navigate = useNavigate();
   const { isLoggedIn } = useAuth();
   const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, checkout, isStockAvailable } = useCart();
-  const { createOrderNotification } = useNotifications();
+  const { createOrderNotification, addNotification } = useNotifications();
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
   
@@ -64,10 +64,20 @@ const Cart = () => {
       // Save order details to localStorage for tracking
       saveOrderToLocalStorage(orderId);
       
-      // Create order placed notification
+      // Create order placed notification for user
       createOrderNotification(orderId, OrderStatus.PLACED, {
         items: cartItems,
         total: total
+      });
+      
+      // Also create an admin notification for the new order
+      addNotification({
+        title: 'New Order Request',
+        description: `Order #${orderId} has been placed and is waiting for confirmation`,
+        type: NotificationType.ADMIN_ORDER,
+        orderId: orderId,
+        orderStatus: OrderStatus.PLACED,
+        link: '/admin/orders'
       });
       
       // Simulate order confirmation after a short delay

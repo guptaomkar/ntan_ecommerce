@@ -4,6 +4,7 @@ interface User {
   email: string;
   name: string;
   isAdmin: boolean;
+  isCompany: boolean;
 }
 
 interface AuthContextType {
@@ -12,6 +13,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   isAdminUser: () => boolean;
+  isCompanyUser: () => boolean;
   isRegularUser: () => boolean;
 }
 
@@ -29,8 +31,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const email = localStorage.getItem('userEmail') || '';
       const name = localStorage.getItem('userName') || '';
       const isAdmin = localStorage.getItem('isAdmin') === 'true';
+      const isCompany = localStorage.getItem('isCompany') === 'true';
       
-      setUser({ email, name, isAdmin });
+      setUser({ email, name, isAdmin, isCompany });
       setIsLoggedIn(true);
     }
   }, []);
@@ -43,7 +46,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       
       // Check if this is an admin email (for demo purposes)
       const isAdmin = email.includes('admin') || email === 'test@example.com';
+      // Check if this is a company email (for demo purposes)
+      const isCompany = email.includes('company') || email === 'company@example.com';
+      
       localStorage.setItem('isAdmin', isAdmin ? 'true' : 'false');
+      localStorage.setItem('isCompany', isCompany ? 'true' : 'false');
       
       // Set user name based on email (for demo purposes)
       const userName = email.split('@')[0];
@@ -54,7 +61,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setUser({
         email,
         name: formattedName,
-        isAdmin
+        isAdmin,
+        isCompany
       });
       setIsLoggedIn(true);
     } catch (error) {
@@ -68,6 +76,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem('userEmail');
     localStorage.removeItem('userName');
     localStorage.removeItem('isAdmin');
+    localStorage.removeItem('isCompany');
     
     setUser(null);
     setIsLoggedIn(false);
@@ -77,8 +86,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return user?.isAdmin || false;
   };
 
+  const isCompanyUser = () => {
+    return user?.isCompany || false;
+  };
+
   const isRegularUser = () => {
-    return isLoggedIn && !isAdminUser();
+    return isLoggedIn && !isAdminUser() && !isCompanyUser();
   };
 
   return (
@@ -89,6 +102,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         login, 
         logout,
         isAdminUser,
+        isCompanyUser,
         isRegularUser
       }}
     >
