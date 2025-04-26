@@ -61,13 +61,14 @@ const App = () => (
                     
                     {/* Admin-only routes */}
                     <Route element={<AdminRoute />}>
-                  <Route path="/admin" element={<AdminDashboard />} />
-                  <Route path="/admin/categories" element={<AdminCategories />} />
-                  <Route path="/admin/products" element={<AdminProducts />} />
-                  <Route path="/admin/add-product" element={<AdminAddProduct />} />
-                  <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
+                      <Route path="/admin" element={<AdminDashboard />} />
+                      <Route path="/admin/categories" element={<AdminCategories />} />
+                      <Route path="/admin/products" element={<AdminProducts />} />
+                      <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                      <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
                       <Route path="/admin/orders" element={<AdminOrders />} />
                       <Route path="/admin/payments" element={<AdminPayments />} />
+                      <Route path="/admin/profile" element={<ProfileInfo />} />
                     </Route>
 
                     {/* User-only routes (regular users, not admins) */}

@@ -310,7 +310,7 @@ const Navbar = () => {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem asChild>
-                    <Link to="/account" className="flex items-center">
+                    <Link to={isAdminUser() ? "/admin/profile" : "/account"} className="flex items-center">
                       <User className="mr-2 h-4 w-4" />
                       <span>My Account</span>
                     </Link>

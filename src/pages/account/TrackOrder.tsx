@@ -104,21 +104,43 @@ const TrackOrder = () => {
 
   // Get icon based on status
   const getStatusIcon = (status: OrderStatus) => {
+    // Apply different colors based on status
+    const getIconColor = (status: OrderStatus) => {
+      switch(status) {
+        case OrderStatus.PLACED:
+          return "text-blue-500";
+        case OrderStatus.CONFIRMED:
+          return "text-purple-500";
+        case OrderStatus.SHIPPED:
+          return "text-amber-500";
+        case OrderStatus.OUT_FOR_DELIVERY:
+          return "text-yellow-500";
+        case OrderStatus.DELIVERED:
+          return "text-green-600";
+        case OrderStatus.CANCELLED:
+          return "text-red-500";
+        default:
+          return "text-gray-500";
+      }
+    };
+    
+    const colorClass = getIconColor(status);
+    
     switch (status) {
       case OrderStatus.PLACED:
-        return <Package className="h-5 w-5" />;
+        return <Package className={`h-5 w-5 ${colorClass}`} />;
       case OrderStatus.CONFIRMED:
-        return <Clock className="h-5 w-5" />;
+        return <Clock className={`h-5 w-5 ${colorClass}`} />;
       case OrderStatus.SHIPPED:
-        return <Truck className="h-5 w-5" />;
+        return <Truck className={`h-5 w-5 ${colorClass}`} />;
       case OrderStatus.OUT_FOR_DELIVERY:
-        return <MapPin className="h-5 w-5" />;
+        return <MapPin className={`h-5 w-5 ${colorClass}`} />;
       case OrderStatus.DELIVERED:
-        return <CheckCircle className="h-5 w-5" />;
+        return <CheckCircle className={`h-5 w-5 ${colorClass}`} />;
       case OrderStatus.CANCELLED:
-        return <AlertCircle className="h-5 w-5" />;
+        return <AlertCircle className={`h-5 w-5 ${colorClass}`} />;
       default:
-        return <Package className="h-5 w-5" />;
+        return <Package className={`h-5 w-5 ${colorClass}`} />;
     }
   };
 
@@ -316,7 +338,15 @@ const TrackOrder = () => {
                   <div className="space-y-6">
                     {order.statusHistory.map((statusEntry, index) => (
                       <div key={index} className="flex items-start">
-                        <div className="flex items-center justify-center w-14 h-14 rounded-full bg-gray-100 mr-4 flex-shrink-0">
+                        <div className={`
+                          flex items-center justify-center w-14 h-14 rounded-full mr-4 flex-shrink-0
+                          ${statusEntry.status === OrderStatus.PLACED ? 'bg-blue-100' :
+                            statusEntry.status === OrderStatus.CONFIRMED ? 'bg-purple-100' :
+                            statusEntry.status === OrderStatus.SHIPPED ? 'bg-amber-100' :
+                            statusEntry.status === OrderStatus.OUT_FOR_DELIVERY ? 'bg-yellow-100' :
+                            statusEntry.status === OrderStatus.DELIVERED ? 'bg-green-100' :
+                            statusEntry.status === OrderStatus.CANCELLED ? 'bg-red-100' : 'bg-gray-100'}
+                        `}>
                           {getStatusIcon(statusEntry.status)}
                         </div>
                         <div>
@@ -359,11 +389,11 @@ const TrackOrder = () => {
                       <div className="flex-1">
                         <h4 className="font-medium">{item.name}</h4>
                         <p className="text-sm text-gray-500">
-                          Quantity: {item.quantity} · ${item.price.toFixed(2)} each
+                          Quantity: {item.quantity} · ₹{item.price.toFixed(2)} each
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="font-medium">${(item.price * item.quantity).toFixed(2)}</p>
+                        <p className="font-medium">₹{(item.price * item.quantity).toFixed(2)}</p>
                       </div>
                     </div>
                   ))}
@@ -378,20 +408,20 @@ const TrackOrder = () => {
                 <div className="space-y-2">
                   <div className="flex justify-between">
                     <span className="text-gray-600">Subtotal</span>
-                    <span>${order.subtotal.toFixed(2)}</span>
+                    <span>₹{order.subtotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Shipping</span>
-                    <span>${order.shipping.toFixed(2)}</span>
+                    <span>₹{order.shipping.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Tax</span>
-                    <span>${order.tax.toFixed(2)}</span>
+                    <span>₹{order.tax.toFixed(2)}</span>
                   </div>
                   <div className="border-t pt-2 mt-2">
                     <div className="flex justify-between font-semibold">
                       <span>Total</span>
-                      <span>${order.total.toFixed(2)}</span>
+                      <span>₹{order.total.toFixed(2)}</span>
                     </div>
                   </div>
                 </div>

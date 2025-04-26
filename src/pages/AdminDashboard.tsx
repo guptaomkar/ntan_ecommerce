@@ -435,7 +435,7 @@ const AdminDashboard = () => {
     
     return result.sort((a, b) => b.value - a.value);
   }, [products]);
-  
+
   // New useEffect to generate recent orders from successful payments
   useEffect(() => {
     if (payments.length > 0) {
@@ -520,8 +520,8 @@ const AdminDashboard = () => {
               <Link to="/admin/payments" className="flex items-center gap-2">
                 <CreditCard size={18} />
                 Payments
-              </Link>
-            </Button>
+                </Link>
+              </Button>
               <Button asChild variant="outline" className="whitespace-nowrap border-joy-red text-joy-red hover:bg-joy-red/10">
                 <Link to="/admin/add-product" className="flex items-center gap-2">
                   <PackagePlus size={18} />
@@ -707,12 +707,12 @@ const AdminDashboard = () => {
                             className="cursor-pointer hover:bg-gray-50"
                             onClick={() => navigate(`/admin/orders?highlight=${order.id.replace('#', '')}`)}
                           >
-                            <TableCell className="font-medium">{order.id}</TableCell>
-                            <TableCell>{order.customer}</TableCell>
-                            <TableCell>{order.product}</TableCell>
-                            <TableCell>{order.date}</TableCell>
-                            <TableCell className="text-right">{order.amount}</TableCell>
-                          </TableRow>
+                          <TableCell className="font-medium">{order.id}</TableCell>
+                          <TableCell>{order.customer}</TableCell>
+                          <TableCell>{order.product}</TableCell>
+                          <TableCell>{order.date}</TableCell>
+                          <TableCell className="text-right">{order.amount}</TableCell>
+                        </TableRow>
                         ))
                       ) : (
                         <TableRow>

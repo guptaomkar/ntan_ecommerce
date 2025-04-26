@@ -253,7 +253,7 @@ const Cart = () => {
                     </div>
                     
                     <div className="flex justify-between py-4 font-bold">
-                      <span>Total</span>
+                        <span>Total</span>
                       <span>₹{total.toFixed(2)}</span>
                     </div>
                   </div>
