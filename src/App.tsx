@@ -15,7 +15,6 @@ import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
 import NotFound from "./pages/NotFound";
 import CategoryPage from "./pages/CategoryPage";
-import AdminCategories from "./pages/AdminCategories";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAddProduct from "./pages/AdminAddProduct";
 import AdminProducts from "./pages/AdminProducts";
@@ -63,7 +62,6 @@ const App = () => (
                     {/* Admin-only routes */}
                     <Route element={<AdminRoute />}>
                       <Route path="/admin" element={<AdminDashboard />} />
-                      <Route path="/admin/categories" element={<AdminCategories />} />
                       <Route path="/admin/products" element={<AdminProducts />} />
                       <Route path="/admin/add-product" element={<AdminAddProduct />} />
                       <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />

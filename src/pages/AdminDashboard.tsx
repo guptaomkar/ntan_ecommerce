@@ -222,7 +222,7 @@ const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const { isAdminUser } = useAuth();
+  const { isAdminUser, user } = useAuth();
   const [timeframe, setTimeframe] = useState("yearly");
   const { categories } = useCategories();
   const [products, setProducts] = useState<any>({});
@@ -250,8 +250,11 @@ const AdminDashboard = () => {
           // Organize products by category
           const productsByCategory: Record<string, any[]> = {};
           
-          adminProducts.forEach((product: any) => {
-            if (product && product.category) {
+          // Filter products to only show those created by this admin
+          const filteredProducts = adminProducts.filter(product => product.createdBy === user?.email);
+          
+          filteredProducts.forEach(product => {
+            if (product.category) {
               if (!productsByCategory[product.category]) {
                 productsByCategory[product.category] = [];
               }
@@ -260,23 +263,15 @@ const AdminDashboard = () => {
           });
           
           setProducts(productsByCategory);
-          // Also store in the "products" key for backwards compatibility
-          localStorage.setItem("products", JSON.stringify(productsByCategory));
         } catch (error) {
           console.error("Error parsing admin products:", error);
           setProducts({});
         }
-      } else {
-        console.log("No admin-added products found, initializing empty products");
-        // Initialize empty products data if it doesn't exist
-        localStorage.setItem("productsData", JSON.stringify([]));
-        setProducts({});
       }
     } catch (error) {
-      console.error("Error in products useEffect:", error);
-      setProducts({});
+      console.error("Error in admin products useEffect:", error);
     }
-  }, []);
+  }, [user?.email]);
   
   // New useEffect to load real payment data from orders
   useEffect(() => {
@@ -411,14 +406,24 @@ const AdminDashboard = () => {
     totalUsers: 3720
   };
 
+  // Get all products, but filtered to only show current admin's products
   const getAllProducts = () => {
-    const allProducts = [];
-    for (const categoryKey in products) {
-      if (products[categoryKey] && Array.isArray(products[categoryKey])) {
-        allProducts.push(...products[categoryKey]);
+    const productsDataString = localStorage.getItem("productsData");
+    
+    let allProducts = [];
+    try {
+      if (productsDataString) {
+        const parsedProducts = JSON.parse(productsDataString);
+        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
+          // Filter to only show current admin's products
+          return parsedProducts.filter(product => product.createdBy === user?.email);
+        }
       }
+    } catch (error) {
+      console.error("Error parsing admin products:", error);
     }
-    return allProducts;
+    
+    return [];
   };
 
   const categorySalesData = useMemo(() => {
@@ -505,29 +510,23 @@ const AdminDashboard = () => {
                 </Link>
               </Button>
               <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
-                <Link to="/admin/categories" className="flex items-center gap-2">
-                  <Package size={18} />
-                  Manage Categories
+                <Link to="/admin/orders" className="flex items-center gap-2">
+                  <TruckIcon size={18} />
+                  Manage Orders
                 </Link>
               </Button>
-            <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
-              <Link to="/admin/orders" className="flex items-center gap-2">
-                <TruckIcon size={18} />
-                Manage Orders
-              </Link>
-            </Button>
-            <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
-              <Link to="/admin/payments" className="flex items-center gap-2">
-                <CreditCard size={18} />
-                Payments
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="whitespace-nowrap border-joy-red text-joy-red hover:bg-joy-red/10">
-                <Link to="/admin/add-product" className="flex items-center gap-2">
-                  <PackagePlus size={18} />
-                  Add Product
-                </Link>
-              </Button>
+              <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
+                <Link to="/admin/payments" className="flex items-center gap-2">
+                  <CreditCard size={18} />
+                  Payments
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="whitespace-nowrap border-joy-red text-joy-red hover:bg-joy-red/10">
+                  <Link to="/admin/add-product" className="flex items-center gap-2">
+                    <PackagePlus size={18} />
+                    Add Product
+                  </Link>
+                </Button>
           </div>
         </div>
         

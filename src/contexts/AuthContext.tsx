@@ -15,6 +15,7 @@ interface AuthContextType {
   isAdminUser: () => boolean;
   isCompanyUser: () => boolean;
   isRegularUser: () => boolean;
+  convertToAdmin: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -94,6 +95,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return isLoggedIn && !isAdminUser() && !isCompanyUser();
   };
 
+  const convertToAdmin = async (): Promise<void> => {
+    if (!user) {
+      throw new Error('User not logged in');
+    }
+    
+    // Update local storage
+    localStorage.setItem('isAdmin', 'true');
+    
+    // Update user state
+    setUser({
+      ...user,
+      isAdmin: true
+    });
+    
+    return Promise.resolve();
+  };
+
   return (
     <AuthContext.Provider 
       value={{ 
@@ -103,7 +121,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         logout,
         isAdminUser,
         isCompanyUser,
-        isRegularUser
+        isRegularUser,
+        convertToAdmin
       }}
     >
       {children}

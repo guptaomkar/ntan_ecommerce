@@ -8,6 +8,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useCart } from "@/hooks/use-cart";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/hooks/use-notifications";
+import SellerApplicationModal from "@/components/SellerApplicationModal";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +25,7 @@ const Navbar = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [sellerModalOpen, setSellerModalOpen] = useState(false);
   const isMobile = useIsMobile();
   const { totalItems } = useCart();
   const { unreadCount } = useNotifications();
@@ -263,20 +265,24 @@ const Navbar = () => {
           
           {/* Right Side Navigation */}
           <div className="flex items-center space-x-4 ml-auto">
-            {/* Become a Seller Button - hide for admin users */}
-            {!isAdminUser() && (
+            {/* Become a Seller Button - hide for admin users and show only for logged in users */}
+            {isLoggedIn && !isAdminUser() && (
             <Button 
               variant="outline" 
               size="sm" 
               className="hidden sm:flex items-center gap-1 text-joy-red border-joy-red hover:bg-joy-red/10"
-              asChild
+              onClick={() => setSellerModalOpen(true)}
             >
-              <Link to="/become-seller">
-                <Store className="h-4 w-4 mr-1" />
-                Become a Seller
-              </Link>
+              <Store className="h-4 w-4 mr-1" />
+              Become a Seller
             </Button>
             )}
+            
+            {/* Seller Application Modal */}
+            <SellerApplicationModal 
+              open={sellerModalOpen} 
+              onOpenChange={setSellerModalOpen} 
+            />
             
             {/* Notifications Bell */}
             <Link to={isAdminUser() ? "/admin/orders" : "/account/notifications"} className="text-gray-700 hover:text-joy-red relative">
