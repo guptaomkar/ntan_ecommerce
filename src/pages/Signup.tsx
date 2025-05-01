@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
+import { userAPI } from "@/lib/api/apiService";
 
 const formSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters" }),
@@ -51,14 +52,17 @@ const Signup = () => {
     },
   });
 
-  const onSubmit = (data: FormValues) => {
+  const onSubmit = async (data: FormValues) => {
     console.log("Signup form data:", data);
     
     try {
-      // Store user information for demo purposes
-      localStorage.setItem("userName", data.name);
+      // Register user in MongoDB through API service
+      const response = await userAPI.register(data.name, data.email, data.password);
       
-      // For demo purposes, we'll simulate a successful registration
+      // Store user information in localStorage for UI purposes
+      localStorage.setItem("userName", data.name);
+      localStorage.setItem("userEmail", data.email);
+      
       toast({
         title: "Account created!",
         description: "Your account has been created successfully.",
@@ -68,9 +72,16 @@ const Signup = () => {
       setTimeout(() => navigate("/login"), 1000);
     } catch (error) {
       console.error("Signup error:", error);
+      let errorMsg = "There was a problem creating your account. Please try again.";
+      
+      // Check for specific API error messages
+      if (error.response && error.response.data && error.response.data.message) {
+        errorMsg = error.response.data.message;
+      }
+      
       toast({
         title: "Error",
-        description: "There was a problem creating your account. Please try again.",
+        description: errorMsg,
         variant: "destructive"
       });
     }

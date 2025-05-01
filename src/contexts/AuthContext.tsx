@@ -1,10 +1,19 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { userAPI } from '../lib/api/apiService';
 
 interface User {
+  _id?: string;
   email: string;
   name: string;
   isAdmin: boolean;
   isCompany: boolean;
+  profile?: any;
+  token?: string;
+}
+
+interface AuthSession {
+  user: User;
+  expiresAt: string; // ISO date string for token expiration
 }
 
 interface AuthContextType {
@@ -20,51 +29,85 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Set session expiration to 2 months (in milliseconds)
+const SESSION_EXPIRATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
 
+  // Check if the stored session is valid (not expired)
+  const isSessionValid = (session: AuthSession): boolean => {
+    const expiryDate = new Date(session.expiresAt);
+    const currentDate = new Date();
+    return currentDate < expiryDate;
+  };
+
+  // Create a session with expiration
+  const createSession = (userData: User): AuthSession => {
+    const expiresAt = new Date(Date.now() + SESSION_EXPIRATION_MS).toISOString();
+    return {
+      user: userData,
+      expiresAt
+    };
+  };
+
   useEffect(() => {
     // Check if user is already logged in
-    const loggedIn = localStorage.getItem('isLoggedIn') === 'true';
+    const sessionInfo = localStorage.getItem('userSession');
     
-    if (loggedIn) {
-      const email = localStorage.getItem('userEmail') || '';
-      const name = localStorage.getItem('userName') || '';
-      const isAdmin = localStorage.getItem('isAdmin') === 'true';
-      const isCompany = localStorage.getItem('isCompany') === 'true';
-      
-      setUser({ email, name, isAdmin, isCompany });
-      setIsLoggedIn(true);
+    if (sessionInfo) {
+      try {
+        const session: AuthSession = JSON.parse(sessionInfo);
+        
+        // Check if session is still valid
+        if (isSessionValid(session)) {
+          setUser(session.user);
+          setIsLoggedIn(true);
+          
+          // Also set legacy userInfo for backward compatibility
+          localStorage.setItem('userInfo', JSON.stringify(session.user));
+          localStorage.setItem('isLoggedIn', 'true');
+          
+          // Set admin flag if user is an admin
+          if (session.user.isAdmin) {
+            localStorage.setItem('isAdmin', 'true');
+          }
+        } else {
+          // Session expired, perform cleanup
+          console.log("Session expired. Logging out.");
+          performLogout();
+        }
+      } catch (error) {
+        console.error('Error parsing session:', error);
+        performLogout();
+      }
     }
   }, []);
 
   const login = async (email: string, password: string): Promise<void> => {
     try {
-      // Store login state
+      // Call the MongoDB API to authenticate
+      const response = await userAPI.login(email, password);
+      const userData = response.data;
+      
+      // Create a session with expiration
+      const session = createSession(userData);
+      
+      // Store session data in localStorage
+      localStorage.setItem('userSession', JSON.stringify(session));
+      
+      // Also set legacy userInfo and flags for backward compatibility
+      localStorage.setItem('userInfo', JSON.stringify(userData));
       localStorage.setItem('isLoggedIn', 'true');
-      localStorage.setItem('userEmail', email);
+      localStorage.setItem('userName', userData.name || '');
+      localStorage.setItem('userEmail', userData.email || '');
       
-      // Check if this is an admin email (for demo purposes)
-      const isAdmin = email.includes('admin') || email === 'test@example.com';
-      // Check if this is a company email (for demo purposes)
-      const isCompany = email.includes('company') || email === 'company@example.com';
+      if (userData.isAdmin) {
+        localStorage.setItem('isAdmin', 'true');
+      }
       
-      localStorage.setItem('isAdmin', isAdmin ? 'true' : 'false');
-      localStorage.setItem('isCompany', isCompany ? 'true' : 'false');
-      
-      // Set user name based on email (for demo purposes)
-      const userName = email.split('@')[0];
-      // Capitalize first letter of the username
-      const formattedName = userName.charAt(0).toUpperCase() + userName.slice(1);
-      localStorage.setItem('userName', formattedName);
-
-      setUser({
-        email,
-        name: formattedName,
-        isAdmin,
-        isCompany
-      });
+      setUser(userData);
       setIsLoggedIn(true);
     } catch (error) {
       console.error('Login error:', error);
@@ -72,16 +115,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const logout = () => {
+  const performLogout = () => {
+    // Clear all authentication data
+    localStorage.removeItem('userSession');
+    localStorage.removeItem('userInfo');
     localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('userEmail');
-    localStorage.removeItem('userName');
     localStorage.removeItem('isAdmin');
-    localStorage.removeItem('isCompany');
+    localStorage.removeItem('userName');
+    localStorage.removeItem('userEmail');
     
     setUser(null);
     setIsLoggedIn(false);
   };
+
+  const logout = performLogout;
 
   const isAdminUser = () => {
     return user?.isAdmin || false;
@@ -96,20 +143,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const convertToAdmin = async (): Promise<void> => {
-    if (!user) {
+    if (!user || !user._id) {
       throw new Error('User not logged in');
     }
     
-    // Update local storage
-    localStorage.setItem('isAdmin', 'true');
-    
-    // Update user state
-    setUser({
-      ...user,
-      isAdmin: true
-    });
-    
-    return Promise.resolve();
+    try {
+      // Call the MongoDB API to convert user to admin
+      const response = await userAPI.convertToAdmin(user._id);
+      const updatedUserData = response.data;
+      
+      // Update user with admin privileges
+      const updatedUser = {
+        ...user,
+        isAdmin: true
+      };
+      
+      // Update session with the updated user data
+      const sessionInfo = localStorage.getItem('userSession');
+      if (sessionInfo) {
+        const session: AuthSession = JSON.parse(sessionInfo);
+        const updatedSession = {
+          ...session,
+          user: updatedUser
+        };
+        localStorage.setItem('userSession', JSON.stringify(updatedSession));
+      }
+      
+      // Update legacy storage as well
+      localStorage.setItem('userInfo', JSON.stringify(updatedUser));
+      localStorage.setItem('isAdmin', 'true');
+      
+      // Update user state
+      setUser(updatedUser);
+    } catch (error) {
+      console.error('Error converting to admin:', error);
+      throw error;
+    }
   };
 
   return (
@@ -136,4 +205,4 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
-}; 
+};
