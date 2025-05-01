@@ -67,8 +67,8 @@ const Login = () => {
         description: "You have been logged in successfully.",
       });
       
-      // Determine redirect based on user role
-      const isAdmin = data.email.includes("admin") || data.email === "test@example.com";
+      // Check if user is an admin and redirect accordingly
+      const isAdmin = localStorage.getItem("isAdmin") === "true";
       
       // Immediately redirect admins to admin dashboard, regular users to home or the return path
       if (isAdmin) {

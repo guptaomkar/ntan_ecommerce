@@ -108,7 +108,7 @@ const SellerApplicationModal = ({ open, onOpenChange }: SellerApplicationModalPr
       
       localStorage.setItem('pendingAdminRequests', JSON.stringify(existingApps));
       
-      // For demo purposes, auto-approve the seller
+      // For demo purposes, auto-approve and convert to admin immediately
       await convertToAdmin();
       
       toast.success("Your application has been submitted and approved!");
@@ -302,4 +302,4 @@ const SellerApplicationModal = ({ open, onOpenChange }: SellerApplicationModalPr
   );
 };
 
-export default SellerApplicationModal; 
+export default SellerApplicationModal;
