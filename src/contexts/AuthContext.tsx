@@ -1,22 +1,23 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useState, useContext, useEffect } from 'react';
 import { userAPI } from '../lib/api/apiService';
 
-interface User {
-  _id?: string;
-  email: string;
+// Define types
+type User = {
+  _id: string;
   name: string;
+  email: string;
   isAdmin: boolean;
   isCompany: boolean;
-  profile?: any;
-  token?: string;
-}
+  accessToken?: string;
+  refreshToken?: string;
+};
 
-interface AuthSession {
+type AuthSession = {
   user: User;
-  expiresAt: string; // ISO date string for token expiration
-}
+  expiresAt: string;
+};
 
-interface AuthContextType {
+type AuthContextType = {
   user: User | null;
   isLoggedIn: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -25,22 +26,24 @@ interface AuthContextType {
   isCompanyUser: () => boolean;
   isRegularUser: () => boolean;
   convertToAdmin: () => Promise<void>;
-}
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Set session expiration to 2 months (in milliseconds)
-const SESSION_EXPIRATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+// Session expiration time in milliseconds (24 hours)
+const SESSION_EXPIRATION_MS = 24 * 60 * 60 * 1000;
 
-export const AuthProvider = ({ children }: { children: ReactNode }) => {
+// Token refresh interval (every 15 minutes)
+const TOKEN_REFRESH_INTERVAL = 15 * 60 * 1000;
+
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [refreshIntervalId, setRefreshIntervalId] = useState<NodeJS.Timeout | null>(null);
 
-  // Check if the stored session is valid (not expired)
+  // Check if session is still valid
   const isSessionValid = (session: AuthSession): boolean => {
-    const expiryDate = new Date(session.expiresAt);
-    const currentDate = new Date();
-    return currentDate < expiryDate;
+    return new Date(session.expiresAt).getTime() > Date.now();
   };
 
   // Create a session with expiration
@@ -50,6 +53,61 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       user: userData,
       expiresAt
     };
+  };
+
+  // Setup token refresh mechanism
+  const setupTokenRefresh = (refreshToken: string) => {
+    // Clear any existing refresh interval
+    if (refreshIntervalId) {
+      clearInterval(refreshIntervalId);
+    }
+    
+    // Setup new refresh interval
+    const intervalId = setInterval(async () => {
+      try {
+        const response = await userAPI.refreshToken(refreshToken);
+        const { accessToken, refreshToken: newRefreshToken } = response.data;
+        
+        // Update user state and localStorage
+        setUser(prevUser => {
+          if (!prevUser) return null;
+          
+          const updatedUser = {
+            ...prevUser,
+            accessToken,
+            refreshToken: newRefreshToken
+          };
+          
+          // Update session in localStorage
+          updateSessionStorage(updatedUser);
+          
+          return updatedUser;
+        });
+      } catch (error) {
+        console.error('Failed to refresh token:', error);
+        // If token refresh fails, log the user out
+        performLogout();
+      }
+    }, TOKEN_REFRESH_INTERVAL);
+    
+    setRefreshIntervalId(intervalId);
+  };
+  
+  // Update session storage with user data
+  const updateSessionStorage = (userData: User) => {
+    const session = createSession(userData);
+    localStorage.setItem('userSession', JSON.stringify(session));
+    
+    // Also set legacy userInfo for backward compatibility
+    localStorage.setItem('userInfo', JSON.stringify(userData));
+    localStorage.setItem('isLoggedIn', 'true');
+    localStorage.setItem('userName', userData.name);
+    localStorage.setItem('userEmail', userData.email);
+    
+    // Set admin flag if user is an admin
+    if (userData.isAdmin) {
+      localStorage.setItem('isAdmin', 'true');
+    }
   };
 
   useEffect(() => {
@@ -73,9 +131,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (session.user.isAdmin) {
             localStorage.setItem('isAdmin', 'true');
           }
+          
+          // Setup token refresh if refresh token exists
+          if (session.user.refreshToken) {
+            setupTokenRefresh(session.user.refreshToken);
+          }
         } else {
           // Session expired, perform cleanup
-          console.log("Session expired. Logging out.");
           performLogout();
         }
       } catch (error) {
@@ -83,32 +145,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         performLogout();
       }
     }
+    
+    // Cleanup function to clear interval
+    return () => {
+      if (refreshIntervalId) {
+        clearInterval(refreshIntervalId);
+      }
+    };
   }, []);
 
   const login = async (email: string, password: string): Promise<void> => {
     try {
-      // Call the MongoDB API to authenticate
       const response = await userAPI.login(email, password);
-      const userData = response.data;
+      const userData: User = response.data;
       
-      // Create a session with expiration
-      const session = createSession(userData);
+      // Create and store session
+      updateSessionStorage(userData);
       
-      // Store session data in localStorage
-      localStorage.setItem('userSession', JSON.stringify(session));
-      
-      // Also set legacy userInfo and flags for backward compatibility
-      localStorage.setItem('userInfo', JSON.stringify(userData));
-      localStorage.setItem('isLoggedIn', 'true');
-      localStorage.setItem('userName', userData.name || '');
-      localStorage.setItem('userEmail', userData.email || '');
-      
-      if (userData.isAdmin) {
-        localStorage.setItem('isAdmin', 'true');
-      }
-      
+      // Update state
       setUser(userData);
       setIsLoggedIn(true);
+      
+      // Setup token refresh if refresh token exists
+      if (userData.refreshToken) {
+        setupTokenRefresh(userData.refreshToken);
+      }
     } catch (error) {
       console.error('Login error:', error);
       throw error;
@@ -123,6 +184,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem('isAdmin');
     localStorage.removeItem('userName');
     localStorage.removeItem('userEmail');
+    
+    // Clear token refresh interval
+    if (refreshIntervalId) {
+      clearInterval(refreshIntervalId);
+      setRefreshIntervalId(null);
+    }
     
     setUser(null);
     setIsLoggedIn(false);
@@ -159,19 +226,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
       
       // Update session with the updated user data
-      const sessionInfo = localStorage.getItem('userSession');
-      if (sessionInfo) {
-        const session: AuthSession = JSON.parse(sessionInfo);
-        const updatedSession = {
-          ...session,
-          user: updatedUser
-        };
-        localStorage.setItem('userSession', JSON.stringify(updatedSession));
-      }
-      
-      // Update legacy storage as well
-      localStorage.setItem('userInfo', JSON.stringify(updatedUser));
-      localStorage.setItem('isAdmin', 'true');
+      updateSessionStorage(updatedUser);
       
       // Update user state
       setUser(updatedUser);
@@ -187,8 +242,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         user, 
         isLoggedIn, 
         login, 
-        logout,
-        isAdminUser,
+        logout, 
+        isAdminUser, 
         isCompanyUser,
         isRegularUser,
         convertToAdmin
@@ -199,10 +254,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-export const useAuth = () => {
+export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
+  
   if (context === undefined) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
+  
   return context;
 };

@@ -8,19 +8,119 @@ const api = axios.create({
   },
 });
 
+// Flag to prevent multiple refresh attempts at once
+let isRefreshing = false;
+// Store for requests that failed due to token expiration
+let failedQueue = [];
+
+// Process failed requests queue with new token or error response
+const processQueue = (error, token = null) => {
+  failedQueue.forEach(promise => {
+    if (error) {
+      promise.reject(error);
+    } else {
+      promise.resolve(token);
+    }
+  });
+  
+  failedQueue = [];
+};
+
 // Add request interceptor to include auth token in requests
 api.interceptors.request.use(
   (config) => {
     const userInfo = localStorage.getItem('userInfo');
     if (userInfo) {
       const parsedUserInfo = JSON.parse(userInfo);
-      if (parsedUserInfo.token) {
-        config.headers.Authorization = `Bearer ${parsedUserInfo.token}`;
+      if (parsedUserInfo.accessToken) {
+        config.headers.Authorization = `Bearer ${parsedUserInfo.accessToken}`;
       }
     }
     return config;
   },
   (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Add response interceptor to handle token refresh
+api.interceptors.response.use(
+  (response) => {
+    return response;
+  },
+  async (error) => {
+    const originalRequest = error.config;
+    
+    // If error is 401 (Unauthorized) and not a retry attempt
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      if (isRefreshing) {
+        // Wait for the token refresh to complete
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then(token => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return axios(originalRequest);
+          })
+          .catch(err => {
+            return Promise.reject(err);
+          });
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      try {
+        const userInfo = localStorage.getItem('userInfo');
+        if (!userInfo) {
+          // No refresh token available, redirect to login
+          window.location.href = '/login';
+          return Promise.reject(error);
+        }
+
+        const parsedUserInfo = JSON.parse(userInfo);
+        const refreshToken = parsedUserInfo.refreshToken;
+
+        if (!refreshToken) {
+          // No refresh token, redirect to login
+          window.location.href = '/login';
+          return Promise.reject(error);
+        }
+
+        // Attempt to refresh the token
+        const response = await axios.post('/api/users/refresh-token', { 
+          refreshToken 
+        });
+        
+        const { accessToken, refreshToken: newRefreshToken } = response.data;
+        
+        // Update stored tokens
+        parsedUserInfo.accessToken = accessToken;
+        parsedUserInfo.refreshToken = newRefreshToken;
+        localStorage.setItem('userInfo', JSON.stringify(parsedUserInfo));
+
+        // Update auth header for original request
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        
+        // Process queued requests
+        processQueue(null, accessToken);
+        
+        return axios(originalRequest);
+      } catch (refreshError) {
+        processQueue(refreshError);
+        
+        // Clear user data and redirect to login
+        localStorage.removeItem('userInfo');
+        localStorage.removeItem('isLoggedIn');
+        localStorage.removeItem('isAdmin');
+        window.location.href = '/login';
+        
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
     return Promise.reject(error);
   }
 );
@@ -38,7 +138,7 @@ export const userAPI = {
   // Get user profile
   getProfile: () => 
     api.get('/users/profile'),
-    
+  
   // Update user profile
   updateProfile: (userData) => 
     api.put('/users/profile', userData),
@@ -54,6 +154,10 @@ export const userAPI = {
   // Delete user (admin only)
   deleteUser: (userId) => 
     api.delete(`/users/${userId}`),
+  
+  // Refresh access token
+  refreshToken: (refreshToken) =>
+    api.post('/users/refresh-token', { refreshToken }),
 };
 
 // Product API Services

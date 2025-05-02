@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+// Enhanced profile schema with more fields for scaling
 const profileSchema = new mongoose.Schema({
   phoneNumber: String,
   address: String,
@@ -17,6 +18,20 @@ const profileSchema = new mongoose.Schema({
     instagram: String,
     linkedin: String,
   },
+  preferences: {
+    newsletter: {
+      type: Boolean,
+      default: true
+    },
+    marketing: {
+      type: Boolean,
+      default: true
+    },
+    notifications: {
+      type: Boolean,
+      default: true
+    }
+  }
 });
 
 const userSchema = new mongoose.Schema(
@@ -24,6 +39,7 @@ const userSchema = new mongoose.Schema(
     name: {
       type: String,
       required: true,
+      trim: true
     },
     email: {
       type: String,
@@ -31,18 +47,22 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      index: true // Added index for faster lookups
     },
     password: {
       type: String,
       required: true,
+      minlength: 6
     },
     isAdmin: {
       type: Boolean,
       default: false,
+      index: true // Added index for role-based queries
     },
     isCompany: {
       type: Boolean,
       default: false,
+      index: true // Added index for role-based queries
     },
     profile: profileSchema,
     lastLogin: {
@@ -56,13 +76,51 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    accountStatus: {
+      type: String,
+      enum: ['active', 'inactive', 'suspended', 'pending'],
+      default: 'active',
+      index: true // Added index for status-based queries
+    },
     resetPasswordToken: String,
     resetPasswordExpire: Date,
+    emailVerificationToken: String,
+    emailVerificationExpire: Date,
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+      index: true // Added index for verification queries
+    },
+    twoFactorSecret: String,
+    isTwoFactorEnabled: {
+      type: Boolean,
+      default: false
+    },
+    refreshTokens: [{
+      token: String,
+      expiresAt: Date,
+      createdAt: {
+        type: Date,
+        default: Date.now
+      },
+      userAgent: String,
+      ipAddress: String
+    }],
+    // Track permissions separately from roles for more fine-grained control
+    permissions: [String],
+    // Store user's created date
+    createdAt: {
+      type: Date,
+      default: Date.now
+    }
   },
   {
     timestamps: true,
   }
 );
+
+// Index for faster login
+userSchema.index({ email: 1, accountStatus: 1 });
 
 // Pre-save middleware to hash password
 userSchema.pre('save', async function (next) {
@@ -72,8 +130,8 @@ userSchema.pre('save', async function (next) {
   }
 
   try {
-    // Generate salt
-    const salt = await bcrypt.genSalt(10);
+    // Generate salt with cost factor 12
+    const salt = await bcrypt.genSalt(12);
     // Hash password
     this.password = await bcrypt.hash(this.password, salt);
     next();
@@ -91,8 +149,9 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 userSchema.methods.incrementLoginAttempts = async function () {
   this.loginAttempts += 1;
 
-  // Lock account after 5 failed attempts
-  if (this.loginAttempts >= 5) {
+  // Lock account after 5 failed attempts or dynamic value from config
+  const maxAttempts = process.env.MAX_LOGIN_ATTEMPTS ? parseInt(process.env.MAX_LOGIN_ATTEMPTS) : 5;
+  if (this.loginAttempts >= maxAttempts) {
     this.isLocked = true;
   }
 
@@ -103,6 +162,51 @@ userSchema.methods.incrementLoginAttempts = async function () {
 userSchema.methods.resetLoginAttempts = async function () {
   this.loginAttempts = 0;
   this.lastLogin = Date.now();
+  return this.save();
+};
+
+// Method to check user role more accurately
+userSchema.methods.hasRole = function(role) {
+  if (role === 'admin') return this.isAdmin;
+  if (role === 'company') return this.isCompany;
+  return role === 'user'; // Default role is user
+};
+
+// Method to check if user has a specific permission
+userSchema.methods.hasPermission = function(permission) {
+  return this.permissions.includes(permission);
+};
+
+// Method to store refresh token
+userSchema.methods.addRefreshToken = async function(tokenData) {
+  // Cap max number of stored refresh tokens per user to prevent DB flooding
+  const MAX_TOKENS = 5;
+  
+  // Remove oldest tokens if exceeding limit
+  if (this.refreshTokens && this.refreshTokens.length >= MAX_TOKENS) {
+    this.refreshTokens = this.refreshTokens
+      .sort((a, b) => b.createdAt - a.createdAt) // Sort newest first
+      .slice(0, MAX_TOKENS - 1); // Keep only the newest tokens minus 1 (for the new one)
+  }
+  
+  this.refreshTokens.push(tokenData);
+  return this.save();
+};
+
+// Method to revoke refresh token
+userSchema.methods.removeRefreshToken = async function(tokenToRemove) {
+  this.refreshTokens = this.refreshTokens.filter(
+    tokenObj => tokenObj.token !== tokenToRemove
+  );
+  return this.save();
+};
+
+// Method to clean expired refresh tokens
+userSchema.methods.cleanExpiredRefreshTokens = async function() {
+  const now = new Date();
+  this.refreshTokens = this.refreshTokens.filter(
+    tokenObj => new Date(tokenObj.expiresAt) > now
+  );
   return this.save();
 };
 

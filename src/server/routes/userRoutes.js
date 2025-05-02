@@ -1,6 +1,7 @@
 import express from 'express';
+import crypto from 'crypto';
 import User from '../models/userModel.js';
-import { generateToken, protect, admin } from '../middleware/authMiddleware.js';
+import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -17,28 +18,60 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    // Create new user
+    // Create email verification token
+    const verificationToken = crypto.randomBytes(20).toString('hex');
+    const verificationExpire = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+
+    // Create new user with verification token
     const user = await User.create({
       name,
       email,
       password,
+      accountStatus: 'pending',
+      emailVerificationToken: verificationToken,
+      emailVerificationExpire: verificationExpire,
+      // Set default permissions for new users
+      permissions: ['read:own', 'write:own'],
     });
 
     if (user) {
+      // Generate tokens
+      const accessToken = generateToken(user._id);
+      const refreshToken = generateRefreshToken(user._id);
+      
+      // Calculate expiration time for refresh token
+      const refreshExpiration = new Date();
+      refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
+      
+      // Add refresh token to user's tokens list with metadata
+      await user.addRefreshToken({
+        token: refreshToken,
+        expiresAt: refreshExpiration,
+        userAgent: req.headers['user-agent'] || 'unknown',
+        ipAddress: req.ip || 'unknown'
+      });
+
+      // In a production system, you'd send verification email here
+      // For now, log the verification token
+      console.log(`Verification token for ${email}: ${verificationToken}`);
+
       res.status(201).json({
         _id: user._id,
         name: user.name,
         email: user.email,
         isAdmin: user.isAdmin,
         isCompany: user.isCompany,
-        token: generateToken(user._id),
+        accessToken,
+        refreshToken,
+        accountStatus: user.accountStatus,
+        isEmailVerified: user.isEmailVerified,
       });
     } else {
       res.status(400).json({ message: 'Invalid user data' });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Registration error:', error);
+    res.status(500).json({ message: 'Server error during registration' });
   }
 });
 
@@ -56,6 +89,14 @@ router.post('/login', async (req, res) => {
     if (user && (await user.matchPassword(password))) {
       // Reset login attempts
       await user.resetLoginAttempts();
+      
+      // Update last login time
+      user.lastLogin = Date.now();
+      await user.save();
+
+      // Generate tokens
+      const accessToken = generateToken(user._id);
+      const refreshToken = generateRefreshToken(user._id);
 
       res.json({
         _id: user._id,
@@ -64,7 +105,8 @@ router.post('/login', async (req, res) => {
         isAdmin: user.isAdmin,
         isCompany: user.isCompany,
         profile: user.profile || {},
-        token: generateToken(user._id),
+        accessToken,
+        refreshToken,
       });
     } else {
       // If user exists, increment login attempts
@@ -256,6 +298,45 @@ router.put('/:id/admin', protect, admin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// @desc    Refresh access token
+// @route   POST /api/users/refresh-token
+// @access  Public
+router.post('/refresh-token', async (req, res) => {
+  try {
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+      return res.status(400).json({ message: 'Refresh token is required' });
+    }
+
+    // Verify the refresh token
+    const verification = verifyRefreshToken(refreshToken);
+    
+    if (!verification.success) {
+      return res.status(401).json({ message: verification.message });
+    }
+
+    // Get user from database
+    const user = await User.findById(verification.userId).select('-password');
+    
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Generate new tokens
+    const newAccessToken = generateToken(user._id);
+    const newRefreshToken = generateRefreshToken(user._id);
+
+    res.json({
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken
+    });
+  } catch (error) {
+    console.error('Token refresh error:', error);
+    res.status(500).json({ message: 'Server error during token refresh' });
   }
 });
 

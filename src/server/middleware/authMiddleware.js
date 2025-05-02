@@ -1,6 +1,31 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/userModel.js';
 
+// Simple in-memory cache for authenticated users - in production use Redis/Memcached
+const userCache = {
+  users: new Map(),
+  maxCacheAge: 5 * 60 * 1000, // 5 minutes
+  
+  getUser: function(userId) {
+    const cachedData = this.users.get(userId);
+    if (cachedData && (Date.now() - cachedData.timestamp) < this.maxCacheAge) {
+      return cachedData.user;
+    }
+    return null;
+  },
+  
+  setUser: function(userId, user) {
+    this.users.set(userId, {
+      user,
+      timestamp: Date.now()
+    });
+  },
+  
+  invalidateUser: function(userId) {
+    this.users.delete(userId);
+  }
+};
+
 // Middleware to protect routes
 export const protect = async (req, res, next) => {
   try {
@@ -14,23 +39,53 @@ export const protect = async (req, res, next) => {
       // Get token from header (format: "Bearer TOKEN")
       token = req.headers.authorization.split(' ')[1];
       
-      // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
-      
-      // Find user by id from decoded token (exclude password)
-      req.user = await User.findById(decoded.id).select('-password');
-      
-      if (!req.user) {
-        return res.status(401).json({ message: 'Not authorized, user not found' });
+      try {
+        // Verify token
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
+        
+        // Check for token expiration
+        if (decoded.exp && Date.now() >= decoded.exp * 1000) {
+          return res.status(401).json({ message: 'Token expired, please login again' });
+        }
+        
+        // Check cache first for performance
+        const cachedUser = userCache.getUser(decoded.id);
+        if (cachedUser) {
+          req.user = cachedUser;
+          return next();
+        }
+        
+        // Find user by id from decoded token (exclude password)
+        const user = await User.findById(decoded.id).select('-password');
+        
+        if (!user) {
+          return res.status(401).json({ message: 'Not authorized, user not found' });
+        }
+        
+        // Store in cache for future requests
+        userCache.setUser(decoded.id, user);
+        
+        // Add user to request object
+        req.user = user;
+        
+        next();
+      } catch (err) {
+        console.error('Token verification error:', err.message);
+        
+        if (err.name === 'JsonWebTokenError') {
+          return res.status(401).json({ message: 'Invalid token format or signature' });
+        } else if (err.name === 'TokenExpiredError') {
+          return res.status(401).json({ message: 'Token expired, please login again' });
+        } else {
+          return res.status(401).json({ message: 'Token validation failed' });
+        }
       }
-      
-      next();
     } else {
       res.status(401).json({ message: 'Not authorized, no token' });
     }
   } catch (error) {
-    console.error(error);
-    res.status(401).json({ message: 'Not authorized, invalid token' });
+    console.error('Auth middleware error:', error);
+    res.status(500).json({ message: 'Server authentication error' });
   }
 };
 
@@ -61,9 +116,42 @@ export const adminOrCompany = (req, res, next) => {
   }
 };
 
-// Generate JWT token
+// Generate JWT access token
 export const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'your_jwt_secret', {
-    expiresIn: '30d',
+    expiresIn: process.env.JWT_EXPIRE || '1d', // Default 1 day, configurable via env var
   });
 };
+
+// Generate refresh token with longer expiration
+export const generateRefreshToken = (id) => {
+  return jwt.sign({ id }, process.env.REFRESH_TOKEN_SECRET || 'your_refresh_token_secret', {
+    expiresIn: process.env.REFRESH_TOKEN_EXPIRE || '30d', // Default 30 days, configurable via env var
+  });
+};
+
+// Verify refresh token and generate new access token
+export const verifyRefreshToken = (refreshToken) => {
+  try {
+    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET || 'your_refresh_token_secret');
+    return {
+      userId: decoded.id,
+      success: true
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: 'Invalid refresh token'
+    };
+  }
+};
+
+// Clean the user cache periodically to prevent memory leaks
+setInterval(() => {
+  const now = Date.now();
+  for (const [userId, data] of userCache.users.entries()) {
+    if (now - data.timestamp > userCache.maxCacheAge) {
+      userCache.users.delete(userId);
+    }
+  }
+}, 60000); // Clean up every minute
