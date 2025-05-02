@@ -4,12 +4,13 @@ import { Trash2, ChevronLeft, ShoppingBag, AlertCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { Product } from "@/components/ProductCard";
 import { RoleIndicator } from "@/components/RoleIndicator";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/use-cart";
-import { useNotifications, OrderStatus, NotificationType } from "@/hooks/use-notifications";
+import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
 import { toast } from "sonner";
+// Fix the import to use the default export
+import api from "@/lib/api/apiService";
 import {
   Dialog,
   DialogContent,
@@ -19,20 +20,14 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-type CartItem = Product & { quantity: number };
-
-// Function to generate a unique order ID
-const generateOrderId = () => {
-  return Math.floor(10000 + Math.random() * 90000).toString();
-};
-
 const Cart = () => {
   const navigate = useNavigate();
-  const { isLoggedIn } = useAuth();
-  const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, checkout, isStockAvailable } = useCart();
-  const { createOrderNotification, addNotification } = useNotifications();
+  const { isLoggedIn, user } = useAuth();
+  const { cartItems, removeFromCart, updateQuantity, totalItems, cartTotal, clearCart, isStockAvailable } = useCart();
+  const { createOrderNotification } = useNotifications();
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
+  const [isProcessing, setIsProcessing] = useState(false);
   
   // Check for stock issues on mount and when cart changes
   useEffect(() => {
@@ -53,16 +48,45 @@ const Cart = () => {
     setIsCheckoutModalOpen(true);
   };
   
-  const processCheckout = () => {
-    const success = checkout();
-    setIsCheckoutModalOpen(false);
+  const processCheckout = async () => {
+    if (!isLoggedIn || !user) {
+      return;
+    }
     
-    if (success === true) {
-      // Generate a unique order ID for this purchase
-      const orderId = generateOrderId();
+    if (cartItems.length === 0) {
+      return;
+    }
+    
+    setIsProcessing(true);
+    
+    try {
+      // Create an order object for the API
+      const orderData = {
+        items: cartItems.map(item => ({
+          id: item.id,
+          quantity: item.quantity,
+          // Remove variant if it doesn't exist in CartItem type
+          // variant: item.variant || undefined
+        })),
+        shippingAddress: {
+          fullName: user.name || "User",
+          addressLine1: "123 Main St", // In a real app, get this from a form or saved addresses
+          city: "Example City",
+          state: "Example State",
+          zipCode: "12345",
+          country: "Example Country",
+        },
+        paymentMethod: "Credit Card" // In a real app, get this from payment selection
+      };
       
-      // Save order details to localStorage for tracking
-      saveOrderToLocalStorage(orderId);
+      // Send the order to the API - use api.post directly
+      const response = await api.post('/orders', orderData);
+      
+      // Get the order ID from the response
+      const orderId = response.data._id || response.data.id;
+      
+      // Clear the cart after successful order
+      clearCart();
       
       // Create order placed notification for user
       createOrderNotification(orderId, OrderStatus.PLACED, {
@@ -70,61 +94,26 @@ const Cart = () => {
         total: total
       });
       
-      // Also create an admin notification for the new order
-      addNotification({
-        title: 'New Order Request',
-        description: `Order #${orderId} has been placed and is waiting for confirmation`,
-        type: NotificationType.ADMIN_ORDER,
+      // Also create an admin notification for the new order using the notification API
+      await api.post('/notifications', {
+        type: 'NEW_ORDER',
+        message: `New order #${orderId} has been placed`,
         orderId: orderId,
-        orderStatus: OrderStatus.PLACED,
-        link: '/admin/orders'
+        forAdmin: true
       });
       
-      // Simulate order confirmation after a short delay
-      setTimeout(() => {
-        createOrderNotification(orderId, OrderStatus.CONFIRMED);
-      }, 60000); // 1 minute delay
+      setIsCheckoutModalOpen(false);
       
-      // Navigate to confirmation page or home
+      // Navigate to order confirmation or tracking page
+      toast.success("Order placed successfully!");
       setTimeout(() => {
-        navigate("/");
+        navigate(`/account/track-order?id=${orderId}`);
       }, 1500);
-    }
-  };
-  
-  // Save order information to localStorage for tracking
-  const saveOrderToLocalStorage = (orderId: string) => {
-    try {
-      // Create order object with products, totals, and timestamps
-      const order = {
-        id: orderId,
-        items: cartItems,
-        subtotal,
-        shipping,
-        tax,
-        total,
-        status: OrderStatus.PLACED,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        statusHistory: [
-          {
-            status: OrderStatus.PLACED,
-            timestamp: new Date().toISOString()
-          }
-        ]
-      };
-      
-      // Get existing orders or initialize empty array
-      const existingOrdersJSON = localStorage.getItem('userOrders');
-      const existingOrders = existingOrdersJSON ? JSON.parse(existingOrdersJSON) : [];
-      
-      // Add new order to array
-      const updatedOrders = [order, ...existingOrders];
-      
-      // Save back to localStorage
-      localStorage.setItem('userOrders', JSON.stringify(updatedOrders));
     } catch (error) {
-      console.error('Error saving order to localStorage:', error);
+      console.error("Error creating order:", error);
+      toast.error("Failed to place order. Please try again.");
+    } finally {
+      setIsProcessing(false);
     }
   };
   
@@ -142,143 +131,136 @@ const Cart = () => {
             <div className="text-center py-16">
               <ShoppingBag className="h-16 w-16 mx-auto text-gray-300 mb-4" />
               <h2 className="text-2xl font-semibold mb-2">Your cart is empty</h2>
-              <p className="text-gray-500 mb-6">Looks like you haven't added anything to your cart yet.</p>
-              <Link to="/">
-                <Button className="bg-joy-red hover:bg-joy-red/90">
-                  Continue Shopping
-                </Button>
-              </Link>
+              <p className="text-gray-500 mb-8">Looks like you haven't added anything to your cart yet.</p>
+              <Button asChild size="lg">
+                <Link to="/">Start Shopping</Link>
+              </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {/* Cart Items */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
-                <div className="bg-white rounded-lg shadow-sm p-6">
-                  {hasStockIssues && (
-                    <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md flex items-start">
-                      <AlertCircle className="h-5 w-5 text-yellow-500 mr-2 mt-0.5 flex-shrink-0" />
-                      <p className="text-sm text-yellow-700">
-                        Some items in your cart have stock issues. Please review before checkout.
-                      </p>
-                    </div>
-                  )}
+                <div className="bg-white rounded-lg shadow overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left py-4 px-2">Product</th>
-                          <th className="text-center py-4 px-2">Quantity</th>
-                          <th className="text-right py-4 px-2">Price</th>
-                          <th className="text-right py-4 px-2">Total</th>
-                          <th className="py-4 px-2"></th>
+                      <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500">
+                        <tr>
+                          <th className="px-6 py-3 text-left">Product</th>
+                          <th className="px-6 py-3 text-center">Quantity</th>
+                          <th className="px-6 py-3 text-right">Price</th>
+                          <th className="px-6 py-3 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y divide-gray-200">
                         {cartItems.map((item) => (
-                          <tr key={item.id} className={`border-b ${stockWarnings[item.id.toString()] ? 'bg-red-50' : ''}`}>
-                            <td className="py-4 px-2">
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
                               <div className="flex items-center">
-                                <img 
-                                  src={item.image} 
-                                  alt={item.name} 
-                                  className="w-16 h-16 object-cover rounded mr-4"
-                                />
-                                <div>
-                                  <h3 className="font-medium">{item.name}</h3>
-                                  <p className="text-sm text-gray-500">{item.category}</p>
+                                <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-md border border-gray-200">
+                                  <img
+                                    src={item.image || "/placeholder.svg"}
+                                    alt={item.name}
+                                    className="h-full w-full object-cover object-center"
+                                  />
+                                </div>
+                                <div className="ml-4 flex-1">
+                                  <div className="font-medium text-gray-900">{item.name}</div>
+                                  
+                                  {/* Stock warning */}
                                   {stockWarnings[item.id.toString()] && (
-                                    <p className="text-xs text-red-600 mt-1">
-                                      Insufficient stock available
-                                    </p>
+                                    <div className="flex items-center text-red-500 text-xs mt-1">
+                                      <AlertCircle className="h-3 w-3 mr-1" />
+                                      Limited stock available
+                                    </div>
                                   )}
                                 </div>
                               </div>
                             </td>
-                            <td className="py-4 px-2">
+                            <td className="px-6 py-4">
                               <div className="flex items-center justify-center">
-                                <button 
-                                  onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                                  className="w-8 h-8 flex items-center justify-center border rounded-l"
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-8 w-8 rounded-full"
+                                  onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
                                 >
                                   -
-                                </button>
-                                <div className="w-10 h-8 flex items-center justify-center border-t border-b">
-                                  {item.quantity}
-                                </div>
-                                <button 
+                                </Button>
+                                <span className="mx-3 w-8 text-center">{item.quantity}</span>
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-8 w-8 rounded-full"
                                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                  className={`w-8 h-8 flex items-center justify-center border rounded-r ${
-                                    !isStockAvailable(item.id, item.quantity + 1) ? 'opacity-50 cursor-not-allowed' : ''
-                                  }`}
-                                  disabled={!isStockAvailable(item.id, item.quantity + 1)}
+                                  disabled={stockWarnings[item.id.toString()]}
                                 >
                                   +
-                                </button>
+                                </Button>
                               </div>
                             </td>
-                            <td className="py-4 px-2 text-right">
-                              ₹{item.price.toFixed(2)}
+                            <td className="px-6 py-4 text-right">
+                              <div className="text-gray-900 font-medium">₹{(item.price * item.quantity).toFixed(2)}</div>
+                              <div className="text-gray-500 text-xs">₹{item.price.toFixed(2)} each</div>
                             </td>
-                            <td className="py-4 px-2 text-right">
-                              ₹{(item.price * item.quantity).toFixed(2)}
-                            </td>
-                            <td className="py-4 px-2 text-right">
-                              <button 
+                            <td className="px-6 py-4 text-right">
+                              <Button
+                                variant="ghost"
+                                size="icon"
                                 onClick={() => removeFromCart(item.id)}
-                                className="text-gray-500 hover:text-red-500"
                               >
                                 <Trash2 className="h-5 w-5" />
-                              </button>
+                              </Button>
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <div className="mt-6">
-                    <Link to="/" className="inline-flex items-center text-joy-red hover:underline">
-                      <ChevronLeft className="h-4 w-4 mr-1" />
-                      Continue Shopping
-                    </Link>
-                  </div>
                 </div>
               </div>
               
-              {/* Order Summary */}
               <div className="lg:col-span-1">
-                <div className="bg-white rounded-lg shadow-sm p-6">
+                <div className="bg-white rounded-lg shadow p-6">
                   <h2 className="text-lg font-semibold mb-4">Order Summary</h2>
                   <div className="space-y-3">
-                    <div className="flex justify-between py-2">
-                      <span className="font-medium">Subtotal</span>
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal ({totalItems} {totalItems === 1 ? 'item' : 'items'})</span>
                       <span>₹{subtotal.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between py-2 border-b">
+                    <div className="flex justify-between text-gray-600">
                       <span>Shipping</span>
                       <span>₹{shipping.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between py-2 border-b">
+                    <div className="flex justify-between text-gray-600">
                       <span>Tax</span>
                       <span>₹{tax.toFixed(2)}</span>
                     </div>
-                    
-                    <div className="flex justify-between py-4 font-bold">
+                    <div className="border-t pt-3 mt-3">
+                      <div className="flex justify-between font-semibold">
                         <span>Total</span>
-                      <span>₹{total.toFixed(2)}</span>
+                        <span>₹{total.toFixed(2)}</span>
+                      </div>
                     </div>
                   </div>
-                  <Button 
-                    className="w-full mt-6 bg-joy-red hover:bg-joy-red/90"
-                    onClick={handleCheckout}
-                    disabled={hasStockIssues || cartItems.length === 0}
-                  >
-                    Proceed to Checkout
-                  </Button>
-                  {hasStockIssues && (
-                    <p className="text-xs text-red-600 mt-2 text-center">
-                      Please resolve stock issues before checkout
-                    </p>
-                  )}
+                  <div className="mt-6 space-y-4">
+                    <Button 
+                      className="w-full bg-joy-red hover:bg-joy-red/90" 
+                      size="lg"
+                      onClick={handleCheckout}
+                      disabled={cartItems.length === 0 || hasStockIssues || !isLoggedIn}
+                    >
+                      Checkout
+                    </Button>
+                    {hasStockIssues && (
+                      <p className="text-xs text-red-600 mt-2 text-center">
+                        Please resolve stock issues before checkout
+                      </p>
+                    )}
+                    <Button variant="outline" className="w-full" asChild>
+                      <Link to="/">
+                        <ChevronLeft className="mr-1 h-4 w-4" /> Continue Shopping
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -299,14 +281,16 @@ const Cart = () => {
             <Button
               variant="outline"
               onClick={() => setIsCheckoutModalOpen(false)}
+              disabled={isProcessing}
             >
               Cancel
             </Button>
             <Button
               className="bg-joy-red hover:bg-joy-red/90"
               onClick={processCheckout}
+              disabled={isProcessing}
             >
-              Complete Purchase
+              {isProcessing ? "Processing..." : "Complete Purchase"}
             </Button>
           </DialogFooter>
         </DialogContent>

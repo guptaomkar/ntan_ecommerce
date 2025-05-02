@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCategories } from "@/contexts/CategoryContext";
+import ErrorToast from "@/components/ErrorToast";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -80,7 +81,6 @@ const AdminEditProduct = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [productImages, setProductImages] = useState<ProductImage[]>([]);
   const [newImageUrl, setNewImageUrl] = useState("");
-  const [imageError, setImageError] = useState("");
   
   // New state variables for colors and variants
   const [newColor, setNewColor] = useState("");
@@ -93,6 +93,10 @@ const AdminEditProduct = () => {
   const [newSpecName, setNewSpecName] = useState("");
   const [newSpecValue, setNewSpecValue] = useState("");
   const [newSectionTitle, setNewSectionTitle] = useState("");
+  
+  // Error message state
+  const [errorMessage, setErrorMessage] = useState("");
+  const [errorTitle, setErrorTitle] = useState("Error");
 
   // Form instance
   const form = useForm<ProductFormValues>({
@@ -119,14 +123,11 @@ const AdminEditProduct = () => {
     const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
     
     if (!isLoggedIn || !isAdmin) {
-      toast({
-        variant: "destructive",
-        title: "Access Denied",
-        description: "You must be logged in as an admin to access this page.",
-      });
+      setErrorTitle("Access Denied");
+      setErrorMessage("You must be logged in as an admin to access this page.");
       navigate("/login");
     }
-  }, [navigate, toast]);
+  }, [navigate]);
 
   // Load product data
   useEffect(() => {
@@ -137,11 +138,7 @@ const AdminEditProduct = () => {
         // Get products from localStorage
         const productsDataString = localStorage.getItem("productsData");
         if (!productsDataString) {
-          toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Failed to load products data.",
-          });
+          setErrorMessage("Failed to load products data.");
           return;
         }
         
@@ -149,11 +146,7 @@ const AdminEditProduct = () => {
         const product = productsData.find((p: any) => p.id.toString() === id.toString());
         
         if (!product) {
-          toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Product not found.",
-          });
+          setErrorMessage("Product not found.");
           navigate("/admin");
           return;
         }
@@ -232,11 +225,7 @@ const AdminEditProduct = () => {
         setProductLoaded(true);
       } catch (error) {
         console.error("Error loading product:", error);
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "Failed to load product data. Please try again.",
-        });
+        setErrorMessage("Failed to load product data. Please try again.");
       }
     };
     
@@ -252,21 +241,13 @@ const AdminEditProduct = () => {
   // Add a color to the product
   const handleAddColor = () => {
     if (!newColor.trim()) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Please enter a color name",
-      });
+      setErrorMessage("Please enter a color name");
       return;
     }
 
     const currentColors = form.getValues("colors");
     if (currentColors.includes(newColor.trim())) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "This color already exists",
-      });
+      setErrorMessage("This color already exists");
       return;
     }
 
@@ -286,21 +267,13 @@ const AdminEditProduct = () => {
   // Add a variant option
   const handleAddVariantOption = () => {
     if (!newVariantOption.trim()) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Please enter a variant option",
-      });
+      setErrorMessage("Please enter a variant option");
       return;
     }
 
     const currentVariants = form.getValues("variants");
     if (currentVariants.includes(newVariantOption.trim())) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "This variant option already exists",
-      });
+      setErrorMessage("This variant option already exists");
       return;
     }
 
@@ -326,23 +299,23 @@ const AdminEditProduct = () => {
   const handleAddImage = () => {
     // Basic URL validation
     if (!newImageUrl.trim()) {
-      setImageError("Please enter an image URL");
+      setErrorMessage("Please enter an image URL");
       return;
     }
     
     if (!newImageUrl.match(/^https?:\/\/.+\..+/i)) {
-      setImageError("Please enter a valid URL");
+      setErrorMessage("Please enter a valid image URL");
       return;
     }
     
     if (productImages.length >= 32) {
-      setImageError("Maximum 32 images allowed");
+      setErrorMessage("Maximum number of images reached (32)");
       return;
     }
     
     // Check if we have a color-variant selection
     if (!currentColorVariant) {
-      setImageError("Please select a color and variant combination first");
+      setErrorMessage("Please select a color and variant first");
       return;
     }
     
@@ -359,7 +332,6 @@ const AdminEditProduct = () => {
       variantId: currentColorVariant.variantId
     }]);
     setNewImageUrl("");
-    setImageError("");
   };
 
   // Handle removing an image
@@ -399,11 +371,7 @@ const AdminEditProduct = () => {
   // Add new function for handling specification sections
   const handleAddSpecificationSection = () => {
     if (!newSectionTitle.trim()) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Please enter a section title",
-      });
+      setErrorMessage("Please enter a section title");
       return;
     }
 
@@ -411,11 +379,7 @@ const AdminEditProduct = () => {
     
     // Check if this section title already exists
     if (currentSections.some(section => section.title.toLowerCase() === newSectionTitle.trim().toLowerCase())) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: `A section with title "${newSectionTitle}" already exists.`,
-      });
+      setErrorMessage(`A section with title "${newSectionTitle}" already exists.`);
       return;
     }
 
@@ -435,11 +399,7 @@ const AdminEditProduct = () => {
   // Add specification to a section
   const handleAddSpecification = (sectionIndex: number) => {
     if (!newSpecName.trim() || !newSpecValue.trim()) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Both specification name and value are required.",
-      });
+      setErrorMessage("Both specification name and value are required.");
       return;
     }
 
@@ -448,11 +408,7 @@ const AdminEditProduct = () => {
     
     // Check if this specification name already exists in the section
     if (currentSection.specifications.some(spec => spec.name.toLowerCase() === newSpecName.trim().toLowerCase())) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: `A specification with name "${newSpecName}" already exists in this section.`,
-      });
+      setErrorMessage(`A specification with name "${newSpecName}" already exists in this section.`);
       return;
     }
 
@@ -489,7 +445,7 @@ const AdminEditProduct = () => {
   const onSubmit = (data: ProductFormValues) => {
     // Validate that at least one image is provided
     if (productImages.length === 0) {
-      setImageError("At least one product image is required");
+      setErrorMessage("At least one product image is required");
       return;
     }
     
@@ -506,8 +462,7 @@ const AdminEditProduct = () => {
     );
     
     if (missingImageCombos.length > 0) {
-      const missingCombo = missingImageCombos[0];
-      setImageError(`Missing image for ${missingCombo.color} - ${missingCombo.variant}`);
+      setErrorMessage(`Missing images for some color-variant combinations. Please add images for all combinations.`);
       return;
     }
     
@@ -628,11 +583,7 @@ const AdminEditProduct = () => {
       }, 2000);
     } catch (error) {
       console.error("Error updating product:", error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to update product. Please try again.",
-      });
+      setErrorMessage("Failed to update product. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -661,6 +612,13 @@ const AdminEditProduct = () => {
   return (
     <>
       <Navbar />
+      {/* Add the ErrorToast component to handle errors */}
+      <ErrorToast 
+        title={errorTitle} 
+        message={errorMessage} 
+        onClose={() => setErrorMessage("")} 
+      />
+      
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-2xl mx-auto">
           <div className="mb-8 flex items-center justify-center">
@@ -992,7 +950,6 @@ const AdminEditProduct = () => {
                             value={newImageUrl}
                             onChange={(e) => {
                               setNewImageUrl(e.target.value);
-                              setImageError("");
                             }}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
@@ -1010,9 +967,6 @@ const AdminEditProduct = () => {
                             <ImageIcon className="h-4 w-4 mr-1" /> Add Image
                           </Button>
                         </div>
-                        {imageError && (
-                          <p className="text-sm font-medium text-destructive">{imageError}</p>
-                        )}
                         {productImages.length >= 32 && (
                           <p className="text-sm text-amber-600">Maximum number of images reached (32)</p>
                         )}
@@ -1366,4 +1320,4 @@ const AdminEditProduct = () => {
   );
 };
 
-export default AdminEditProduct; 
+export default AdminEditProduct;

@@ -207,11 +207,6 @@ const UserDashboard = () => {
       }
     } catch (error) {
       console.error('Error deleting review:', error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to delete review. Please try again.",
-      });
     }
   };
 
@@ -789,4 +784,4 @@ const UserDashboard = () => {
   );
 };
 
-export default UserDashboard; 
+export default UserDashboard;

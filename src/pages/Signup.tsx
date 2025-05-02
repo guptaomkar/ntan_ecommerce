@@ -72,18 +72,6 @@ const Signup = () => {
       setTimeout(() => navigate("/login"), 1000);
     } catch (error) {
       console.error("Signup error:", error);
-      let errorMsg = "There was a problem creating your account. Please try again.";
-      
-      // Check for specific API error messages
-      if (error.response && error.response.data && error.response.data.message) {
-        errorMsg = error.response.data.message;
-      }
-      
-      toast({
-        title: "Error",
-        description: errorMsg,
-        variant: "destructive"
-      });
     }
   };
 

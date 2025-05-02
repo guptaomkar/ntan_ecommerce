@@ -366,13 +366,11 @@ const ProductDetail = () => {
   const handleAddToCart = () => {
     // Check if product is in stock
     if (product.stock <= 0) {
-      toast.error(`Sorry, ${product.name} is out of stock`);
       return;
     }
     
     // Check if adding another quantity would exceed stock
     if (quantity > product.stock) {
-      toast.error(`Sorry, only ${product.stock} items available in stock`);
       return;
     }
     

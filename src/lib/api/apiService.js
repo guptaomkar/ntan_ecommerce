@@ -248,8 +248,12 @@ export const wishlistAPI = {
 // Notification API Services
 export const notificationAPI = {
   // Get user notifications
-  getNotifications: () => 
-    api.get('/notifications'),
+  getNotifications: (page = 1, pageSize = 20) => 
+    api.get(`/notifications?page=${page}&pageSize=${pageSize}`),
+    
+  // Create a new notification
+  createNotification: (notificationData) =>
+    api.post('/notifications', notificationData),
     
   // Mark notification as read
   markAsRead: (notificationId) => 
@@ -262,6 +266,18 @@ export const notificationAPI = {
   // Delete notification
   deleteNotification: (notificationId) => 
     api.delete(`/notifications/${notificationId}`),
+    
+  // Get unread notification count
+  getUnreadCount: () =>
+    api.get('/notifications/unread-count'),
+    
+  // Get notifications by type
+  getNotificationsByType: (type, page = 1, pageSize = 20) =>
+    api.get(`/notifications/by-type/${type}?page=${page}&pageSize=${pageSize}`),
+    
+  // Create order notification (convenience method)
+  createOrderNotification: (orderId, status, message) =>
+    api.post('/notifications/order', { orderId, status, message })
 };
 
 export default api;

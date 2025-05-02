@@ -101,7 +101,6 @@ const Addresses = () => {
   useEffect(() => {
     const loginStatus = localStorage.getItem("isLoggedIn") === "true";
     if (!loginStatus) {
-      toast.error("Please login to access your addresses");
       navigate("/login");
       return;
     }
@@ -111,20 +110,14 @@ const Addresses = () => {
     // Load saved addresses if available
     const storedAddresses = localStorage.getItem("userAddresses");
     if (storedAddresses) {
-      try {
-        const parsedAddresses = JSON.parse(storedAddresses);
-        setAddresses(parsedAddresses);
-      } catch (error) {
-        console.error("Failed to parse addresses data:", error);
-        setAddresses([]);
-      }
+      const parsedAddresses = JSON.parse(storedAddresses);
+      setAddresses(parsedAddresses);
     }
   }, [navigate]);
 
   const onSubmit = (data: AddressFormValues) => {
     // Check if maximum number of addresses reached
     if (addresses.length >= MAX_ADDRESSES) {
-      toast.error(`You can only save up to ${MAX_ADDRESSES} addresses`);
       return;
     }
 
@@ -182,7 +175,6 @@ const Addresses = () => {
       
       if (!hasAnotherDefault && editAddress.isDefault) {
         // Can't remove default status if it's the only default
-        toast.error("At least one address must be set as default");
         return;
       }
     }
@@ -791,4 +783,4 @@ const Addresses = () => {
   );
 };
 
-export default Addresses; 
+export default Addresses;

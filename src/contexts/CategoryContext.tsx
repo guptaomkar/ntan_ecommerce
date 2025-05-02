@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { productAPI } from '@/lib/api/apiService';
 
 export interface Category {
   id: string;
@@ -14,6 +15,7 @@ interface CategoryContextType {
   deleteCategory: (id: string) => void;
   updateCategory: (id: string, updatedCategory: Partial<Omit<Category, 'id'>>) => void;
   loading: boolean;
+  error: string | null;
 }
 
 const CategoryContext = createContext<CategoryContextType | undefined>(undefined);
@@ -26,7 +28,8 @@ export const useCategories = () => {
   return context;
 };
 
-const initialCategories: Category[] = [
+// Fallback categories if API fails
+const fallbackCategories: Category[] = [
   {
     id: 'smartphones',
     name: 'Smartphones',
@@ -60,85 +63,97 @@ const initialCategories: Category[] = [
 export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Function to ensure all categories have unique IDs
-  const ensureUniqueIds = (cats: Category[]): Category[] => {
-    const seenIds = new Set<string>();
-    const fixedCategories = cats.map(cat => {
-      // If this ID is already seen or doesn't exist, generate a new unique ID
-      if (!cat.id || seenIds.has(cat.id)) {
-        const timestamp = new Date().getTime() + Math.floor(Math.random() * 1000);
-        const newId = `${cat.name.toLowerCase().replace(/\s+/g, '-')}-${timestamp}`;
-        console.log(`Fixed duplicate category ID: ${cat.id || 'missing'} -> ${newId}`);
-        return { ...cat, id: newId };
-      }
-      
-      seenIds.add(cat.id);
-      return cat;
-    });
-    
-    return fixedCategories;
-  };
-
+  // Fetch categories from API
   useEffect(() => {
-    const storedCategories = localStorage.getItem('categories');
-    if (storedCategories) {
+    const fetchCategories = async () => {
+      setLoading(true);
       try {
-        const parsedCategories = JSON.parse(storedCategories);
-        // Ensure all categories have unique IDs
-        const uniqueCategories = ensureUniqueIds(parsedCategories);
-        
-        // Only update localStorage if we fixed some categories
-        if (JSON.stringify(uniqueCategories) !== storedCategories) {
-          console.log("Fixed duplicate category IDs in localStorage");
-          localStorage.setItem('categories', JSON.stringify(uniqueCategories));
+        const response = await productAPI.getAllCategories();
+        if (response.data) {
+          // Transform API response to match our Category interface
+          const apiCategories = response.data.map((cat: any) => ({
+            id: cat._id || cat.id,
+            name: cat.name,
+            path: `/category/${cat.slug || cat._id || cat.id}`,
+            image: cat.image || "https://via.placeholder.com/800x800",
+            bannerImage: cat.bannerImage || "https://via.placeholder.com/1470x600"
+          }));
+          setCategories(apiCategories);
+          setError(null);
         }
+      } catch (err) {
+        console.error("Error fetching categories from API:", err);
+        setError("Failed to load categories");
         
-        setCategories(uniqueCategories);
-      } catch (error) {
-        console.error("Error parsing categories from localStorage:", error);
-        setCategories(initialCategories);
-        localStorage.setItem('categories', JSON.stringify(initialCategories));
+        // Use fallback categories if API fails
+        setCategories(fallbackCategories);
+      } finally {
+        setLoading(false);
       }
-    } else {
-      setCategories(initialCategories);
-      localStorage.setItem('categories', JSON.stringify(initialCategories));
-    }
-    setLoading(false);
+    };
+
+    fetchCategories();
   }, []);
 
-  useEffect(() => {
-    if (!loading) {
-      localStorage.setItem('categories', JSON.stringify(categories));
+  const addCategory = async (category: Omit<Category, 'id'>) => {
+    try {
+      // Make API call to add category
+      const response = await productAPI.createCategory({
+        name: category.name,
+        image: category.image,
+        bannerImage: category.bannerImage
+      });
+      
+      if (response.data) {
+        // Add the new category with the ID from the server
+        const newCategory: Category = {
+          id: response.data._id || response.data.id,
+          name: category.name,
+          path: `/category/${response.data.slug || response.data._id || response.data.id}`,
+          image: category.image,
+          bannerImage: category.bannerImage
+        };
+        
+        setCategories(prev => [...prev, newCategory]);
+      }
+    } catch (error) {
+      console.error("Error adding category:", error);
+      setError("Failed to add category");
     }
-  }, [categories, loading]);
-
-  const addCategory = (category: Omit<Category, 'id'>) => {
-    // Generate a unique ID by combining the name with a timestamp
-    const timestamp = new Date().getTime();
-    const newCategory: Category = {
-      ...category,
-      id: `${category.name.toLowerCase().replace(/\s+/g, '-')}-${timestamp}`
-    };
-    
-    // Log the new category for debugging
-    console.log("Adding new category with ID:", newCategory.id);
-    
-    setCategories(prev => [...prev, newCategory]);
   };
 
-  const deleteCategory = (id: string) => {
-    setCategories(prev => prev.filter(category => category.id !== id));
+  const deleteCategory = async (id: string) => {
+    try {
+      // Make API call to delete category
+      await productAPI.deleteCategory(id);
+      
+      // Update local state
+      setCategories(prev => prev.filter(category => category.id !== id));
+    } catch (error) {
+      console.error("Error deleting category:", error);
+      setError("Failed to delete category");
+    }
   };
 
-  const updateCategory = (id: string, updatedCategory: Partial<Omit<Category, 'id'>>) => {
-    setCategories(prev => 
-      prev.map(category => 
-        category.id === id 
-          ? { ...category, ...updatedCategory } 
-          : category
-      )
-    );
+  const updateCategory = async (id: string, updatedCategory: Partial<Omit<Category, 'id'>>) => {
+    try {
+      // Make API call to update category
+      await productAPI.updateCategory(id, updatedCategory);
+      
+      // Update local state
+      setCategories(prev => 
+        prev.map(category => 
+          category.id === id 
+            ? { ...category, ...updatedCategory } 
+            : category
+        )
+      );
+    } catch (error) {
+      console.error("Error updating category:", error);
+      setError("Failed to update category");
+    }
   };
 
   const value = {
@@ -146,7 +161,8 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addCategory,
     deleteCategory,
     updateCategory,
-    loading
+    loading,
+    error
   };
 
   return (

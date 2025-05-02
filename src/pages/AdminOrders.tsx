@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { useNotifications, NotificationType } from "@/hooks/use-notifications";
+import { orderAPI } from "@/lib/api/apiService"; // Import the orderAPI service
 
 // Order status options
 const ORDER_STATUSES = {
@@ -41,151 +42,18 @@ const ORDER_STATUSES = {
   CANCELLED: "Cancelled"
 };
 
-// Sample order data - in a real app, this would come from an API or backend
-const getDummyOrders = () => {
-  // Check if orders exist in localStorage
-  const ordersFromStorage = localStorage.getItem('userOrders');
-  if (ordersFromStorage) {
-    try {
-      return JSON.parse(ordersFromStorage);
-    } catch (e) {
-      console.error("Error parsing orders from localStorage:", e);
-    }
-  }
-  
-  // Return dummy data if no orders in localStorage
-  return [
-    {
-      id: "10543",
-      customer: {
-        name: "John Smith",
-        email: "john@example.com",
-        phone: "+1 (555) 123-4567"
-      },
-      items: [
-        { id: 1, name: "Smartphone Pro X", price: 999.99, quantity: 1 },
-        { id: 2, name: "Wireless Earbuds", price: 129.99, quantity: 1 }
-      ],
-      total: 1129.98,
-      status: "Confirmed",
-      createdAt: "2023-05-15T10:30:00Z",
-      updatedAt: "2023-05-15T14:45:00Z",
-      shippingAddress: {
-        street: "123 Main St",
-        city: "New York",
-        state: "NY",
-        zipCode: "10001",
-        country: "USA"
-      },
-      paymentMethod: "Credit Card (Visa ****4567)"
-    },
-    {
-      id: "10544",
-      customer: {
-        name: "Emily Johnson",
-        email: "emily@example.com",
-        phone: "+1 (555) 987-6543"
-      },
-      items: [
-        { id: 3, name: "Smart Watch", price: 299.99, quantity: 1 }
-      ],
-      total: 299.99,
-      status: "Shipped",
-      createdAt: "2023-05-14T15:20:00Z",
-      updatedAt: "2023-05-15T09:30:00Z",
-      shippingAddress: {
-        street: "456 Oak Avenue",
-        city: "Los Angeles",
-        state: "CA",
-        zipCode: "90001",
-        country: "USA"
-      },
-      paymentMethod: "PayPal"
-    },
-    {
-      id: "10545",
-      customer: {
-        name: "Michael Brown",
-        email: "michael@example.com",
-        phone: "+1 (555) 456-7890"
-      },
-      items: [
-        { id: 4, name: "Tablet Pro", price: 499.99, quantity: 1 },
-        { id: 5, name: "Tablet Case", price: 39.99, quantity: 1 },
-        { id: 6, name: "Screen Protector", price: 19.99, quantity: 2 }
-      ],
-      total: 579.96,
-      status: "Processing",
-      createdAt: "2023-05-15T08:15:00Z",
-      updatedAt: "2023-05-15T08:45:00Z",
-      shippingAddress: {
-        street: "789 Pine Street",
-        city: "Chicago",
-        state: "IL",
-        zipCode: "60007",
-        country: "USA"
-      },
-      paymentMethod: "Credit Card (Mastercard ****8901)"
-    },
-    {
-      id: "10546",
-      customer: {
-        name: "Sophia Davis",
-        email: "sophia@example.com",
-        phone: "+1 (555) 234-5678"
-      },
-      items: [
-        { id: 7, name: "Laptop Pro 16", price: 1899.99, quantity: 1 }
-      ],
-      total: 1899.99,
-      status: "Out for Delivery",
-      createdAt: "2023-05-13T12:10:00Z",
-      updatedAt: "2023-05-15T11:20:00Z",
-      shippingAddress: {
-        street: "101 Maple Drive",
-        city: "Houston",
-        state: "TX",
-        zipCode: "77001",
-        country: "USA"
-      },
-      paymentMethod: "Credit Card (Amex ****1234)"
-    },
-    {
-      id: "10547",
-      customer: {
-        name: "David Wilson",
-        email: "david@example.com",
-        phone: "+1 (555) 876-5432"
-      },
-      items: [
-        { id: 8, name: "Bluetooth Speaker", price: 89.99, quantity: 2 }
-      ],
-      total: 179.98,
-      status: "Delivered",
-      createdAt: "2023-05-12T09:45:00Z",
-      updatedAt: "2023-05-14T16:30:00Z",
-      shippingAddress: {
-        street: "234 Cedar Road",
-        city: "Miami",
-        state: "FL",
-        zipCode: "33101",
-        country: "USA"
-      },
-      paymentMethod: "Apple Pay"
-    }
-  ];
-};
-
 const AdminOrders = () => {
   const { toast } = useToast();
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderDetailOpen, setOrderDetailOpen] = useState(false);
   const { notifications, markAsRead } = useNotifications();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   
   useEffect(() => {
-    // Load orders when component mounts
-    setOrders(getDummyOrders());
+    // Load orders from API when component mounts
+    fetchOrders();
     
     // Mark all admin order notifications as read when this page is accessed
     const adminOrderNotifications = notifications.filter(
@@ -196,43 +64,58 @@ const AdminOrders = () => {
       markAsRead(notification.id);
     });
   }, [notifications, markAsRead]);
+
+  // Fetch orders from the API
+  const fetchOrders = async () => {
+    setLoading(true);
+    try {
+      const response = await orderAPI.getAllOrders();
+      if (response.data && response.data.orders) {
+        setOrders(response.data.orders);
+      }
+    } catch (err) {
+      console.error("Error fetching orders:", err);
+      setError("Failed to load orders. Please try again.");
+      toast({
+        title: "Error",
+        description: "Failed to load orders. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
   
-  const handleStatusChange = (orderId, newStatus) => {
-    // Update order status in the state
-    setOrders(prev => 
-      prev.map(order => 
-        order.id === orderId 
-          ? { 
-              ...order, 
-              status: newStatus,
-              updatedAt: new Date().toISOString()
-            } 
-          : order
-      )
-    );
-    
-    // In a real application, you would also update the backend/database
-    
-    // Show success toast
-    toast({
-      title: "Order Status Updated",
-      description: `Order #${orderId} status changed to ${newStatus}`,
-    });
-    
-    // Update localStorage if we're using that for storage
-    const updatedOrders = orders.map(order => 
-      order.id === orderId 
-        ? { 
-            ...order, 
-            status: newStatus,
-            updatedAt: new Date().toISOString()
-          } 
-        : order
-    );
-    
-    // Only save to localStorage if we're using real user orders
-    if (localStorage.getItem('userOrders')) {
-      localStorage.setItem('userOrders', JSON.stringify(updatedOrders));
+  const handleStatusChange = async (orderId, newStatus) => {
+    try {
+      // Update order status on the server
+      await orderAPI.updateOrderStatus(orderId, newStatus);
+      
+      // Update order status in the state
+      setOrders(prev => 
+        prev.map(order => 
+          order._id === orderId || order.id === orderId
+            ? { 
+                ...order, 
+                status: newStatus,
+                updatedAt: new Date().toISOString()
+              } 
+            : order
+        )
+      );
+      
+      // Show success toast
+      toast({
+        title: "Order Status Updated",
+        description: `Order #${orderId} status changed to ${newStatus}`,
+      });
+    } catch (error) {
+      console.error("Error updating order status:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update order status. Please try again.",
+        variant: "destructive"
+      });
     }
   };
   
@@ -302,6 +185,7 @@ const AdminOrders = () => {
             </Button>
             <h1 className="text-2xl font-bold">Order Management</h1>
           </div>
+          <Button onClick={fetchOrders}>Refresh Orders</Button>
         </div>
         
         <Card>
@@ -309,81 +193,97 @@ const AdminOrders = () => {
             <CardTitle>All Orders</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Order ID</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Total</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {orders.map(order => (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-medium">#{order.id}</TableCell>
-                      <TableCell>
-                        {order.customer?.name || 'N/A'}
-                        <div className="text-xs text-gray-500">
-                          {order.customer?.email || 'No email'}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {formatDate(order.createdAt)}
-                        <div className="text-xs text-gray-500">
-                          Updated: {formatDate(order.updatedAt)}
-                        </div>
-                      </TableCell>
-                      <TableCell>₹{parseFloat(order.total).toFixed(2)}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          {getStatusIcon(order.status)}
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
-                            {order.status}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => viewOrderDetails(order)}
-                          >
-                            View
-                          </Button>
-                          
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="secondary" size="sm">
-                                Update Status
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {Object.values(ORDER_STATUSES).map(status => (
-                                <DropdownMenuItem 
-                                  key={status}
-                                  disabled={order.status === status}
-                                  onClick={() => handleStatusChange(order.id, status)}
-                                >
-                                  <div className="flex items-center gap-2">
-                                    {getStatusIcon(status)}
-                                    <span>{status}</span>
-                                  </div>
-                                </DropdownMenuItem>
-                              ))}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
+            {loading ? (
+              <div className="flex justify-center p-6">
+                <p>Loading orders...</p>
+              </div>
+            ) : error ? (
+              <div className="flex justify-center p-6">
+                <p className="text-red-500">{error}</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order ID</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {orders.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center">No orders found</TableCell>
+                      </TableRow>
+                    ) : (
+                      orders.map(order => (
+                        <TableRow key={order._id || order.id}>
+                          <TableCell className="font-medium">#{order._id || order.id}</TableCell>
+                          <TableCell>
+                            {order.customer?.name || order.user?.name || 'N/A'}
+                            <div className="text-xs text-gray-500">
+                              {order.customer?.email || order.user?.email || 'No email'}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {formatDate(order.createdAt)}
+                            <div className="text-xs text-gray-500">
+                              {order.updatedAt && `Updated: ${formatDate(order.updatedAt)}`}
+                            </div>
+                          </TableCell>
+                          <TableCell>₹{parseFloat(order.total).toFixed(2)}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              {getStatusIcon(order.status)}
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
+                                {order.status}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-2">
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                onClick={() => viewOrderDetails(order)}
+                              >
+                                View
+                              </Button>
+                              
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="secondary" size="sm">
+                                    Update Status
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {Object.values(ORDER_STATUSES).map(status => (
+                                    <DropdownMenuItem 
+                                      key={status}
+                                      disabled={order.status === status}
+                                      onClick={() => handleStatusChange(order._id || order.id, status)}
+                                    >
+                                      <div className="flex items-center gap-2">
+                                        {getStatusIcon(status)}
+                                        <span>{status}</span>
+                                      </div>
+                                    </DropdownMenuItem>
+                                  ))}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </CardContent>
         </Card>
         
@@ -395,4 +295,4 @@ const AdminOrders = () => {
   );
 };
 
-export default AdminOrders; 
+export default AdminOrders;
