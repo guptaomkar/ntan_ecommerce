@@ -47,18 +47,63 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     try {
       const response = await wishlistAPI.getWishlist();
       
-      if (response.data) {
-        // Transform API response to match our Product type
-        const apiWishlist: Product[] = response.data.map((item: any) => ({
-          id: item.product?._id || item.product?.id || item.productId,
-          name: item.product?.name || "Product Name",
-          price: item.product?.price || 0,
-          image: item.product?.image || item.product?.images?.[0] || "https://via.placeholder.com/300",
-          category: item.product?.category,
-          description: item.product?.description,
-        }));
-        
-        setWishlistItems(apiWishlist);
+      console.log("Wishlist API response:", response);
+      
+      if (response && response.data) {
+        // Check if response.data is an array before mapping
+        if (Array.isArray(response.data)) {
+          // Transform API response to match our Product type
+          const apiWishlist: Product[] = response.data.map((item: any) => ({
+            id: item.product?._id || item.product?.id || item.productId,
+            name: item.product?.name || "Product Name",
+            price: item.product?.price || 0,
+            image: item.product?.image || item.product?.images?.[0] || "https://via.placeholder.com/300",
+            category: item.product?.category,
+            description: item.product?.description,
+          }));
+          
+          setWishlistItems(apiWishlist);
+        } else if (response.data.products && Array.isArray(response.data.products)) {
+          // Handle case where products might be nested in a 'products' field
+          const apiWishlist: Product[] = response.data.products.map((item: any) => ({
+            id: item._id || item.id,
+            name: item.name || "Product Name",
+            price: item.price || 0,
+            image: item.image || (item.images && item.images.length > 0 ? item.images[0] : "https://via.placeholder.com/300"),
+            category: item.category,
+            description: item.description,
+          }));
+          
+          setWishlistItems(apiWishlist);
+        } else if (typeof response.data === 'object' && response.data !== null) {
+          // If it's an object with productIds (from our service definition)
+          if (Array.isArray(response.data.productIds)) {
+            console.log("Found productIds array in response");
+            // If we only have IDs, we could fetch product details separately
+            // For now, just create minimal product objects
+            const apiWishlist: Product[] = response.data.productIds.map((productId: string) => ({
+              id: productId,
+              name: "Product", // These would ideally be populated by a separate API call
+              price: 0,
+              image: "https://via.placeholder.com/300",
+              category: "",
+              description: "",
+            }));
+            
+            setWishlistItems(apiWishlist);
+          } else {
+            console.log("Wishlist data structure not recognized:", response.data);
+            setWishlistItems([]);
+          }
+        } else {
+          // If response.data is not an array or expected object, set empty wishlist
+          console.log("Wishlist data is not in expected format:", response.data);
+          setWishlistItems([]);
+        }
+      } else {
+        // No data returned, set empty wishlist
+        console.log("No wishlist data returned from API");
+        setWishlistItems([]);
       }
     } catch (error) {
       console.error("Error fetching wishlist:", error);

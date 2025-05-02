@@ -1,5 +1,26 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import Product from './productModel.js';
+
+// Define cart item schema
+const cartItemSchema = new mongoose.Schema({
+  product: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    ref: 'Product',
+  },
+  quantity: {
+    type: Number,
+    required: true,
+    min: 1,
+    default: 1,
+  },
+  color: String,
+  size: String,
+  variant: String,
+}, {
+  timestamps: true
+});
 
 // Enhanced profile schema with more fields for scaling
 const profileSchema = new mongoose.Schema({
@@ -65,6 +86,8 @@ const userSchema = new mongoose.Schema(
       index: true // Added index for role-based queries
     },
     profile: profileSchema,
+    // Add cart field to user schema
+    cart: [cartItemSchema],
     lastLogin: {
       type: Date,
     },
@@ -208,6 +231,68 @@ userSchema.methods.cleanExpiredRefreshTokens = async function() {
     tokenObj => new Date(tokenObj.expiresAt) > now
   );
   return this.save();
+};
+
+// Cart methods
+// Method to add item to cart
+userSchema.methods.addToCart = async function(productId, quantity = 1, color = null, size = null) {
+  try {
+    const product = await Product.findById(productId);
+    
+    if (!product) {
+      throw new Error('Product not found');
+    }
+    
+    // Check if product already exists in cart
+    const existingCartItemIndex = this.cart.findIndex(item => 
+      item.product.toString() === productId && 
+      item.color === color && 
+      item.size === size
+    );
+    
+    if (existingCartItemIndex > -1) {
+      // Update quantity if product exists
+      this.cart[existingCartItemIndex].quantity += quantity;
+    } else {
+      // Add new product to cart
+      this.cart.push({
+        product: productId,
+        quantity,
+        color,
+        size
+      });
+    }
+    
+    return this.save();
+  } catch (error) {
+    throw error;
+  }
+};
+
+// Method to update cart item quantity
+userSchema.methods.updateCartQuantity = async function(itemId, quantity) {
+  try {
+    const cartItem = this.cart.id(itemId);
+    
+    if (!cartItem) {
+      throw new Error('Cart item not found');
+    }
+    
+    cartItem.quantity = quantity;
+    return this.save();
+  } catch (error) {
+    throw error;
+  }
+};
+
+// Method to remove item from cart
+userSchema.methods.removeFromCart = async function(itemId) {
+  try {
+    this.cart.pull({ _id: itemId });
+    return this.save();
+  } catch (error) {
+    throw error;
+  }
 };
 
 const User = mongoose.model('User', userSchema);
