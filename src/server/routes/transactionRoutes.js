@@ -4,7 +4,8 @@ import {
   createTransaction, 
   getTransactionById, 
   updateTransactionStatus,
-  getAdminTransactions 
+  getAdminTransactions,
+  getSellerTransactions
 } from '../controllers/transactionController.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
 
@@ -21,6 +22,13 @@ router.route('/:id')
 // Admin routes
 router.route('/admin')
   .get(protect, admin, getAdminTransactions);
+
+// Fix the route syntax by splitting into two routes instead of using optional parameter
+router.route('/seller')
+  .get(protect, admin, getSellerTransactions);
+
+router.route('/seller/:sellerId')
+  .get(protect, admin, getSellerTransactions);
 
 router.route('/:id/status')
   .put(protect, admin, updateTransactionStatus);

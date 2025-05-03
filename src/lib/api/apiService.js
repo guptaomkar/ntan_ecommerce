@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Create an axios instance with default config
 const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
+  baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -336,6 +336,10 @@ export const transactionAPI = {
   // Admin get all transactions
   getAllTransactions: () => 
     api.get('/transactions/admin'),
+    
+  // Get transactions for a specific seller (admin only)
+  getSellerTransactions: (sellerId = '') => 
+    api.get(`/transactions/seller/${sellerId}`),
     
   // Admin update transaction status
   updateTransactionStatus: (transactionId, status) => 

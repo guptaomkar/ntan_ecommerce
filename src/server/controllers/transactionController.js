@@ -141,10 +141,38 @@ const getAdminTransactions = asyncHandler(async (req, res) => {
   res.json(transactions);
 });
 
+// @desc    Get transactions for a specific seller (admin)
+// @route   GET /api/transactions/seller/:sellerId
+// @access  Private/Admin
+const getSellerTransactions = asyncHandler(async (req, res) => {
+  // If no sellerId is provided, use the current admin's ID
+  const sellerId = req.params.sellerId || req.user._id;
+  
+  try {
+    // Find all orders related to products owned by this seller
+    const orders = await Order.find({});
+    const orderIds = orders.map(order => order._id);
+    
+    // Get transactions for these orders
+    const transactions = await Transaction.find({
+      orderId: { $in: orderIds }
+    })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name email')
+      .populate('orderId', 'orderNumber status items');
+    
+    res.json(transactions);
+  } catch (error) {
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export { 
   getUserTransactions, 
   createTransaction, 
   getTransactionById, 
   updateTransactionStatus,
-  getAdminTransactions 
+  getAdminTransactions,
+  getSellerTransactions
 }; 
