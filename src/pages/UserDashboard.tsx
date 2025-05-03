@@ -36,6 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { OrderStatus } from "@/hooks/use-notifications";
 import { useAuth } from "@/contexts/AuthContext"; // Import the useAuth hook
+import { orderAPI, transactionAPI } from "@/lib/api/apiService";
 
 // Define the order interface based on how it's stored in localStorage
 interface OrderItem {
@@ -173,16 +174,33 @@ const UserDashboard = () => {
     loadSavedPaymentMethods();
   }, [navigate, toast, isLoggedIn]);
 
-  // Load orders from localStorage
-  const loadUserOrders = () => {
+  // Load orders from API
+  const loadUserOrders = async () => {
     try {
-      const ordersJSON = localStorage.getItem('userOrders');
-      if (ordersJSON) {
-        const orders = JSON.parse(ordersJSON);
-        setUserOrders(orders);
+      const response = await orderAPI.getMyOrders();
+      if (response.data) {
+        // Transform API orders to match our interface if needed
+        const formattedOrders = response.data.map(order => ({
+          id: order._id,
+          items: order.orderItems || [],
+          subtotal: order.itemsPrice || 0,
+          shipping: order.shippingPrice || 0,
+          tax: order.taxPrice || 0,
+          total: order.totalPrice || 0,
+          status: order.status,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+          statusHistory: order.statusHistory || []
+        }));
+        setUserOrders(formattedOrders);
       }
     } catch (error) {
-      console.error('Error loading orders from localStorage:', error);
+      console.error('Error loading orders from API:', error);
+      toast({
+        variant: "destructive",
+        title: "Failed to load orders",
+        description: "There was an error loading your orders. Please try again.",
+      });
     }
   };
 
@@ -220,56 +238,35 @@ const UserDashboard = () => {
     }
   };
 
-  // Load payment history from localStorage or create from orders
-  const loadPaymentHistory = () => {
+  // Load payment history from API
+  const loadPaymentHistory = async () => {
     try {
-      // First try to load from localStorage
-      const transactionsJSON = localStorage.getItem('userTransactions');
-      if (transactionsJSON) {
-        const transactions = JSON.parse(transactionsJSON);
-        setUserTransactions(transactions);
-        return;
-      }
-      
-      // If no transactions in localStorage, create from orders
-      if (userOrders && userOrders.length > 0) {
-        const transactions = userOrders.map(order => {
-          // Create a transaction object for each order with COMPLETED status
-          // Only for delivered orders or those in process
-          if (order.status !== OrderStatus.CANCELLED) {
-            const paymentMethod: PaymentMethod = {
-              id: `method-${Math.random().toString(36).substring(2, 9)}`,
-              type: Math.random() > 0.7 ? 'card' : (Math.random() > 0.5 ? 'upi' : 'netbanking'),
-              details: {
-                cardType: 'Visa',
-                last4: '4242',
-                bankName: 'HDFC Bank'
-              },
-              isDefault: false
-            };
-            
-            return {
-              id: `txn-${Math.random().toString(36).substring(2, 9)}`,
-              orderId: order.id,
-              amount: order.total,
-              status: order.status === OrderStatus.DELIVERED ? 'COMPLETED' : 'PENDING',
-              method: paymentMethod,
-              date: order.createdAt,
-              transactionId: `TXN${Math.floor(Math.random() * 1000000)}`,
-              platformFee: order.total * 0.05, // 5% platform fee
-              sellerAmount: order.total * 0.95, // 95% to seller
-            };
-          }
-          return null;
-        }).filter(Boolean) as Transaction[];
-        
-        setUserTransactions(transactions);
-        
-        // Save to localStorage for future use
-        localStorage.setItem('userTransactions', JSON.stringify(transactions));
+      const response = await transactionAPI.getUserTransactions();
+      if (response.data) {
+        // Transform API transactions to match our interface if needed
+        const formattedTransactions = response.data.map(transaction => ({
+          id: transaction._id,
+          orderId: transaction.orderId,
+          amount: transaction.amount,
+          status: transaction.status,
+          method: transaction.method,
+          date: transaction.createdAt,
+          transactionId: transaction.transactionId,
+          platformFee: transaction.platformFee,
+          sellerAmount: transaction.sellerAmount
+        }));
+        setUserTransactions(formattedTransactions);
       }
     } catch (error) {
-      console.error('Error loading payment history:', error);
+      // Only show error if it's not a 404 (no transactions found)
+      if (error.response && error.response.status !== 404) {
+        console.error('Error loading payment history from API:', error);
+        toast({
+          variant: "destructive",
+          title: "Failed to load payment history",
+          description: "There was an error loading your payment history. Please try again.",
+        });
+      }
     }
   };
   

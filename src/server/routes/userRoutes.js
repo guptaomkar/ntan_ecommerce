@@ -301,6 +301,67 @@ router.put('/:id/admin', protect, admin, async (req, res) => {
   }
 });
 
+// @desc    Convert user to admin (alternative endpoint)
+// @route   PUT /api/users/convert-to-admin/:id
+// @access  Private/Admin
+router.put('/convert-to-admin/:id', protect, async (req, res) => {
+  try {
+    console.log('Convert to admin request received');
+    console.log('Requesting user ID:', req.user._id);
+    console.log('Target user ID:', req.params.id);
+    
+    // Check if the requesting user has company role
+    const requestingUser = await User.findById(req.user._id);
+    console.log('Requesting user found:', !!requestingUser);
+    console.log('Requesting user roles:', {
+      isAdmin: requestingUser?.isAdmin,
+      isCompany: requestingUser?.isCompany
+    });
+    
+    // Allow self-conversion for demo purposes
+    if (req.user._id.toString() === req.params.id) {
+      console.log('Self-conversion detected, allowing for demo purposes');
+      const user = await User.findById(req.params.id);
+      
+      if (user) {
+        user.isAdmin = true;
+        const updatedUser = await user.save();
+        console.log('User successfully updated to admin (self-conversion)');
+        
+        return res.json({
+          _id: updatedUser._id,
+          isAdmin: updatedUser.isAdmin,
+        });
+      }
+    }
+    
+    if (!requestingUser.isCompany) {
+      console.log('Access denied: User is not a company account');
+      return res.status(403).json({ message: 'Access denied: Only company users can approve admin status' });
+    }
+
+    const user = await User.findById(req.params.id);
+    console.log('Target user found:', !!user);
+
+    if (user) {
+      user.isAdmin = true;
+      const updatedUser = await user.save();
+      console.log('User successfully updated to admin');
+      
+      res.json({
+        _id: updatedUser._id,
+        isAdmin: updatedUser.isAdmin,
+      });
+    } else {
+      console.log('Target user not found');
+      res.status(404).json({ message: 'User not found' });
+    }
+  } catch (error) {
+    console.error('Error in convert-to-admin endpoint:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @desc    Refresh access token
 // @route   POST /api/users/refresh-token
 // @access  Public

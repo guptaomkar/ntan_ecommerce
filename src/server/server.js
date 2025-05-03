@@ -17,6 +17,8 @@ import wishlistRoutes from './routes/wishlistRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import adminRequestRoutes from './routes/adminRequestRoutes.js';
 import cartRoutes from './routes/cartRoutes.js';
+import panCardRoutes from './routes/panCardRoutes.js';
+import transactionRoutes from './routes/transactionRoutes.js';
 
 // Connect to MongoDB
 connectDB();
@@ -36,6 +38,8 @@ app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin-requests', adminRequestRoutes);
 app.use('/api/cart', cartRoutes);
+app.use('/api/pancard', panCardRoutes);
+app.use('/api/transactions', transactionRoutes);
 
 // Get the directory name
 const __filename = fileURLToPath(import.meta.url);

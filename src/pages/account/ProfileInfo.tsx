@@ -38,7 +38,7 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 
 const ProfileInfo = () => {
   const navigate = useNavigate();
-  const { isAdminUser } = useAuth();
+  const { isAdminUser, user } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState<ProfileFormValues | null>(null);
   const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
@@ -67,22 +67,25 @@ const ProfileInfo = () => {
       return;
     }
 
+    // Get user email from the auth context
+    const userEmail = user?.email || '';
+    const userName = user?.name || '';
+
     // Load existing profile data from localStorage
     const existingProfile = localStorage.getItem('userProfile');
     
     if (existingProfile) {
       const parsedProfile = JSON.parse(existingProfile);
+      // Ensure we're using the actual email from the authenticated user
+      parsedProfile.email = userEmail;
       setProfileData(parsedProfile);
       form.reset(parsedProfile);
     } else {
       // Set default values if no profile exists
-      const email = localStorage.getItem('userEmail') || '';
-      const name = localStorage.getItem('userName') || '';
-      
       form.reset({
-        fullName: name,
+        fullName: userName,
         gender: "male",
-        email: email,
+        email: userEmail,
         mobile: "",
         firstName: "",
         lastName: "",
@@ -94,7 +97,7 @@ const ProfileInfo = () => {
         address: "",
       });
     }
-  }, [navigate, isLoggedIn, form]);
+  }, [navigate, isLoggedIn, form, user]);
 
   const onSubmit = (data: ProfileFormValues) => {
     // Save the profile data to localStorage

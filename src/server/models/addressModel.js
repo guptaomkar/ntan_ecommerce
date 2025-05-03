@@ -15,7 +15,9 @@ const addressSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    addressLine2: String,
+    addressLine2: {
+      type: String,
+    },
     city: {
       type: String,
       required: true,

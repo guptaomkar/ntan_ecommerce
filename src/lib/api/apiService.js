@@ -280,4 +280,65 @@ export const notificationAPI = {
     api.post('/notifications/order', { orderId, status, message })
 };
 
+// Address API Services
+export const addressAPI = {
+  // Get all addresses for logged in user
+  getAddresses: () => 
+    api.get('/addresses'),
+    
+  // Create new address
+  createAddress: (addressData) => 
+    api.post('/addresses', addressData),
+    
+  // Get address by ID
+  getAddressById: (addressId) => 
+    api.get(`/addresses/${addressId}`),
+    
+  // Update address
+  updateAddress: (addressId, addressData) => 
+    api.put(`/addresses/${addressId}`, addressData),
+    
+  // Delete address
+  deleteAddress: (addressId) => 
+    api.delete(`/addresses/${addressId}`),
+};
+
+// PAN Card API Services
+export const panCardAPI = {
+  // Get user's PAN card info
+  getPanCard: () => 
+    api.get('/pancard'),
+    
+  // Create or update PAN card info
+  createOrUpdatePanCard: (panCardData) => 
+    api.post('/pancard', panCardData),
+    
+  // Admin verify PAN card
+  verifyPanCard: (panCardId) => 
+    api.put(`/pancard/${panCardId}/verify`),
+};
+
+// Transaction API Services
+export const transactionAPI = {
+  // Get user's transactions
+  getUserTransactions: () => 
+    api.get('/transactions'),
+    
+  // Create new transaction
+  createTransaction: (transactionData) => 
+    api.post('/transactions', transactionData),
+    
+  // Get transaction by ID
+  getTransactionById: (transactionId) => 
+    api.get(`/transactions/${transactionId}`),
+    
+  // Admin get all transactions
+  getAllTransactions: () => 
+    api.get('/transactions/admin'),
+    
+  // Admin update transaction status
+  updateTransactionStatus: (transactionId, status) => 
+    api.put(`/transactions/${transactionId}/status`, { status }),
+};
+
 export default api;
