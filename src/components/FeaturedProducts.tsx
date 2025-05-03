@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import ProductCard from "./ProductCard";
 import { useCart } from "@/hooks/use-cart";
+import { productAPI } from "@/lib/api/apiService";
 
 // Define the Product interface to match what's expected
 export interface Product {
@@ -19,32 +20,57 @@ export interface Product {
 const FeaturedProducts = () => {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const { addToCart } = useCart();
   
-  // Load admin-added products from localStorage
+  // Fetch products from MongoDB through API
   useEffect(() => {
-    // Try to load products from localStorage
-    const productsDataString = localStorage.getItem("productsData");
-    
-    if (productsDataString) {
+    const fetchProducts = async () => {
+      setLoading(true);
       try {
-        const loadedProducts = JSON.parse(productsDataString);
+        const response = await productAPI.getProducts('', '', 1, 20); // Get first page with 20 products
         
-        if (Array.isArray(loadedProducts) && loadedProducts.length > 0) {
-          console.log("Loaded admin products for featured section:", loadedProducts);
-          setProducts(loadedProducts);
-        } else {
-          console.log("No admin products found in localStorage");
-          setProducts([]);
+        if (response.data && response.data.products) {
+          // Transform the API response to match our Product interface
+          const apiProducts: Product[] = response.data.products.map((product: any) => ({
+            id: product._id || product.id,
+            name: product.name,
+            price: product.price,
+            originalPrice: product.originalPrice,
+            image: product.image || product.images?.[0] || "https://via.placeholder.com/300",
+            category: product.category,
+            isSale: product.price < (product.originalPrice || product.price * 1.2),
+            isNew: new Date(product.createdAt).getTime() > new Date().getTime() - 30 * 24 * 60 * 60 * 1000, // 30 days
+            rating: product.rating || product.avgRating || Math.floor(Math.random() * 2) + 3, // Random rating 3-5 if not provided
+            inStock: product.countInStock > 0 || product.stock > 0,
+          }));
+          
+          setProducts(apiProducts);
         }
-      } catch (error) {
-        console.error("Error loading admin products from localStorage:", error);
-        setProducts([]);
+      } catch (err) {
+        console.error("Error fetching products:", err);
+        setError("Failed to load products");
+        
+        // If API fails, try to get products from localStorage as fallback
+        const productsDataString = localStorage.getItem("productsData");
+        if (productsDataString) {
+          try {
+            const localProducts = JSON.parse(productsDataString);
+            if (Array.isArray(localProducts) && localProducts.length > 0) {
+              console.log("Using localStorage products as fallback");
+              setProducts(localProducts);
+            }
+          } catch (localError) {
+            console.error("Error loading fallback products:", localError);
+          }
+        }
+      } finally {
+        setLoading(false);
       }
-    } else {
-      console.log("No products found in localStorage");
-      setProducts([]);
-    }
+    };
+    
+    fetchProducts();
   }, []);
   
   const tabs = [
@@ -91,7 +117,15 @@ const FeaturedProducts = () => {
         </div>
         
         {/* Products Grid */}
-        {filteredProducts.length > 0 ? (
+        {loading ? (
+          <div className="text-center py-12">
+            <p className="text-gray-500">Loading products...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-12">
+            <p className="text-red-500">{error}</p>
+          </div>
+        ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {filteredProducts.map((product) => (
               <ProductCard 

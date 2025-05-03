@@ -78,11 +78,6 @@ const Login = () => {
       }
     } catch (error) {
       console.error("Login error:", error);
-      toast({
-        title: "Error",
-        description: "There was a problem logging in. Please try again.",
-        variant: "destructive"
-      });
     }
   };
 

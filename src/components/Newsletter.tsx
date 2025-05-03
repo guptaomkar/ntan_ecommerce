@@ -1,4 +1,3 @@
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
@@ -12,7 +11,7 @@ const Newsletter = () => {
     e.preventDefault();
     
     if (!email) {
-      return toast.error("Please enter your email address");
+      return;
     }
     
     setLoading(true);

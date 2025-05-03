@@ -73,57 +73,52 @@ const SellerApplicationModal = ({ open, onOpenChange }: SellerApplicationModalPr
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     setIsSubmitting(true);
     
-    try {
-      // Store seller application in local storage
-      const application = {
-        ...values,
-        userId: user?.email,
-        status: "pending",
-        createdAt: new Date().toISOString(),
-        id: `seller-app-${Date.now()}`
-      };
-      
-      // Get existing applications or initialize empty array
-      const existingAppsString = localStorage.getItem('pendingAdminRequests') || '[]';
-      const existingApps = JSON.parse(existingAppsString);
-      
-      // Add new application
-      existingApps.push({
-        id: application.id, 
-        name: application.businessName, 
-        email: application.email, 
-        status: "pending", 
-        createdAt: application.createdAt,
-        companyInfo: {
-          description: `Business type: ${application.businessType}`,
-          address: application.address,
-          phone: application.mobileNumber,
-          website: "",
-          firstName: application.firstName,
-          lastName: application.lastName,
-          gstNumber: application.gstNumber,
-          panNumber: application.panNumber
-        }
-      });
-      
-      localStorage.setItem('pendingAdminRequests', JSON.stringify(existingApps));
-      
-      // For demo purposes, auto-approve and convert to admin immediately
-      await convertToAdmin();
-      
-      toast.success("Your application has been submitted and approved!");
-      onOpenChange(false);
-      
-      // Redirect to admin dashboard
-      setTimeout(() => {
-        navigate('/admin');
-      }, 1000);
-    } catch (error) {
-      console.error("Error submitting application:", error);
-      toast.error("Failed to submit your application. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
+    // Store seller application in local storage
+    const application = {
+      ...values,
+      userId: user?.email,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+      id: `seller-app-${Date.now()}`
+    };
+    
+    // Get existing applications or initialize empty array
+    const existingAppsString = localStorage.getItem('pendingAdminRequests') || '[]';
+    const existingApps = JSON.parse(existingAppsString);
+    
+    // Add new application
+    existingApps.push({
+      id: application.id, 
+      name: application.businessName, 
+      email: application.email, 
+      status: "pending", 
+      createdAt: application.createdAt,
+      companyInfo: {
+        description: `Business type: ${application.businessType}`,
+        address: application.address,
+        phone: application.mobileNumber,
+        website: "",
+        firstName: application.firstName,
+        lastName: application.lastName,
+        gstNumber: application.gstNumber,
+        panNumber: application.panNumber
+      }
+    });
+    
+    localStorage.setItem('pendingAdminRequests', JSON.stringify(existingApps));
+    
+    // For demo purposes, auto-approve and convert to admin immediately
+    await convertToAdmin();
+    
+    toast.success("Your application has been submitted and approved!");
+    onOpenChange(false);
+    
+    // Redirect to admin dashboard
+    setTimeout(() => {
+      navigate('/admin');
+    }, 1000);
+    
+    setIsSubmitting(false);
   };
 
   return (

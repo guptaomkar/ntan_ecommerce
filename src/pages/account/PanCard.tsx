@@ -19,6 +19,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { panCardAPI } from "@/lib/api/apiService";
 
 // PAN Card schema for form validation
 const panCardSchema = z.object({
@@ -35,11 +36,17 @@ const panCardSchema = z.object({
 
 type PanCardFormValues = z.infer<typeof panCardSchema>;
 
+interface PanCard extends PanCardFormValues {
+  _id?: string;
+  isVerified?: boolean;
+}
+
 const PanCard = () => {
   const navigate = useNavigate();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [panData, setPanData] = useState<PanCardFormValues | null>(null);
+  const [panData, setPanData] = useState<PanCard | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const form = useForm<PanCardFormValues>({
     resolver: zodResolver(panCardSchema),
@@ -60,33 +67,45 @@ const PanCard = () => {
     
     setIsLoggedIn(loginStatus);
     
-    // Load saved PAN data if available
-    const storedPanData = localStorage.getItem("userPanCard");
-    if (storedPanData) {
+    // Load saved PAN data from API
+    const fetchPanCard = async () => {
+      setIsLoading(true);
       try {
-        const parsedPanData = JSON.parse(storedPanData);
-        setPanData(parsedPanData);
+        const response = await panCardAPI.getPanCard();
+        setPanData(response.data);
         
         // Set form values
         form.reset({
-          fullName: parsedPanData.fullName || "",
-          panNumber: parsedPanData.panNumber || "",
+          fullName: response.data.fullName || "",
+          panNumber: response.data.panNumber || "",
         });
       } catch (error) {
-        console.error("Failed to parse PAN data:", error);
+        // If error is 404, the user hasn't added PAN card info yet - that's ok
+        if (error.response && error.response.status !== 404) {
+          console.error("Failed to fetch PAN data:", error);
+          toast.error("Failed to load PAN information");
+        }
+      } finally {
+        setIsLoading(false);
       }
-    }
+    };
+    
+    fetchPanCard();
   }, [navigate, form]);
 
-  const onSubmit = (data: PanCardFormValues) => {
-    // In a real app, this would be an API call
-    localStorage.setItem("userPanCard", JSON.stringify(data));
-    
-    // Update state
-    setPanData(data);
-    setIsEditing(false);
-    
-    toast.success("PAN card information saved successfully");
+  const onSubmit = async (data: PanCardFormValues) => {
+    try {
+      const response = await panCardAPI.createOrUpdatePanCard(data);
+      
+      // Update state with response data
+      setPanData(response.data);
+      setIsEditing(false);
+      
+      toast.success("PAN card information saved successfully");
+    } catch (error) {
+      console.error("Error saving PAN data:", error);
+      toast.error("Failed to save PAN information");
+    }
   };
 
   const handleEdit = () => {
@@ -133,7 +152,11 @@ const PanCard = () => {
             )}
           </CardHeader>
           <CardContent>
-            {isEditing || !panData ? (
+            {isLoading ? (
+              <div className="flex justify-center py-8">
+                <p>Loading PAN card details...</p>
+              </div>
+            ) : isEditing || !panData ? (
               <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                   <FormField
@@ -206,7 +229,11 @@ const PanCard = () => {
                 
                 <div className="pt-4 flex items-center text-green-600">
                   <Check className="h-4 w-4 mr-2" />
-                  <span className="text-sm">Your PAN details are complete and verified</span>
+                  <span className="text-sm">
+                    {panData.isVerified 
+                      ? "Your PAN details are verified" 
+                      : "Your PAN details are complete"}
+                  </span>
                 </div>
               </div>
             )}

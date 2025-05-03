@@ -33,7 +33,6 @@ const AdminCategories = () => {
 
   const handleAddCategory = () => {
     if (!formData.name || !formData.image || !formData.bannerImage) {
-      toast.error('Please fill in all required fields');
       return;
     }
     
@@ -65,7 +64,6 @@ const AdminCategories = () => {
   const handleUpdateCategory = () => {
     if (!currentCategory) return;
     if (!formData.name || !formData.image || !formData.bannerImage) {
-      toast.error('Please fill in all required fields');
       return;
     }
 

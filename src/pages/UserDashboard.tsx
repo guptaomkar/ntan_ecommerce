@@ -20,7 +20,11 @@ import {
   HelpCircle,
   Truck,
   Info,
-  Receipt
+  Receipt,
+  Download,
+  Filter,
+  Calendar,
+  CreditCard as CardIcon
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -31,6 +35,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/hooks/use-toast";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { OrderStatus } from "@/hooks/use-notifications";
+import { useAuth } from "@/contexts/AuthContext"; // Import the useAuth hook
+import { orderAPI, transactionAPI } from "@/lib/api/apiService";
 
 // Define the order interface based on how it's stored in localStorage
 interface OrderItem {
@@ -59,6 +65,34 @@ interface Order {
   }[];
 }
 
+// Define payment method interface
+interface PaymentMethod {
+  id: string;
+  type: 'card' | 'upi' | 'netbanking' | 'wallet' | 'cod';
+  details: {
+    cardType?: string;
+    last4?: string;
+    upiId?: string;
+    bankName?: string;
+    walletName?: string;
+  };
+  isDefault: boolean;
+}
+
+// Define transaction interface
+interface Transaction {
+  id: string;
+  orderId: string;
+  amount: number;
+  status: 'COMPLETED' | 'REFUNDED' | 'FAILED' | 'PENDING';
+  method: PaymentMethod;
+  date: string;
+  transactionId: string;
+  platformFee?: number;
+  sellerAmount?: number;
+  refundedAmount?: number;
+}
+
 // Define the Review interface
 interface Review {
   id: string;
@@ -80,7 +114,7 @@ const UserDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { wishlistItems } = useWishlist();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const { isLoggedIn, logout } = useAuth(); // Use the auth context instead
   const [userName, setUserName] = useState("User");
   const [userEmail, setUserEmail] = useState("");
   const [userPhone, setUserPhone] = useState("");
@@ -89,11 +123,15 @@ const UserDashboard = () => {
   const [userReviews, setUserReviews] = useState<Review[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [showReviewsSection, setShowReviewsSection] = useState(false);
+  const [userTransactions, setUserTransactions] = useState<Transaction[]>([]);
+  const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState<string | null>(null);
+  const [endDate, setEndDate] = useState<string | null>(null);
+  const [savedPaymentMethods, setSavedPaymentMethods] = useState<PaymentMethod[]>([]);
 
   useEffect(() => {
     // Check if user is logged in
-    const loginStatus = localStorage.getItem("isLoggedIn") === "true";
-    if (!loginStatus) {
+    if (!isLoggedIn) {
       toast({
         variant: "destructive",
         title: "Please login",
@@ -103,8 +141,7 @@ const UserDashboard = () => {
       return;
     }
     
-    // Set login status and get user info
-    setIsLoggedIn(loginStatus);
+    // Get user info
     const storedUserName = localStorage.getItem("userName");
     if (storedUserName) {
       setUserName(storedUserName);
@@ -129,18 +166,41 @@ const UserDashboard = () => {
     
     // Load unread notifications count
     loadUnreadNotifications();
-  }, [navigate, toast]);
 
-  // Load orders from localStorage
-  const loadUserOrders = () => {
+    // Load payment history
+    loadPaymentHistory();
+
+    // Load saved payment methods
+    loadSavedPaymentMethods();
+  }, [navigate, toast, isLoggedIn]);
+
+  // Load orders from API
+  const loadUserOrders = async () => {
     try {
-      const ordersJSON = localStorage.getItem('userOrders');
-      if (ordersJSON) {
-        const orders = JSON.parse(ordersJSON);
-        setUserOrders(orders);
+      const response = await orderAPI.getMyOrders();
+      if (response.data) {
+        // Transform API orders to match our interface if needed
+        const formattedOrders = response.data.map(order => ({
+          id: order._id,
+          items: order.orderItems || [],
+          subtotal: order.itemsPrice || 0,
+          shipping: order.shippingPrice || 0,
+          tax: order.taxPrice || 0,
+          total: order.totalPrice || 0,
+          status: order.status,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+          statusHistory: order.statusHistory || []
+        }));
+        setUserOrders(formattedOrders);
       }
     } catch (error) {
-      console.error('Error loading orders from localStorage:', error);
+      console.error('Error loading orders from API:', error);
+      toast({
+        variant: "destructive",
+        title: "Failed to load orders",
+        description: "There was an error loading your orders. Please try again.",
+      });
     }
   };
 
@@ -178,6 +238,76 @@ const UserDashboard = () => {
     }
   };
 
+  // Load payment history from API
+  const loadPaymentHistory = async () => {
+    try {
+      const response = await transactionAPI.getUserTransactions();
+      if (response.data) {
+        // Transform API transactions to match our interface if needed
+        const formattedTransactions = response.data.map(transaction => ({
+          id: transaction._id,
+          orderId: transaction.orderId,
+          amount: transaction.amount,
+          status: transaction.status,
+          method: transaction.method,
+          date: transaction.createdAt,
+          transactionId: transaction.transactionId,
+          platformFee: transaction.platformFee,
+          sellerAmount: transaction.sellerAmount
+        }));
+        setUserTransactions(formattedTransactions);
+      }
+    } catch (error) {
+      // Only show error if it's not a 404 (no transactions found)
+      if (error.response && error.response.status !== 404) {
+        console.error('Error loading payment history from API:', error);
+        toast({
+          variant: "destructive",
+          title: "Failed to load payment history",
+          description: "There was an error loading your payment history. Please try again.",
+        });
+      }
+    }
+  };
+  
+  // Load saved payment methods
+  const loadSavedPaymentMethods = () => {
+    try {
+      const methodsJSON = localStorage.getItem('savedPaymentMethods');
+      if (methodsJSON) {
+        const methods = JSON.parse(methodsJSON);
+        setSavedPaymentMethods(methods);
+        return;
+      }
+      
+      // Create sample payment methods if none exist
+      const sampleMethods: PaymentMethod[] = [
+        {
+          id: 'pm-123456',
+          type: 'card',
+          details: {
+            cardType: 'Visa',
+            last4: '4242'
+          },
+          isDefault: true
+        },
+        {
+          id: 'pm-789012',
+          type: 'upi',
+          details: {
+            upiId: 'user@okbank'
+          },
+          isDefault: false
+        }
+      ];
+      
+      setSavedPaymentMethods(sampleMethods);
+      localStorage.setItem('savedPaymentMethods', JSON.stringify(sampleMethods));
+    } catch (error) {
+      console.error('Error loading saved payment methods:', error);
+    }
+  };
+
   // Handle review deletion
   const handleDeleteReview = (reviewId: string) => {
     try {
@@ -207,19 +337,11 @@ const UserDashboard = () => {
       }
     } catch (error) {
       console.error('Error deleting review:', error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to delete review. Please try again.",
-      });
     }
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("isLoggedIn");
-    localStorage.removeItem("isAdmin");
-    localStorage.removeItem("userName");
-    setIsLoggedIn(false);
+    logout(); // Use the logout function from AuthContext
     navigate("/");
     toast({
       title: "Logged out",
@@ -235,6 +357,102 @@ const UserDashboard = () => {
       month: 'short',
       day: 'numeric'
     });
+  };
+
+  // Function to generate and download invoice
+  const downloadInvoice = (transaction: Transaction) => {
+    const order = userOrders.find(order => order.id === transaction.orderId);
+    if (!order) return;
+    
+    // In a real app, this would generate a PDF invoice
+    // For now, we'll just create a text representation
+    const invoiceText = `
+INVOICE
+-------
+Invoice #: INV-${transaction.id}
+Date: ${formatDate(transaction.date)}
+Transaction ID: ${transaction.transactionId}
+
+CUSTOMER INFORMATION
+-------------------
+Name: ${userName}
+Email: ${userEmail || 'Not provided'}
+
+ORDER DETAILS
+------------
+Order #: ${order.id}
+Items:
+${order.items.map(item => `- ${item.name} x ${item.quantity} = ₹${(item.price * item.quantity).toFixed(2)}`).join('\n')}
+
+PAYMENT SUMMARY
+--------------
+Subtotal: ₹${order.subtotal.toFixed(2)}
+Shipping: ₹${order.shipping.toFixed(2)}
+Tax: ₹${order.tax.toFixed(2)}
+Total: ₹${order.total.toFixed(2)}
+
+Payment Method: ${transaction.method.type === 'card' ? `${transaction.method.details.cardType} ending in ${transaction.method.details.last4}` : 
+                transaction.method.type === 'upi' ? `UPI (${transaction.method.details.upiId})` : 
+                transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details.bankName})` : 
+                'Cash on Delivery'}
+Payment Status: ${transaction.status}
+
+Thank you for shopping with us!
+    `;
+    
+    // Create a blob and download it
+    const blob = new Blob([invoiceText], {type: 'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `invoice-${order.id}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    toast({
+      title: "Invoice downloaded",
+      description: `Invoice for order #${order.id} has been downloaded.`,
+    });
+  };
+  
+  // Filter transactions by status and date range
+  const getFilteredTransactions = () => {
+    return userTransactions.filter(transaction => {
+      // Filter by status if selected
+      if (filterStatus && transaction.status !== filterStatus) {
+        return false;
+      }
+      
+      // Filter by date range if selected
+      if (startDate && new Date(transaction.date) < new Date(startDate)) {
+        return false;
+      }
+      if (endDate && new Date(transaction.date) > new Date(endDate)) {
+        return false;
+      }
+      
+      return true;
+    });
+  };
+
+  // Display a formatted payment method
+  const displayPaymentMethod = (method: PaymentMethod) => {
+    switch (method.type) {
+      case 'card':
+        return `${method.details.cardType} •••• ${method.details.last4}`;
+      case 'upi':
+        return `UPI (${method.details.upiId})`;
+      case 'netbanking':
+        return `Net Banking (${method.details.bankName})`;
+      case 'wallet':
+        return `${method.details.walletName} Wallet`;
+      case 'cod':
+        return 'Cash on Delivery';
+      default:
+        return 'Unknown payment method';
+    }
   };
 
   if (!isLoggedIn) {
@@ -523,62 +741,210 @@ const UserDashboard = () => {
                     Payment History
                   </CardTitle>
                   <CardDescription>
-                    View your payment history and completed transactions
+                    View your payment history and manage payment methods
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {userOrders.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <div className="rounded-full bg-gray-100 p-6 mb-4">
-                        <Receipt className="h-10 w-10 text-gray-400" />
+                  {/* Payment Methods Section */}
+                  <div className="mb-6">
+                    <h3 className="text-lg font-medium mb-4 flex items-center">
+                      <CardIcon className="mr-2 h-4 w-4" />
+                      Saved Payment Methods
+                    </h3>
+                    
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {savedPaymentMethods.map(method => (
+                        <div 
+                          key={method.id} 
+                          className="border rounded-lg p-4 flex flex-col relative"
+                        >
+                          <div className="flex items-center mb-2">
+                            {method.type === 'card' && (
+                              <div className="w-10 h-8 bg-blue-600 rounded text-white flex items-center justify-center text-xs mr-2">
+                                {method.details.cardType}
+                              </div>
+                            )}
+                            {method.type === 'upi' && (
+                              <div className="w-10 h-8 bg-green-600 rounded text-white flex items-center justify-center text-xs mr-2">
+                                UPI
+                              </div>
+                            )}
+                            {method.type === 'netbanking' && (
+                              <div className="w-10 h-8 bg-purple-600 rounded text-white flex items-center justify-center text-xs mr-2">
+                                NET
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-medium">{displayPaymentMethod(method)}</p>
+                              {method.isDefault && (
+                                <span className="text-xs text-green-600">Default</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex justify-end mt-2">
+                            <Button variant="ghost" size="sm" className="text-xs">
+                              Remove
+                            </Button>
+                            {!method.isDefault && (
+                              <Button variant="ghost" size="sm" className="text-xs">
+                                Set as Default
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      
+                      {/* Add New Payment Method Button */}
+                      <div 
+                        className="border border-dashed rounded-lg p-4 flex items-center justify-center cursor-pointer hover:bg-gray-50"
+                        onClick={() => navigate("/account/payment-methods/add")}
+                      >
+                        <div className="text-center">
+                          <CreditCard className="h-6 w-6 text-gray-400 mx-auto mb-2" />
+                          <p className="text-sm font-medium">Add Payment Method</p>
+                        </div>
                       </div>
-                      <h3 className="text-lg font-medium mb-2">No payment history</h3>
-                      <p className="text-gray-500 mb-4">Your completed transactions will appear here</p>
                     </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="overflow-hidden border rounded-lg">
-                        <table className="min-w-full divide-y divide-gray-200">
-                          <thead className="bg-gray-50">
-                            <tr>
-                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
-                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                              <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody className="bg-white divide-y divide-gray-200">
-                            {userOrders.map((order) => (
-                              <tr key={order.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/track-order?id=${order.id}`)}>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                  {formatDate(order.createdAt)}
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="text-sm font-medium text-gray-900">#{order.id}</div>
-                                  <div className="text-xs text-gray-500">{order.items.length} item(s)</div>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <div className="text-sm font-medium text-gray-900">₹{order.total.toFixed(2)}</div>
-                                  <div className="text-xs text-gray-500">
-                                    Subtotal: ₹{order.subtotal.toFixed(2)}
-                                  </div>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap">
-                                  <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
-                                    ${order.status === OrderStatus.DELIVERED ? 'bg-green-100 text-green-800' : 
-                                    order.status === OrderStatus.CANCELLED ? 'bg-red-100 text-red-800' : 
-                                    'bg-blue-100 text-blue-800'}`
-                                  }>
-                                    {order.status}
-                                  </span>
-                                </td>
+                  </div>
+                  
+                  <Separator className="my-6" />
+                  
+                  {/* Payment History Section */}
+                  <div>
+                    <h3 className="text-lg font-medium mb-4 flex items-center">
+                      <Receipt className="mr-2 h-4 w-4" />
+                      Transaction History
+                    </h3>
+                    
+                    {/* Filter Controls */}
+                    <div className="mb-4 flex flex-wrap gap-2 bg-gray-50 p-3 rounded-lg">
+                      <div className="flex items-center">
+                        <label className="mr-2 text-sm font-medium">Status:</label>
+                        <select 
+                          className="text-sm border rounded-md px-2 py-1"
+                          value={filterStatus || ''}
+                          onChange={(e) => setFilterStatus(e.target.value || null)}
+                        >
+                          <option value="">All</option>
+                          <option value="COMPLETED">Completed</option>
+                          <option value="PENDING">Pending</option>
+                          <option value="REFUNDED">Refunded</option>
+                          <option value="FAILED">Failed</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center">
+                        <label className="mr-2 text-sm font-medium">From:</label>
+                        <input 
+                          type="date" 
+                          className="text-sm border rounded-md px-2 py-1"
+                          value={startDate || ''}
+                          onChange={(e) => setStartDate(e.target.value || null)}
+                        />
+                      </div>
+                      <div className="flex items-center">
+                        <label className="mr-2 text-sm font-medium">To:</label>
+                        <input 
+                          type="date" 
+                          className="text-sm border rounded-md px-2 py-1"
+                          value={endDate || ''}
+                          onChange={(e) => setEndDate(e.target.value || null)}
+                        />
+                      </div>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="ml-auto"
+                        onClick={() => {
+                          setFilterStatus(null);
+                          setStartDate(null);
+                          setEndDate(null);
+                        }}
+                      >
+                        <Filter className="mr-1 h-3 w-3" />
+                        Reset Filters
+                      </Button>
+                    </div>
+                    
+                    {userTransactions.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-12 text-center">
+                        <div className="rounded-full bg-gray-100 p-6 mb-4">
+                          <Receipt className="h-10 w-10 text-gray-400" />
+                        </div>
+                        <h3 className="text-lg font-medium mb-2">No payment history</h3>
+                        <p className="text-gray-500 mb-4">Your completed transactions will appear here</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="overflow-hidden border rounded-lg">
+                          <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transaction ID</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Payment Method</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                              {getFilteredTransactions().map((transaction) => (
+                                <tr key={transaction.id} className="hover:bg-gray-50">
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {formatDate(transaction.date)}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap">
+                                    <div className="text-sm font-medium text-gray-900">{transaction.transactionId}</div>
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap">
+                                    <div 
+                                      className="text-sm font-medium text-blue-600 hover:underline cursor-pointer"
+                                      onClick={() => navigate(`/track-order?id=${transaction.orderId}`)}
+                                    >
+                                      #{transaction.orderId}
+                                    </div>
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {displayPaymentMethod(transaction.method)}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap">
+                                    <div className="text-sm font-medium text-gray-900">₹{transaction.amount.toFixed(2)}</div>
+                                    {transaction.platformFee && (
+                                      <div className="text-xs text-gray-500">
+                                        Fee: ₹{transaction.platformFee.toFixed(2)}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap">
+                                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
+                                      ${transaction.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : 
+                                      transaction.status === 'REFUNDED' ? 'bg-amber-100 text-amber-800' :
+                                      transaction.status === 'FAILED' ? 'bg-red-100 text-red-800' : 
+                                      'bg-blue-100 text-blue-800'}`
+                                    }>
+                                      {transaction.status}
+                                    </span>
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-xs flex items-center"
+                                      onClick={() => downloadInvoice(transaction)}
+                                    >
+                                      <Download className="h-3 w-3 mr-1" />
+                                      Invoice
+                                    </Button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             )}
@@ -789,4 +1155,4 @@ const UserDashboard = () => {
   );
 };
 
-export default UserDashboard; 
+export default UserDashboard;

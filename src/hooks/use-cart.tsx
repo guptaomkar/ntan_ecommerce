@@ -1,236 +1,252 @@
-import { createContext, useState, useContext, useEffect, ReactNode } from 'react';
-import { Product } from '@/components/ProductCard';
-import { toast } from 'sonner';
+import React, { createContext, useContext, useState, useEffect } from "react";
+import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { cartAPI } from "@/lib/api/cartService";
+import { productAPI } from "@/lib/api/apiService";
 
-export type CartItem = Product & { quantity: number };
+// Define Product interface properly
+interface Product {
+  id: string | number;
+  name: string;
+  price: number;
+  image: string;
+  description: string;
+  rating: number;
+  stock: number;
+  category?: string;
+  selectedColor?: string;
+  selectedSize?: string;
+}
+
+interface CartItem {
+  id: string;
+  productId: string | number;
+  name: string;
+  price: number;
+  quantity: number;
+  image: string;
+}
 
 interface CartContextType {
   cartItems: CartItem[];
-  addToCart: (product: Product) => void;
-  removeFromCart: (productId: number | string) => void;
-  updateQuantity: (productId: number | string, quantity: number) => void;
+  addToCart: (product: any, quantity: number) => Promise<void>;
+  removeFromCart: (itemId: string) => void;
+  updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   clearCart: () => void;
-  checkout: () => boolean;
-  isStockAvailable: (productId: number | string, requestedQuantity?: number) => boolean;
+  isStockAvailable: (productId: string | number, quantity: number) => Promise<boolean>;
   totalItems: number;
   cartTotal: number;
+  checkout: () => boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-export const CartProvider = ({ children }: { children: ReactNode }) => {
+export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-
-  // Load cart from localStorage on initial render
+  const [isLoading, setIsLoading] = useState(false);
+  const [productStock, setProductStock] = useState<Record<string, number>>({});
+  const { isLoggedIn } = useAuth();
+  
+  // Calculate total items and cart total
+  const totalItems = cartItems.reduce((total, item) => total + item.quantity, 0);
+  const cartTotal = cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
+  
+  // Fetch cart from server when user logs in
   useEffect(() => {
-    const savedCart = localStorage.getItem('cart');
-    if (savedCart) {
-      try {
-        setCartItems(JSON.parse(savedCart));
-      } catch (error) {
-        console.error('Failed to parse cart from localStorage', error);
-      }
+    if (isLoggedIn) {
+      fetchCartFromServer();
+    } else {
+      // If user is not logged in, clear cart state
+      setCartItems([]);
     }
-  }, []);
-
-  // Save to localStorage whenever cart changes
-  useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(cartItems));
-  }, [cartItems]);
-
-  // Check product stock in localStorage
-  const getProductStock = (productId: number | string): number => {
+  }, [isLoggedIn]);
+  
+  // Fetch cart from API
+  const fetchCartFromServer = async () => {
+    setIsLoading(true);
     try {
-      const productsDataString = localStorage.getItem("productsData");
-      if (productsDataString) {
-        const productsData = JSON.parse(productsDataString);
-        const product = productsData.find((p: any) => p.id.toString() === productId.toString());
-        return product?.stock || 0;
-      }
-    } catch (error) {
-      console.error("Error checking product stock:", error);
-    }
-    return 0;
-  };
-
-  // Check if requested quantity is available in stock
-  const isStockAvailable = (productId: number | string, requestedQuantity?: number): boolean => {
-    const currentStock = getProductStock(productId);
-    const cartItem = cartItems.find(item => item.id.toString() === productId.toString());
-    const inCartQuantity = cartItem ? cartItem.quantity : 0;
-    
-    // If requestedQuantity is provided, check if that specific quantity is available
-    // Otherwise, check if there's stock available for one more unit
-    const quantityToCheck = requestedQuantity !== undefined ? requestedQuantity : inCartQuantity + 1;
-    
-    return currentStock >= quantityToCheck;
-  };
-
-  // Update product stock in localStorage
-  const updateProductStock = (productId: number | string, quantityPurchased: number) => {
-    try {
-      // Update productsData
-      const productsDataString = localStorage.getItem("productsData");
-      if (productsDataString) {
-        const productsData = JSON.parse(productsDataString);
-        const updatedProducts = productsData.map((product: any) => {
-          if (product.id.toString() === productId.toString()) {
-            return {
-              ...product,
-              stock: Math.max(0, product.stock - quantityPurchased)
-            };
-          }
-          return product;
-        });
-        
-        localStorage.setItem("productsData", JSON.stringify(updatedProducts));
-      }
+      const response = await cartAPI.getUserCart();
       
-      // Update products by category
-      const productsString = localStorage.getItem("products");
-      if (productsString) {
-        const products = JSON.parse(productsString);
+      if (response.data && Array.isArray(response.data)) {
+        // Transform server response to match our CartItem structure
+        const serverCartItems: CartItem[] = response.data.map((item: any) => ({
+          id: item.product || item.productDetails.id,
+          name: item.productDetails.name,
+          price: item.productDetails.price,
+          image: item.productDetails.image,
+          category: item.productDetails.category,
+          quantity: item.quantity,
+          // Add other required properties from Product
+          description: '',
+          rating: 0,
+          stock: 99, // We'll check actual stock when needed
+        }));
         
-        // Iterate through all categories
-        Object.keys(products).forEach(category => {
-          const categoryProducts = products[category];
-          const updatedCategoryProducts = categoryProducts.map((product: any) => {
-            if (product.id.toString() === productId.toString()) {
-              return {
-                ...product,
-                stock: Math.max(0, product.stock - quantityPurchased),
-                inStock: (product.stock - quantityPurchased) > 0
-              };
-            }
-            return product;
-          });
-          
-          products[category] = updatedCategoryProducts;
-        });
-        
-        localStorage.setItem("products", JSON.stringify(products));
+        setCartItems(serverCartItems);
       }
     } catch (error) {
-      console.error("Error updating product stock:", error);
+      console.error("Error fetching cart from server:", error);
+    } finally {
+      setIsLoading(false);
     }
   };
+  
+  // Check if product has sufficient stock
+  const isStockAvailable = async (productId: number | string, quantity: number): Promise<boolean> => {
+    // If we already have the product in cart, we need to check with the existing quantity
+    const existingItem = cartItems.find(item => item.id.toString() === productId.toString());
+    const existingQuantity = existingItem ? existingItem.quantity : 0;
+    
+    // First check if we've already fetched this product's stock
+    if (productStock[productId.toString()]) {
+      return productStock[productId.toString()] >= (quantity + existingQuantity);
+    }
+    
+    try {
+      // Get latest product data to check stock
+      const response = await productAPI.getProductById(productId);
+      
+      if (response.data) {
+        const product = response.data;
+        
+        // Cache the stock information
+        setProductStock(prev => ({
+          ...prev,
+          [productId.toString()]: product.stock
+        }));
+        
+        return product.stock >= (quantity + existingQuantity);
+      }
+    } catch (error) {
+      console.error("Error fetching product stock:", error);
+    }
+    
+    return true; // Default to true if we can't verify stock
+  };
 
-  const addToCart = (product: Product) => {
-    // Check if stock is available before adding to cart
-    if (!isStockAvailable(product.id)) {
-      toast.error(`Sorry, ${product.name} is out of stock`);
+  // Add product to cart
+  const addToCart = async (product: Product, quantity: number = 1) => {
+    if (!isLoggedIn) {
       return;
     }
     
-    setCartItems(prevItems => {
-      const existingItem = prevItems.find(item => item.id.toString() === product.id.toString());
+    // Check if product has sufficient stock
+    if (!await isStockAvailable(product.id, quantity)) {
+      return;
+    }
+    
+    try {
+      // Add to cart on server first
+      await cartAPI.addToCart(
+        product.id, 
+        quantity, 
+        (product as any).selectedColor, 
+        (product as any).selectedSize
+      );
       
-      if (existingItem) {
-        // If product already exists in cart, increase quantity
-        toast.success(`Added another ${product.name} to your cart`);
-        return prevItems.map(item => 
-          item.id.toString() === product.id.toString() 
-            ? { ...item, quantity: item.quantity + 1 } 
-            : item
-        );
-      } else {
-        // If product is new to cart, add it with quantity 1
-        toast.success(`${product.name} added to your cart`);
-        return [...prevItems, { ...product, quantity: 1 }];
-      }
-    });
+      // Update local state based on server response
+      fetchCartFromServer();
+      
+      toast.success(`${product.name} added to cart`);
+    } catch (error) {
+      console.error("Error adding to cart:", error);
+    }
   };
 
-  const removeFromCart = (productId: number | string) => {
-    setCartItems(prevItems => {
-      const itemToRemove = prevItems.find(item => item.id.toString() === productId.toString());
-      if (itemToRemove) {
-        toast.info(`${itemToRemove.name} removed from your cart`);
-      }
-      return prevItems.filter(item => item.id.toString() !== productId.toString());
-    });
+  // Remove product from cart
+  const removeFromCart = async (productId: string | number) => {
+    if (!isLoggedIn) return;
+    
+    try {
+      await cartAPI.removeFromCart(productId);
+      
+      // Update local state
+      fetchCartFromServer();
+      
+      toast.success("Item removed from cart");
+    } catch (error) {
+      console.error("Error removing from cart:", error);
+    }
   };
 
-  const updateQuantity = (productId: number | string, quantity: number) => {
+  // Update product quantity in cart
+  const updateQuantity = async (productId: string | number, quantity: number) => {
+    if (!isLoggedIn) return;
+    
     if (quantity < 1) {
       removeFromCart(productId);
       return;
     }
     
-    // Check if requested quantity is available in stock
-    if (!isStockAvailable(productId, quantity)) {
-      toast.error("Sorry, not enough stock available");
+    // Check if product has sufficient stock
+    if (!await isStockAvailable(productId, quantity)) {
       return;
     }
-
-    setCartItems(prevItems => 
-      prevItems.map(item => 
-        item.id.toString() === productId.toString() 
-          ? { ...item, quantity } 
-          : item
-      )
-    );
-  };
-
-  const clearCart = () => {
-    setCartItems([]);
-    toast.info('Your cart has been cleared');
-  };
-  
-  // Process checkout by updating stock for all items in cart
-  const checkout = (): boolean => {
-    // Check if all items have sufficient stock
-    const insufficientStockItems = cartItems.filter(
-      item => !isStockAvailable(item.id, item.quantity)
-    );
     
-    if (insufficientStockItems.length > 0) {
-      toast.error(`Some items are no longer in stock: ${insufficientStockItems.map(item => item.name).join(', ')}`);
+    try {
+      await cartAPI.updateQuantity(productId, quantity);
+      
+      // Update local state based on server response
+      fetchCartFromServer();
+    } catch (error) {
+      console.error("Error updating cart:", error);
+    }
+  };
+
+  // Clear the cart
+  const clearCart = async () => {
+    if (!isLoggedIn) return;
+    
+    try {
+      await cartAPI.clearCart();
+      
+      // Update local state
+      setCartItems([]);
+    } catch (error) {
+      console.error("Error clearing cart:", error);
+    }
+  };
+
+  // Process checkout
+  const checkout = () => {
+    if (!isLoggedIn) {
       return false;
     }
     
-    // Update stock for all items
-    cartItems.forEach(item => {
-      updateProductStock(item.id, item.quantity);
-    });
+    if (cartItems.length === 0) {
+      return false;
+    }
     
-    // Clear the cart after successful checkout
+    // In a real implementation, we would redirect to a checkout page
+    // For now, we'll just clear the cart
     clearCart();
-    toast.success('Checkout completed successfully! Thank you for your purchase.');
+    toast.success("Order placed successfully!");
     return true;
   };
 
-  // Calculate total number of items
-  const totalItems = cartItems.reduce(
-    (total, item) => total + item.quantity, 
-    0
+  return (
+    <CartContext.Provider
+      value={{
+        cartItems,
+        addToCart,
+        removeFromCart,
+        updateQuantity,
+        clearCart,
+        totalItems,
+        cartTotal,
+        checkout,
+        isStockAvailable
+      }}
+    >
+      {children}
+    </CartContext.Provider>
   );
-
-  // Calculate total cost
-  const cartTotal = cartItems.reduce(
-    (total, item) => total + (item.price * item.quantity), 
-    0
-  );
-
-  const value = {
-    cartItems,
-    addToCart,
-    removeFromCart,
-    updateQuantity,
-    clearCart,
-    checkout,
-    isStockAvailable,
-    totalItems,
-    cartTotal
-  };
-
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
 export const useCart = () => {
   const context = useContext(CartContext);
   if (context === undefined) {
-    throw new Error('useCart must be used within a CartProvider');
+    throw new Error("useCart must be used within a CartProvider");
   }
   return context;
 };

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { showErrorToast } from "@/components/ErrorToast";
 import { useCategories } from "@/contexts/CategoryContext";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
@@ -129,21 +130,13 @@ const AdminAddProduct = () => {
   // Add a color to the product
   const handleAddColor = () => {
     if (!newColor.trim()) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Please enter a color name",
-      });
+      showErrorToast("Please enter a color name");
       return;
     }
 
     const currentColors = form.getValues("colors");
     if (currentColors.includes(newColor.trim())) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "This color already exists",
-      });
+      showErrorToast("This color already exists");
       return;
     }
 
