@@ -19,9 +19,10 @@ router.get('/', async (req, res) => {
         }
       : {};
     const category = req.query.category ? { category: req.query.category } : {};
+    const seller = req.query.seller ? { seller: req.query.seller } : {};
     
-    const count = await Product.countDocuments({ ...keyword, ...category });
-    const products = await Product.find({ ...keyword, ...category })
+    const count = await Product.countDocuments({ ...keyword, ...category, ...seller });
+    const products = await Product.find({ ...keyword, ...category, ...seller })
       .limit(pageSize)
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });

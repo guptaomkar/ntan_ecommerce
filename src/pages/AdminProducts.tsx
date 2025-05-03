@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Package, PackagePlus, Trash2, AlertCircle, Edit, Eye } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -21,6 +21,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { productAPI } from "@/lib/api/apiService.js";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Product {
   id: string | number;
@@ -36,22 +38,53 @@ interface Product {
   isNew?: boolean;
   description?: string;
   stock?: number;
+  seller?: string;
 }
 
 const AdminProducts = () => {
-  const [products, setProducts] = React.useState<Product[]>([]);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
-  const [productToDelete, setProductToDelete] = React.useState<Product | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
 
-  React.useEffect(() => {
+  useEffect(() => {
     loadProducts();
-  }, []);
+  }, [user]);
 
-  const loadProducts = () => {
-    const productsString = localStorage.getItem("productsData");
-    if (productsString) {
-      const productsData = JSON.parse(productsString);
-      setProducts(productsData);
+  const loadProducts = async () => {
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      // Fetch products from MongoDB through API
+      const response = await productAPI.getProducts('', '', 1, 20, user._id);
+      
+      if (response.data && response.data.products) {
+        // Transform the API response to match our Product interface
+        const filteredProducts = response.data.products.map((product: any) => ({
+          id: product._id || product.id,
+          name: product.name,
+          price: product.price,
+          originalPrice: product.originalPrice,
+          image: product.images?.[0] || product.image || "https://via.placeholder.com/300",
+          category: product.category,
+          isSale: product.isSale || (product.price < (product.originalPrice || product.price * 1.2)),
+          isNew: product.isNew || (new Date(product.createdAt).getTime() > Date.now() - (30 * 24 * 60 * 60 * 1000)),
+          rating: product.rating || 0,
+          stock: product.stock || 0,
+          description: product.description || "",
+          seller: product.seller
+        }));
+        
+        setProducts(filteredProducts);
+      }
+      setLoading(false);
+    } catch (err) {
+      console.error("Error fetching products:", err);
+      setError("Failed to load products. Please try again.");
+      setLoading(false);
     }
   };
   
@@ -60,34 +93,12 @@ const AdminProducts = () => {
     setIsDeleteDialogOpen(true);
   };
   
-  const confirmDeleteProduct = () => {
+  const confirmDeleteProduct = async () => {
     if (!productToDelete) return;
     
     try {
-      // Remove from productsData
-      const productsDataString = localStorage.getItem("productsData");
-      if (productsDataString) {
-        let productsData = JSON.parse(productsDataString);
-        productsData = productsData.filter((p: Product) => 
-          p.id.toString() !== productToDelete.id.toString()
-        );
-        localStorage.setItem("productsData", JSON.stringify(productsData));
-      }
-      
-      // Remove from products by category
-      const productsString = localStorage.getItem("products");
-      if (productsString) {
-        const products = JSON.parse(productsString);
-        
-        // Iterate through categories to find and remove the product
-        Object.keys(products).forEach(category => {
-          products[category] = products[category].filter(
-            (p: Product) => p.id.toString() !== productToDelete.id.toString()
-          );
-        });
-        
-        localStorage.setItem("products", JSON.stringify(products));
-      }
+      // Delete product from MongoDB through API
+      await productAPI.deleteProduct(productToDelete.id);
       
       // Update products state
       setProducts(prevProducts => 
@@ -111,7 +122,7 @@ const AdminProducts = () => {
       <Navbar />
       <div className="container mx-auto px-4 py-8">
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold">All Products</h1>
+          <h1 className="text-3xl font-bold">My Products</h1>
           <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90">
             <Link to="/admin/add-product" className="flex items-center gap-2">
               <PackagePlus size={18} />
@@ -120,97 +131,107 @@ const AdminProducts = () => {
           </Button>
         </div>
 
-        <div className="bg-white rounded-lg shadow">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Image</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Price</TableHead>
-                <TableHead>Stock</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Rating</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.length > 0 ? (
-                products.map((product) => (
-                  <TableRow key={product.id}>
-                    <TableCell>
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        className="w-12 h-12 object-cover rounded-md"
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{product.name}</TableCell>
-                    <TableCell>{product.category || product.categoryId}</TableCell>
-                    <TableCell>₹{product.price.toFixed(2)}</TableCell>
-                    <TableCell>
-                      <span className={product.stock && product.stock < 5 ? "text-amber-600 font-medium" : ""}>
-                        {product.stock || "N/A"}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        {product.isNew && (
-                          <span className="bg-blue-100 text-blue-600 text-xs font-medium px-2 py-0.5 rounded-full">
-                            New
-                          </span>
-                        )}
-                        {product.isSale && (
-                          <span className="bg-red-100 text-red-600 text-xs font-medium px-2 py-0.5 rounded-full">
-                            Sale
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>{"★".repeat(product.rating)}{"☆".repeat(5 - product.rating)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          asChild
-                        >
-                          <Link to={`/product/${product.id}`}>
-                            <Eye className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          className="text-blue-600 border-blue-200 hover:bg-blue-50"
-                          asChild
-                        >
-                          <Link to={`/admin/edit-product/${product.id}`}>
-                            <Edit className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          className="text-red-600 border-red-200 hover:bg-red-50"
-                          onClick={() => handleDeleteClick(product)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+        {loading ? (
+          <div className="text-center py-12">
+            <p className="text-gray-500">Loading products...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-12">
+            <p className="text-red-500">{error}</p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-lg shadow">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Image</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead>Stock</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Rating</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {products.length > 0 ? (
+                  products.map((product) => (
+                    <TableRow key={product.id}>
+                      <TableCell>
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="w-12 h-12 object-cover rounded-md"
+                        />
+                      </TableCell>
+                      <TableCell className="font-medium">{product.name}</TableCell>
+                      <TableCell>{product.category || product.categoryId}</TableCell>
+                      <TableCell>₹{product.price.toFixed(2)}</TableCell>
+                      <TableCell>
+                        <span className={product.stock && product.stock < 5 ? "text-amber-600 font-medium" : ""}>
+                          {product.stock || "N/A"}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-2">
+                          {product.isNew && (
+                            <span className="bg-blue-100 text-blue-600 text-xs font-medium px-2 py-0.5 rounded-full">
+                              New
+                            </span>
+                          )}
+                          {product.isSale && (
+                            <span className="bg-red-100 text-red-600 text-xs font-medium px-2 py-0.5 rounded-full">
+                              Sale
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>{"★".repeat(Math.floor(product.rating))}{"☆".repeat(5 - Math.floor(product.rating))}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            asChild
+                          >
+                            <Link to={`/product/${product.id}`}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                            asChild
+                          >
+                            <Link to={`/admin/edit-product/${product.id}`}>
+                              <Edit className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            className="text-red-600 border-red-200 hover:bg-red-50"
+                            onClick={() => handleDeleteClick(product)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-4">
+                      No products found. Add your first product by clicking the "Add New Product" button.
                     </TableCell>
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-4">
-                    No products found
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </div>
       
       {/* Delete Confirmation Dialog */}

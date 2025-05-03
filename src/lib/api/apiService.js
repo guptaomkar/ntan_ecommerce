@@ -163,10 +163,11 @@ export const userAPI = {
 // Product API Services
 export const productAPI = {
   // Get all products with filtering and pagination
-  getProducts: (keyword = '', category = '', page = 1, pageSize = 10) => {
+  getProducts: (keyword = '', category = '', page = 1, pageSize = 10, seller = '') => {
     let url = `/products?page=${page}&pageSize=${pageSize}`;
     if (keyword) url += `&keyword=${keyword}`;
     if (category) url += `&category=${category}`;
+    if (seller) url += `&seller=${seller}`;
     return api.get(url);
   },
 
