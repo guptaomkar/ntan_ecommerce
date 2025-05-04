@@ -107,7 +107,13 @@ const App = () => (
 const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
   const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
   
+  // Direct check for company owner email
+  const userEmail = localStorage.getItem('userEmail');
+  
   if (isLoggedIn) {
+    if (userEmail === 'owner@company.com') {
+      return <Navigate to="/company" />;
+    }
     if (isAdminUser()) {
       return <Navigate to="/admin" />;
     }
@@ -123,7 +129,13 @@ const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
 const LoginRedirect = () => {
   const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
   
+  // Direct check for company owner email
+  const userEmail = localStorage.getItem('userEmail');
+  
   if (isLoggedIn) {
+    if (userEmail === 'owner@company.com') {
+      return <Navigate to="/company" replace />;
+    }
     if (isAdminUser()) {
       return <Navigate to="/admin" replace />;
     }
@@ -140,7 +152,13 @@ const LoginRedirect = () => {
 const SignupRedirect = () => {
   const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
   
+  // Direct check for company owner email
+  const userEmail = localStorage.getItem('userEmail');
+  
   if (isLoggedIn) {
+    if (userEmail === 'owner@company.com') {
+      return <Navigate to="/company" replace />;
+    }
     if (isAdminUser()) {
       return <Navigate to="/admin" replace />;
     }

@@ -30,6 +30,13 @@ export const CompanyRoute = () => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // Check for hardcoded company owner email
+  const userEmail = localStorage.getItem('userEmail');
+  if (userEmail === 'owner@company.com') {
+    // Allow direct access for company owner
+    return <Outlet />;
+  }
+
   if (!isCompanyUser()) {
     // Redirect non-company users to home page
     return <Navigate to="/" replace />;

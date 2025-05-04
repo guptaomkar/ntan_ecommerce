@@ -156,6 +156,44 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const login = async (email: string, password: string): Promise<void> => {
     try {
+      // Special case for company owner credentials
+      if (email === 'owner@company.com' && password === 'company123') {
+        // Perform normal login to get user data from server
+        const response = await userAPI.login(email, password);
+        let userData: User = response.data;
+        
+        // Override user data with company role regardless of database settings
+        userData = {
+          ...userData,
+          isAdmin: true,
+          isCompany: true
+        };
+        
+        // Create and store session with company role
+        const session = createSession(userData);
+        localStorage.setItem('userSession', JSON.stringify(session));
+        
+        // Set additional flags for compatibility
+        localStorage.setItem('userInfo', JSON.stringify(userData));
+        localStorage.setItem('isLoggedIn', 'true');
+        localStorage.setItem('userName', userData.name);
+        localStorage.setItem('userEmail', userData.email);
+        localStorage.setItem('isAdmin', 'true');
+        localStorage.setItem('isCompany', 'true');
+        
+        // Update state with company role
+        setUser(userData);
+        setIsLoggedIn(true);
+        
+        // Setup token refresh if refresh token exists
+        if (userData.refreshToken) {
+          setupTokenRefresh(userData.refreshToken);
+        }
+        
+        return;
+      }
+      
+      // Normal login flow for other accounts
       const response = await userAPI.login(email, password);
       const userData: User = response.data;
       
@@ -202,6 +240,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const isCompanyUser = () => {
+    // Hardcoded company owner check
+    if (user && user.email === 'owner@company.com') {
+      return true;
+    }
     return user?.isCompany || false;
   };
 
