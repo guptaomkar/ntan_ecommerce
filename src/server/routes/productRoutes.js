@@ -1,6 +1,8 @@
 import express from 'express';
 import Product from '../models/productModel.js';
 import { protect, admin, company } from '../middleware/authMiddleware.js';
+import mongoose from 'mongoose';
+import Category from '../models/Category.js';
 
 const router = express.Router();
 
@@ -294,11 +296,150 @@ router.get('/category/:category', async (req, res) => {
 // GET /api/products/categories/all
 router.get('/categories/all', async (req, res) => {
   try {
-    const categories = await Product.distinct('category');
+    // Use the Category model to get all categories
+    const categories = await Category.find({}).sort({ name: 1 });
+    
+    // Log for debugging
+    console.log(`[Categories API] Found ${categories.length} categories`);
+    
     res.json(categories);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error("[Categories API] Error:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Create a new category (Company or Admin only)
+// POST /api/products/categories
+router.post('/categories', protect, async (req, res) => {
+  try {
+    // Only company or admin can create categories
+    if (!req.user.isCompany && !req.user.isAdmin) {
+      return res.status(403).json({ message: 'Not authorized to create categories' });
+    }
+
+    const { name, image, bannerImage } = req.body;
+    
+    if (!name) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+    
+    // Check if category already exists
+    const existingCategory = await Category.findOne({ 
+      name: { $regex: new RegExp(`^${name}$`, 'i') }
+    });
+    
+    if (existingCategory) {
+      return res.status(400).json({ message: 'Category already exists' });
+    }
+    
+    // Create slug from name
+    const slug = name.toLowerCase().replace(/\s+/g, '-');
+    
+    // Create new category
+    const category = new Category({
+      name,
+      slug,
+      image: image || "https://via.placeholder.com/800x800",
+      bannerImage: bannerImage || "https://via.placeholder.com/1470x600",
+      companyId: req.user._id,
+      isPublished: true
+    });
+    
+    const createdCategory = await category.save();
+    
+    // Log for debugging
+    console.log(`[Categories API] Created new category: ${name} (${createdCategory._id})`);
+    
+    res.status(201).json(createdCategory);
+  } catch (error) {
+    console.error("[Categories API] Create error:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Update category (Company or Admin only)
+// PUT /api/products/categories/:id
+router.put('/categories/:id', protect, async (req, res) => {
+  try {
+    // Only company or admin can update categories
+    if (!req.user.isCompany && !req.user.isAdmin) {
+      return res.status(403).json({ message: 'Not authorized to update categories' });
+    }
+    
+    const categoryId = req.params.id;
+    const { name, image, bannerImage, isPublished } = req.body;
+    
+    // Find category by ID
+    const category = await Category.findById(categoryId);
+    
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
+    
+    // Check if user is admin or category creator
+    if (!req.user.isAdmin && category.companyId && 
+        category.companyId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'Not authorized to update this category' });
+    }
+    
+    // Update category fields
+    if (name) {
+      category.name = name;
+      category.slug = name.toLowerCase().replace(/\s+/g, '-');
+    }
+    
+    if (image) category.image = image;
+    if (bannerImage) category.bannerImage = bannerImage;
+    if (isPublished !== undefined) category.isPublished = isPublished;
+    
+    category.updatedAt = Date.now();
+    
+    const updatedCategory = await category.save();
+    
+    // Log for debugging
+    console.log(`[Categories API] Updated category: ${updatedCategory.name} (${updatedCategory._id})`);
+    
+    res.json(updatedCategory);
+  } catch (error) {
+    console.error("[Categories API] Update error:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Delete category (Company or Admin only)
+// DELETE /api/products/categories/:id
+router.delete('/categories/:id', protect, async (req, res) => {
+  try {
+    // Only company or admin can delete categories
+    if (!req.user.isCompany && !req.user.isAdmin) {
+      return res.status(403).json({ message: 'Not authorized to delete categories' });
+    }
+    
+    const categoryId = req.params.id;
+    
+    // Find category by ID
+    const category = await Category.findById(categoryId);
+    
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
+    
+    // Check if user is admin or category creator
+    if (!req.user.isAdmin && category.companyId && 
+        category.companyId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'Not authorized to delete this category' });
+    }
+    
+    await category.deleteOne();
+    
+    // Log for debugging
+    console.log(`[Categories API] Deleted category: ${category.name} (${category._id})`);
+    
+    res.json({ message: 'Category removed' });
+  } catch (error) {
+    console.error("[Categories API] Delete error:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 });
 

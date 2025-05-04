@@ -1,13 +1,97 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { productAPI } from '@/lib/api/apiService';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
 
+// Category interface definition
 export interface Category {
   id: string;
   name: string;
   path: string;
   image: string;
   bannerImage: string;
+  companyId?: string; // Added to track which company created the category
 }
+
+// Define the API response interface
+interface ApiResponse<T> {
+  data: T;
+  message?: string;
+  error?: string;
+}
+
+// Create an API instance with authorization headers
+const createApiInstance = () => {
+  const api = axios.create({
+    baseURL: '/api',
+    headers: {
+      'Content-Type': 'application/json',
+    }
+  });
+
+  // Add authorization header to all requests
+  api.interceptors.request.use((config) => {
+    // Get token from localStorage
+    const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+    if (userInfo && userInfo.accessToken) {
+      config.headers.Authorization = `Bearer ${userInfo.accessToken}`;
+    }
+    return config;
+  }, (error) => {
+    return Promise.reject(error);
+  });
+
+  return api;
+};
+
+// Real API implementation using axios
+const productAPI = {
+  getAllCategories: (): Promise<ApiResponse<any[]>> => {
+    const api = createApiInstance();
+    return api.get('/products/categories/all')
+      .then(response => {
+        return { data: response.data };
+      })
+      .catch(error => {
+        console.error("Error fetching categories:", error);
+        throw error;
+      });
+  },
+  
+  createCategory: (categoryData: any): Promise<ApiResponse<any>> => {
+    const api = createApiInstance();
+    return api.post('/products/categories', categoryData)
+      .then(response => {
+        return { data: response.data };
+      })
+      .catch(error => {
+        console.error("Error creating category:", error);
+        throw error;
+      });
+  },
+  
+  updateCategory: (categoryId: string, categoryData: any): Promise<ApiResponse<any>> => {
+    const api = createApiInstance();
+    return api.put(`/products/categories/${categoryId}`, categoryData)
+      .then(response => {
+        return { data: response.data };
+      })
+      .catch(error => {
+        console.error("Error updating category:", error);
+        throw error;
+      });
+  },
+  
+  deleteCategory: (categoryId: string): Promise<ApiResponse<any>> => {
+    const api = createApiInstance();
+    return api.delete(`/products/categories/${categoryId}`)
+      .then(response => {
+        return { data: response.data };
+      })
+      .catch(error => {
+        console.error("Error deleting category:", error);
+        throw error;
+      });
+  }
+};
 
 interface CategoryContextType {
   categories: Category[];
@@ -16,6 +100,7 @@ interface CategoryContextType {
   updateCategory: (id: string, updatedCategory: Partial<Omit<Category, 'id'>>) => void;
   loading: boolean;
   error: string | null;
+  refreshCategories: () => Promise<void>;
 }
 
 const CategoryContext = createContext<CategoryContextType | undefined>(undefined);
@@ -64,38 +149,83 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [userInfo, setUserInfo] = useState<any>(null);
+  const [fetchTrigger, setFetchTrigger] = useState(0);
 
-  // Fetch categories from API
   useEffect(() => {
-    const fetchCategories = async () => {
-      setLoading(true);
+    // Load user info from localStorage
+    const userInfoStr = localStorage.getItem("userInfo");
+    if (userInfoStr) {
       try {
-        const response = await productAPI.getAllCategories();
-        if (response.data) {
-          // Transform API response to match our Category interface
-          const apiCategories = response.data.map((cat: any) => ({
-            id: cat._id || cat.id,
-            name: cat.name,
-            path: `/category/${cat.slug || cat._id || cat.id}`,
-            image: cat.image || "https://via.placeholder.com/800x800",
-            bannerImage: cat.bannerImage || "https://via.placeholder.com/1470x600"
-          }));
-          setCategories(apiCategories);
-          setError(null);
-        }
+        const parsedUserInfo = JSON.parse(userInfoStr);
+        setUserInfo(parsedUserInfo);
       } catch (err) {
-        console.error("Error fetching categories from API:", err);
-        setError("Failed to load categories");
-        
-        // Use fallback categories if API fails
-        setCategories(fallbackCategories);
-      } finally {
-        setLoading(false);
+        console.error("Error parsing user info:", err);
       }
-    };
-
-    fetchCategories();
+    }
   }, []);
+
+  // Function to fetch categories
+  const fetchCategories = useCallback(async () => {
+    setLoading(true);
+    try {
+      console.log('Fetching categories from API...');
+      const response = await productAPI.getAllCategories();
+      
+      if (response.data && Array.isArray(response.data)) {
+        console.log('Successfully fetched categories from API:', response.data);
+        
+        // Filter categories based on user role
+        let filteredCategories = response.data;
+        
+        // If this is a regular user (not company or admin), only show published categories
+        if (userInfo && !userInfo.isCompany && !userInfo.isAdmin) {
+          filteredCategories = response.data.filter((cat: any) => 
+            cat.isPublished !== false
+          );
+        }
+        
+        // Transform API response to match our Category interface
+        const apiCategories = filteredCategories.map((cat: any) => ({
+          id: cat._id || cat.id,
+          name: cat.name,
+          path: `/category/${cat.slug || cat._id || cat.id}`,
+          image: cat.image || "https://via.placeholder.com/800x800",
+          bannerImage: cat.bannerImage || "https://via.placeholder.com/1470x600",
+          companyId: cat.companyId || cat.userId
+        }));
+        
+        setCategories(apiCategories);
+        setError(null);
+      } else {
+        throw new Error('Invalid response format from API');
+      }
+    } catch (err: any) {
+      console.error("Error fetching categories from API:", err);
+      setError("Failed to load categories from API");
+      
+      // Only use fallback if we've never successfully loaded categories before
+      if (categories.length === 0) {
+        setCategories(fallbackCategories);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [userInfo]);
+
+  // Function to manually refresh categories
+  const refreshCategories = useCallback(async () => {
+    // Only trigger refresh if not already loading
+    if (!loading) {
+      setFetchTrigger(prev => prev + 1);
+    }
+    return Promise.resolve();
+  }, [loading]);
+
+  // Fetch categories on component mount, when userInfo changes, or when fetchTrigger changes
+  useEffect(() => {
+    fetchCategories();
+  }, [userInfo, fetchTrigger]);
 
   const addCategory = async (category: Omit<Category, 'id'>) => {
     try {
@@ -113,10 +243,14 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           name: category.name,
           path: `/category/${response.data.slug || response.data._id || response.data.id}`,
           image: category.image,
-          bannerImage: category.bannerImage
+          bannerImage: category.bannerImage,
+          companyId: userInfo?.id || userInfo?._id
         };
         
         setCategories(prev => [...prev, newCategory]);
+        
+        // Trigger refresh of categories from server
+        setFetchTrigger(prev => prev + 1);
       }
     } catch (error) {
       console.error("Error adding category:", error);
@@ -131,6 +265,9 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       
       // Update local state
       setCategories(prev => prev.filter(category => category.id !== id));
+      
+      // Trigger refresh of categories from server
+      setFetchTrigger(prev => prev + 1);
     } catch (error) {
       console.error("Error deleting category:", error);
       setError("Failed to delete category");
@@ -150,6 +287,9 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : category
         )
       );
+      
+      // Trigger refresh of categories from server
+      setFetchTrigger(prev => prev + 1);
     } catch (error) {
       console.error("Error updating category:", error);
       setError("Failed to update category");
@@ -162,7 +302,8 @@ export const CategoryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     deleteCategory,
     updateCategory,
     loading,
-    error
+    error,
+    refreshCategories
   };
 
   return (

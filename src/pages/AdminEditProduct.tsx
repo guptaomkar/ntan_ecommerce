@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCategories } from "@/contexts/CategoryContext";
-import ErrorToast from "@/components/ErrorToast";
+import { toast } from "sonner";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -77,7 +77,7 @@ const AdminEditProduct = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { categories } = useCategories();
+  const { categories, refreshCategories } = useCategories();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [productImages, setProductImages] = useState<ProductImage[]>([]);
   const [newImageUrl, setNewImageUrl] = useState("");
@@ -116,7 +116,25 @@ const AdminEditProduct = () => {
       specificationSections: [],
     },
   });
+  
+  // Helper to find category ID by name
+  const getCategoryIdByName = (categoryName: string): string => {
+    const category = categories.find(c => c.name === categoryName);
+    return category ? category.id : "";
+  };
 
+  // Refresh categories when component mounts, but don't do this on every render
+  useEffect(() => {
+    // Only refresh categories once when component mounts
+    const loadCategories = async () => {
+      console.log("AdminEditProduct: Refreshing categories from server");
+      await refreshCategories();
+    };
+    
+    loadCategories();
+    // Empty dependency array ensures this only runs once on mount
+  }, []);
+  
   // Check if user is admin
   useEffect(() => {
     // Get user data from localStorage
@@ -147,36 +165,38 @@ const AdminEditProduct = () => {
       navigate("/login");
     }
   }, [navigate]);
-
-  // Load product data
+  
+  // Load product data when component mounts or ID changes
   useEffect(() => {
     const loadProduct = async () => {
-      if (!id) return;
+      if (!id) {
+        setErrorTitle("Product Not Found");
+        setErrorMessage("No product ID provided.");
+        return;
+      }
       
       try {
-        // Get products from localStorage
-        const productsDataString = localStorage.getItem("productsData");
-        if (!productsDataString) {
-          setErrorMessage("Failed to load products data.");
-          return;
+        // Fetch product from API instead of localStorage
+        const response = await fetch(`/api/products/${id}`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch product: ${response.statusText}`);
         }
         
-        const productsData = JSON.parse(productsDataString);
-        const product = productsData.find((p: any) => p.id.toString() === id.toString());
+        const product = await response.json();
         
         if (!product) {
-          setErrorMessage("Product not found.");
-          navigate("/admin");
+          setErrorTitle("Product Not Found");
+          setErrorMessage(`Product with ID ${id} was not found.`);
           return;
         }
         
-        // Prepare initial form values from product
-        const formValues: ProductFormValues = {
-          name: product.name || "",
-          price: product.price || 0,
+        // Initialize form with product data
+        form.reset({
+          name: product.name,
+          price: product.price,
           originalPrice: product.originalPrice,
+          categoryId: product.categoryId || getCategoryIdByName(product.category),
           description: product.description || "",
-          categoryId: product.categoryId || getCategoryIdByName(product.category) || "",
           isSale: product.isSale || false,
           isNew: product.isNew || false,
           rating: product.rating || 5,
@@ -185,77 +205,69 @@ const AdminEditProduct = () => {
           variants: product.variants || [],
           stock: product.stock || 0,
           specificationSections: product.specificationSections || [],
-        };
+        });
         
-        // Reset form with loaded product data
-        form.reset(formValues);
+        // Setup product images
+        const productImageArray: ProductImage[] = [];
         
-        // Convert old specifications to new format if needed
-        if (!product.specificationSections && product.specifications && product.specifications.length > 0) {
-          // Create a default section with all specifications
-          const defaultSection = {
-            title: "General Specifications",
-            specifications: product.specifications
-          };
-          
-          form.setValue("specificationSections", [defaultSection]);
-        }
-        
-        // Load product images if available
-        if (product.variantImages) {
-          const loadedImages: ProductImage[] = [];
-          
-          // Process variantImages into our flattened format
-          Object.keys(product.variantImages).forEach(colorId => {
-            Object.keys(product.variantImages[colorId]).forEach(variantId => {
-              const imageUrls = product.variantImages[colorId][variantId];
-              if (Array.isArray(imageUrls) && imageUrls.length > 0) {
-                // Add each image to the array
-                imageUrls.forEach((url, index) => {
-                  loadedImages.push({
-                    url,
-                    isDefault: index === 0, // First image for this combo is default
-                    colorId,
-                    variantId
+        if (product.images && Array.isArray(product.images)) {
+          // Process image data
+          // First try to load the color-variant organized images
+          if (product.variantImages && Object.keys(product.variantImages).length > 0) {
+            // We have color and variant specific images
+            Object.keys(product.variantImages).forEach(color => {
+              Object.keys(product.variantImages[color]).forEach(variant => {
+                const images = product.variantImages[color][variant];
+                if (images && Array.isArray(images)) {
+                  images.forEach(img => {
+                    productImageArray.push({
+                      url: img,
+                      isDefault: img === product.image,
+                      colorId: color,
+                      variantId: variant
+                    });
                   });
-                });
-              }
+                }
+              });
             });
-          });
-          
-          setProductImages(loadedImages);
-        } else if (product.images && product.images.length > 0) {
-          // Handle legacy image format
-          const firstColor = formValues.colors[0] || "";
-          const firstVariant = formValues.variants[0] || "";
-          
-          if (firstColor && firstVariant) {
-            const loadedImages = product.images.map((url: string, index: number) => ({
-              url,
-              isDefault: index === (product.defaultImageIndex || 0),
-              colorId: firstColor,
-              variantId: firstVariant
-            }));
-            
-            setProductImages(loadedImages);
+          } else {
+            // Fallback to simple image list
+            product.images.forEach((img: string, index: number) => {
+              const isDefault = index === product.defaultImageIndex || img === product.image;
+              productImageArray.push({
+                url: img,
+                isDefault,
+                colorId: product.colors && product.colors.length > 0 ? product.colors[0] : "",
+                variantId: product.variants && product.variants.length > 0 ? product.variants[0] : ""
+              });
+            });
           }
+        } else if (product.image) {
+          // If there's only a single image
+          productImageArray.push({
+            url: product.image,
+            isDefault: true,
+            colorId: product.colors && product.colors.length > 0 ? product.colors[0] : "",
+            variantId: product.variants && product.variants.length > 0 ? product.variants[0] : ""
+          });
         }
         
+        setProductImages(productImageArray);
         setProductLoaded(true);
-      } catch (error) {
-        console.error("Error loading product:", error);
-        setErrorMessage("Failed to load product data. Please try again.");
+      } catch (err) {
+        console.error("Error loading product:", err);
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to load product details. Please try again.",
+        });
       }
     };
     
-    loadProduct();
-  }, [id, toast, navigate, form]);
-  
-  // Helper to find category ID by name
-  const getCategoryIdByName = (categoryName: string): string => {
-    const category = categories.find(c => c.name === categoryName);
-    return category ? category.id : "";
-  };
+    if (categories.length > 0) {
+      loadProduct();
+    }
+  }, [id, form, categories, getCategoryIdByName]);
 
   // Add a color to the product
   const handleAddColor = () => {
@@ -464,11 +476,15 @@ const AdminEditProduct = () => {
   const onSubmit = (data: ProductFormValues) => {
     // Validate that at least one image is provided
     if (productImages.length === 0) {
-      setErrorMessage("At least one product image is required");
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "At least one product image is required"
+      });
       return;
     }
     
-    // Check if each color-variant combination has at least one image
+    // Check that each color-variant combination has at least one image
     const colorVariantCombos = [];
     for (const color of data.colors) {
       for (const variant of data.variants) {
@@ -481,131 +497,138 @@ const AdminEditProduct = () => {
     );
     
     if (missingImageCombos.length > 0) {
-      setErrorMessage(`Missing images for some color-variant combinations. Please add images for all combinations.`);
+      const missingCombo = missingImageCombos[0];
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: `Missing image for ${missingCombo.color} - ${missingCombo.variant}`
+      });
       return;
     }
     
-    setIsSubmitting(true);
-    
-    try {
-      // Get existing products from localStorage
-      const productsString = localStorage.getItem("productsData");
-      const allProducts = productsString ? JSON.parse(productsString) : [];
+    // Refresh categories to ensure we have the most up-to-date list
+    refreshCategories().then(() => {
+      setIsSubmitting(true);
       
-      // Find the product to update
-      const productIndex = allProducts.findIndex((p: any) => p.id.toString() === id?.toString());
-      
-      if (productIndex === -1) {
-        throw new Error("Product not found.");
-      }
-      
-      // Find the category name from the selected category ID
-      const selectedCategory = categories.find(cat => cat.id === data.categoryId);
-      const categoryName = selectedCategory ? selectedCategory.name : data.categoryId;
-      
-      // Group images by color and variant
-      const groupedImages: Record<string, Record<string, string[]>> = {};
-      data.colors.forEach(color => {
-        groupedImages[color] = {};
-        data.variants.forEach(variant => {
-          const images = productImages
-            .filter(img => img.colorId === color && img.variantId === variant)
-            .map(img => img.url);
-          groupedImages[color][variant] = images;
-        });
-      });
-      
-      // Find a default image
-      const defaultImage = productImages.find(img => img.isDefault)?.url || productImages[0].url;
-      
-      // Create the updated product object
-      const updatedProduct = {
-        ...allProducts[productIndex],
-        id: id,
-        name: data.name,
-        price: data.price,
-        ...(data.originalPrice && { originalPrice: data.originalPrice }),
-        image: defaultImage, // Main image (for backward compatibility)
-        images: productImages.map(img => img.url), // All product images
-        defaultImageIndex: productImages.findIndex(img => img.isDefault), // Index of default image
-        category: categoryName, // Use category name instead of ID for consistency
-        categoryId: data.categoryId, // Store original category ID for editing
-        description: data.description || "",
-        isSale: data.isSale,
-        isNew: data.isNew,
-        rating: data.rating,
-        inStock: true, // Add inStock property for proper filtering
-        stock: data.stock,
-        // New properties
-        colors: data.colors,
-        variantType: data.variantType,
-        variants: data.variants,
-        variantImages: groupedImages,
-        // Remove old specifications
-        specifications: undefined, 
-        // Add new specification sections
-        specificationSections: data.specificationSections || [],
-      };
-      
-      // Update the product in the array
-      allProducts[productIndex] = updatedProduct;
-      
-      // Save all products back to localStorage
-      localStorage.setItem("productsData", JSON.stringify(allProducts));
-      
-      // Update products by category
-      const productsByCategoryString = localStorage.getItem("products");
-      if (productsByCategoryString) {
-        const productsByCategory = JSON.parse(productsByCategoryString);
+      try {
+        // Get existing products from localStorage
+        const productsString = localStorage.getItem("productsData");
+        const allProducts = productsString ? JSON.parse(productsString) : [];
         
-        // Find product in each category and update or remove it
-        Object.keys(productsByCategory).forEach(catName => {
-          const catProducts = productsByCategory[catName];
-          const prodIndex = catProducts.findIndex((p: any) => p.id.toString() === id?.toString());
-          
-          if (prodIndex !== -1) {
-            // If product is in this category but category has changed, remove it
-            if (catName !== categoryName) {
-              productsByCategory[catName].splice(prodIndex, 1);
-            } else {
-              // Update it in the current category
-              productsByCategory[catName][prodIndex] = updatedProduct;
-            }
+        // Find the product to update
+        const productIndex = allProducts.findIndex((p: any) => p.id.toString() === id?.toString());
+        
+        if (productIndex === -1) {
+          throw new Error("Product not found.");
+        }
+        
+        // Find the category name from the selected category ID
+        const selectedCategory = categories.find(cat => cat.id === data.categoryId);
+        const categoryName = selectedCategory ? selectedCategory.name : data.categoryId;
+        
+        // Group images by color and variant
+        const groupedImages: Record<string, Record<string, string[]>> = {};
+        data.colors.forEach(color => {
+          groupedImages[color] = {};
+          data.variants.forEach(variant => {
+            const images = productImages
+              .filter(img => img.colorId === color && img.variantId === variant)
+              .map(img => img.url);
+            groupedImages[color][variant] = images;
+          });
+        });
+        
+        // Find a default image
+        const defaultImage = productImages.find(img => img.isDefault)?.url || productImages[0].url;
+        
+        // Create the updated product object
+        const updatedProduct = {
+          ...allProducts[productIndex],
+          id: id,
+          name: data.name,
+          price: data.price,
+          ...(data.originalPrice && { originalPrice: data.originalPrice }),
+          image: defaultImage, // Main image (for backward compatibility)
+          images: productImages.map(img => img.url), // All product images
+          defaultImageIndex: productImages.findIndex(img => img.isDefault), // Index of default image
+          category: categoryName, // Use category name instead of ID for consistency
+          categoryId: data.categoryId, // Store original category ID for editing
+          description: data.description || "",
+          isSale: data.isSale,
+          isNew: data.isNew,
+          rating: data.rating,
+          inStock: true, // Add inStock property for proper filtering
+          stock: data.stock,
+          // New properties
+          colors: data.colors,
+          variantType: data.variantType,
+          variants: data.variants,
+          variantImages: groupedImages,
+          // Remove old specifications
+          specifications: undefined, 
+          // Add new specification sections
+          specificationSections: data.specificationSections || [],
+        };
+        
+        // Update the product in the array
+        allProducts[productIndex] = updatedProduct;
+        
+        // Save all products back to localStorage
+        localStorage.setItem("productsData", JSON.stringify(allProducts));
+        
+        // Update products by category
+        const productsByCategoryString = localStorage.getItem("products");
+        let productsByCategory = {};
+        
+        try {
+          if (productsByCategoryString) {
+            productsByCategory = JSON.parse(productsByCategoryString);
           }
-        });
+        } catch (error) {
+          console.error("Error parsing products by category from localStorage:", error);
+        }
         
-        // If the product category changed, make sure to add it to the new category
+        // Ensure the category exists in the products by category object
         if (!productsByCategory[categoryName]) {
           productsByCategory[categoryName] = [];
         }
         
-        // Check if the product exists in the new category
-        const existsInNewCategory = productsByCategory[categoryName].some(
+        // Find if product already exists in this category
+        const productInCategoryIndex = productsByCategory[categoryName].findIndex(
           (p: any) => p.id.toString() === id?.toString()
         );
         
-        if (!existsInNewCategory) {
+        if (productInCategoryIndex >= 0) {
+          // Update product
+          productsByCategory[categoryName][productInCategoryIndex] = updatedProduct;
+        } else {
+          // Add product to category
           productsByCategory[categoryName].push(updatedProduct);
         }
         
+        // Save back to localStorage
         localStorage.setItem("products", JSON.stringify(productsByCategory));
+        
+        toast({
+          title: "Success!",
+          description: `${data.name} has been updated in the ${categoryName} category.`,
+        });
+        
+        // Navigate back to admin page
+        setTimeout(() => {
+          navigate("/admin");
+        }, 2000);
+      } catch (error) {
+        console.error("Error updating product:", error);
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to update product. Please try again."
+        });
+      } finally {
+        setIsSubmitting(false);
       }
-      
-      toast({
-        title: "Success!",
-        description: `${data.name} has been updated successfully.`,
-      });
-      
-      // Navigate back to admin products page
-      setTimeout(() => {
-        navigate("/admin");
-      }, 2000);
-    } catch (error) {
-      console.error("Error updating product:", error);
-      setErrorMessage("Failed to update product. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
   // If the product hasn't loaded yet, show a loading message
@@ -628,16 +651,31 @@ const AdminEditProduct = () => {
     return form.getValues("specificationSections") || [];
   }
 
+  // Check if there's an error message to display
+  if (errorMessage) {
+    return (
+      <div className="flex justify-center items-center h-screen">
+        <div className="bg-white p-8 rounded-lg shadow-lg max-w-md w-full">
+          <h2 className="text-xl font-bold text-red-600 mb-4">{errorTitle}</h2>
+          <p className="mb-6">{errorMessage}</p>
+          <Button 
+            onClick={() => {
+              setErrorMessage("");
+              if (errorTitle === "Product Not Found") {
+                navigate("/admin"); 
+              }
+            }}
+          >
+            {errorTitle === "Product Not Found" ? "Go Back to Admin" : "Try Again"}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <Navbar />
-      {/* Add the ErrorToast component to handle errors */}
-      <ErrorToast 
-        title={errorTitle} 
-        message={errorMessage} 
-        onClose={() => setErrorMessage("")} 
-      />
-      
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-2xl mx-auto">
           <div className="mb-8 flex items-center justify-center">

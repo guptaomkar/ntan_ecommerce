@@ -202,6 +202,18 @@ export const productAPI = {
   // Get all categories
   getAllCategories: () => 
     api.get('/products/categories/all'),
+    
+  // Create category (admin/company only)
+  createCategory: (categoryData) => 
+    api.post('/products/categories', categoryData),
+    
+  // Update category (admin/company only)
+  updateCategory: (categoryId, categoryData) => 
+    api.put(`/products/categories/${categoryId}`, categoryData),
+    
+  // Delete category (admin/company only)
+  deleteCategory: (categoryId) => 
+    api.delete(`/products/categories/${categoryId}`),
 };
 
 // Order API Services

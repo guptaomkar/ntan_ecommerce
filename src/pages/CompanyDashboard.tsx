@@ -790,7 +790,7 @@ const CompanyDashboard = () => {
                         </TableHeader>
                         <TableBody>
                           {approvedAdmins.map((admin) => (
-                            <Fragment key={admin._id}>
+                            <React.Fragment key={admin._id}>
                               <TableRow>
                                 <TableCell className="font-medium">{admin.name}</TableCell>
                                 <TableCell>{admin.email}</TableCell>
@@ -864,7 +864,7 @@ const CompanyDashboard = () => {
                                   </TableCell>
                                 </TableRow>
                               )}
-                            </Fragment>
+                            </React.Fragment>
                           ))}
                         </TableBody>
                       </Table>
