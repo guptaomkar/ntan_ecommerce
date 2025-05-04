@@ -281,6 +281,32 @@ export const notificationAPI = {
     api.post('/notifications/order', { orderId, status, message })
 };
 
+// Admin Request API Services
+export const adminRequestAPI = {
+  // Create a new admin request
+  createRequest: (companyInfo) => 
+    api.post('/admin-requests', { companyInfo }),
+    
+  // Get all admin requests (admin/company only)
+  getAllRequests: (status = '', page = 1, pageSize = 10) => {
+    let url = `/admin-requests?page=${page}&pageSize=${pageSize}`;
+    if (status) url += `&status=${status}`;
+    return api.get(url);
+  },
+    
+  // Get user's admin requests
+  getMyRequests: () => 
+    api.get('/admin-requests/my-requests'),
+    
+  // Approve admin request (admin/company only)
+  approveRequest: (requestId, tag = 'New Seller') => 
+    api.put(`/admin-requests/${requestId}/approve`, { tag }),
+    
+  // Reject admin request (admin/company only)
+  rejectRequest: (requestId) => 
+    api.put(`/admin-requests/${requestId}/reject`),
+};
+
 // Address API Services
 export const addressAPI = {
   // Get all addresses for logged in user

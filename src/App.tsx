@@ -9,7 +9,7 @@ import { WishlistProvider } from "./hooks/use-wishlist";
 import { NotificationsProvider } from "./hooks/use-notifications";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./contexts/AuthContext";
-import { AdminRoute, UserRoute, ProtectedRoute, CompanyRoute } from "./components/ProtectedRoutes";
+import { AdminRoute, UserRoute, ProtectedRoute, CompanyRoute, AdminPendingRoute } from "./components/ProtectedRoutes";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
@@ -34,6 +34,8 @@ import Addresses from "./pages/account/Addresses";
 import PanCard from "./pages/account/PanCard";
 import Notifications from "./pages/account/Notifications";
 import WriteReview from "./pages/account/WriteReview";
+import AdminPendingPage from "./pages/AdminPendingPage";
+import { useState, useEffect } from "react";
 
 const queryClient = new QueryClient();
 
@@ -58,6 +60,11 @@ const App = () => (
                     <Route path="/product/:id" element={<UserTypeRedirect fallback={<ProductDetail />} />} />
                     <Route path="/category/:categoryId" element={<UserTypeRedirect fallback={<CategoryPage />} />} />
                     <Route path="/search" element={<UserTypeRedirect fallback={<SearchResults />} />} />
+                    
+                    {/* Admin pending route - only for users with pending admin requests */}
+                    <Route element={<AdminPendingRoute />}>
+                      <Route path="/admin-pending" element={<AdminPendingPage />} />
+                    </Route>
                     
                     {/* Admin-only routes */}
                     <Route element={<AdminRoute />}>
@@ -105,12 +112,39 @@ const App = () => (
 
 // Component to redirect users based on their type when trying to access public pages
 const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
-  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
+  const { isLoggedIn, isAdminUser, isCompanyUser, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
+  const [isChecking, setIsChecking] = useState(true);
+  
+  useEffect(() => {
+    const checkStatus = async () => {
+      if (isLoggedIn) {
+        try {
+          await checkAdminRequestStatus();
+        } catch (err) {
+          console.error('Error checking admin request status:', err);
+        }
+      }
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [isLoggedIn, checkAdminRequestStatus]);
+  
+  if (isChecking) {
+    // Show nothing while checking (or add a loading spinner)
+    return null;
+  }
   
   // Direct check for company owner email
   const userEmail = localStorage.getItem('userEmail');
   
   if (isLoggedIn) {
+    // Check for pending admin request first
+    if (hasPendingAdminRequest) {
+      return <Navigate to="/admin-pending" />;
+    }
+    
+    // Then check for special user types
     if (userEmail === 'owner@company.com') {
       return <Navigate to="/company" />;
     }
@@ -127,12 +161,39 @@ const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
 
 // Component to redirect logged in users away from login page
 const LoginRedirect = () => {
-  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
+  const { isLoggedIn, isAdminUser, isCompanyUser, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
+  const [isChecking, setIsChecking] = useState(true);
+  
+  useEffect(() => {
+    const checkStatus = async () => {
+      if (isLoggedIn) {
+        try {
+          await checkAdminRequestStatus();
+        } catch (err) {
+          console.error('Error checking admin request status on login redirect:', err);
+        }
+      }
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [isLoggedIn, checkAdminRequestStatus]);
+  
+  if (isChecking) {
+    // Show nothing while checking
+    return null;
+  }
   
   // Direct check for company owner email
   const userEmail = localStorage.getItem('userEmail');
   
   if (isLoggedIn) {
+    // Check for pending admin request first
+    if (hasPendingAdminRequest) {
+      return <Navigate to="/admin-pending" replace />;
+    }
+    
+    // Then check for special user types
     if (userEmail === 'owner@company.com') {
       return <Navigate to="/company" replace />;
     }
@@ -150,12 +211,39 @@ const LoginRedirect = () => {
 
 // Component to redirect logged in users away from signup page
 const SignupRedirect = () => {
-  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
+  const { isLoggedIn, isAdminUser, isCompanyUser, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
+  const [isChecking, setIsChecking] = useState(true);
+  
+  useEffect(() => {
+    const checkStatus = async () => {
+      if (isLoggedIn) {
+        try {
+          await checkAdminRequestStatus();
+        } catch (err) {
+          console.error('Error checking admin request status on signup redirect:', err);
+        }
+      }
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [isLoggedIn, checkAdminRequestStatus]);
+  
+  if (isChecking) {
+    // Show nothing while checking
+    return null;
+  }
   
   // Direct check for company owner email
   const userEmail = localStorage.getItem('userEmail');
   
   if (isLoggedIn) {
+    // Check for pending admin request first
+    if (hasPendingAdminRequest) {
+      return <Navigate to="/admin-pending" replace />;
+    }
+    
+    // Then check for special user types
     if (userEmail === 'owner@company.com') {
       return <Navigate to="/company" replace />;
     }

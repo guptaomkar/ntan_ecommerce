@@ -26,6 +26,28 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import axios from 'axios';
+
+// Create a simple inline implementation of the required API methods
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Simple inline implementation of adminRequestAPI
+const adminRequestAPI = {
+  getAllRequests: (status = '', page = 1, pageSize = 10) => {
+    let url = `/admin-requests?page=${page}&pageSize=${pageSize}`;
+    if (status) url += `&status=${status}`;
+    return api.get(url);
+  },
+  approveRequest: (requestId, tag = 'New Seller') => 
+    api.put(`/admin-requests/${requestId}/approve`, { tag }),
+  rejectRequest: (requestId) => 
+    api.put(`/admin-requests/${requestId}/reject`),
+};
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'];
 
@@ -42,6 +64,9 @@ const CompanyDashboard = () => {
   });
   
   const [pendingAdmins, setPendingAdmins] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
   const [metrics, setMetrics] = useState({
     totalRevenue: 0,
     totalOrders: 0,
@@ -53,62 +78,8 @@ const CompanyDashboard = () => {
   const [productsByCategory, setProductsByCategory] = useState<any[]>([]);
   
   useEffect(() => {
-    // Load pending admin requests
-    const storedAdmins = localStorage.getItem('pendingAdminRequests');
-    if (storedAdmins) {
-      try {
-        const parsedAdmins = JSON.parse(storedAdmins);
-        setPendingAdmins(parsedAdmins);
-      } catch (e) {
-        console.error("Error parsing admin requests:", e);
-        setPendingAdmins([]);
-      }
-    } else {
-      // Create demo data if none exists
-      const demoAdmins = [
-        { 
-          id: "adm1", 
-          name: "John's Electronics", 
-          email: "john@electronics.com", 
-          status: "pending", 
-          createdAt: new Date(Date.now() - 3600000 * 24 * 3).toISOString(),
-          companyInfo: {
-            description: "Electronics and gadgets store with over 10 years of experience",
-            address: "123 Tech Street, Silicon Valley, CA",
-            phone: "555-123-4567",
-            website: "www.johnselectronics.com"
-          }
-        },
-        { 
-          id: "adm2", 
-          name: "Fashion Trends", 
-          email: "contact@fashiontrends.com", 
-          status: "pending", 
-          createdAt: new Date(Date.now() - 3600000 * 24 * 5).toISOString(),
-          companyInfo: {
-            description: "Premium clothing and accessory retailer",
-            address: "456 Fashion Avenue, New York, NY",
-            phone: "555-987-6543",
-            website: "www.fashiontrends.com"
-          }
-        },
-        { 
-          id: "adm3", 
-          name: "Home Decor Plus", 
-          email: "sales@homedecorplus.com", 
-          status: "pending", 
-          createdAt: new Date(Date.now() - 3600000 * 24 * 1).toISOString(),
-          companyInfo: {
-            description: "Quality home decoration items and furnishings",
-            address: "789 Interior Lane, Chicago, IL",
-            phone: "555-456-7890",
-            website: "www.homedecorplus.com"
-          }
-        }
-      ];
-      localStorage.setItem('pendingAdminRequests', JSON.stringify(demoAdmins));
-      setPendingAdmins(demoAdmins);
-    }
+    // Load pending admin requests from database
+    fetchPendingAdminRequests();
     
     // Calculate metrics
     calculateMetrics();
@@ -116,6 +87,41 @@ const CompanyDashboard = () => {
     // Generate product by category data
     generateProductsByCategoryData();
   }, []);
+  
+  const fetchPendingAdminRequests = async () => {
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      // Get user session from localStorage for the token
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
+      }
+      
+      if (!accessToken) {
+        throw new Error('No authorization token available');
+      }
+      
+      const response = await api.get('/admin-requests?status=pending', {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`
+        }
+      });
+      
+      setPendingAdmins(response.data.requests || []);
+    } catch (err) {
+      console.error("Error fetching admin requests:", err);
+      setError("Failed to load admin requests. Please try again.");
+      // Fallback to empty array if API request fails
+      setPendingAdmins([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
   
   const calculateMetrics = () => {
     // Get all orders
@@ -145,15 +151,55 @@ const CompanyDashboard = () => {
     const totalOrders = orders.length;
     const totalProducts = products.length;
     
-    // Simulate active user count
-    const activeUsers = Math.floor(Math.random() * 100) + 50;
-    
+    // Set initial metrics with placeholder for activeUsers
     setMetrics({
       totalRevenue,
       totalOrders,
       totalProducts,
-      activeUsers
+      activeUsers: 0
     });
+    
+    // Fetch active users count from database
+    const fetchActiveUsers = async () => {
+      try {
+        // Get user session from localStorage
+        const userSessionString = localStorage.getItem('userSession');
+        
+        if (!userSessionString) {
+          console.error('No user session found');
+          return;
+        }
+        
+        const userSession = JSON.parse(userSessionString);
+        const accessToken = userSession?.user?.accessToken;
+        
+        if (!accessToken) {
+          console.error('No access token found in user session');
+          return;
+        }
+        
+        const response = await fetch('/api/users/count', {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          // Update metrics with actual user count
+          setMetrics(prevMetrics => ({
+            ...prevMetrics,
+            activeUsers: data.count
+          }));
+        } else {
+          console.error('Failed to fetch user count:', await response.text());
+        }
+      } catch (error) {
+        console.error('Error fetching user count:', error);
+      }
+    };
+    
+    fetchActiveUsers();
   };
   
   const generateProductsByCategoryData = () => {
@@ -263,65 +309,79 @@ const CompanyDashboard = () => {
     }
   };
   
-  const approveAdmin = (adminId: string, isBestSeller: boolean) => {
-    const updatedAdmins = pendingAdmins.map(admin => {
-      if (admin.id === adminId) {
-        return {
-          ...admin,
-          status: 'approved',
-          tag: isBestSeller ? 'Best Seller' : 'New Seller',
-          approvedAt: new Date().toISOString()
-        };
-      }
-      return admin;
-    });
+  const approveAdmin = async (adminId: string, isBestSeller: boolean) => {
+    setIsLoading(true);
     
-    setPendingAdmins(updatedAdmins);
-    localStorage.setItem('pendingAdminRequests', JSON.stringify(updatedAdmins));
-    toast.success("Admin approved successfully");
-    
-    // Add to approved admins list too
-    const approvedAdminsStr = localStorage.getItem('approvedAdmins') || '[]';
-    let approvedAdmins = [];
     try {
-      approvedAdmins = JSON.parse(approvedAdminsStr);
-    } catch (e) {
-      approvedAdmins = [];
-    }
-    
-    const adminToApprove = pendingAdmins.find(admin => admin.id === adminId);
-    if (adminToApprove) {
-      approvedAdmins.push({
-        ...adminToApprove,
-        status: 'approved',
-        tag: isBestSeller ? 'Best Seller' : 'New Seller',
-        approvedAt: new Date().toISOString()
-      });
-      localStorage.setItem('approvedAdmins', JSON.stringify(approvedAdmins));
-    }
-  };
-  
-  const rejectAdmin = (adminId: string) => {
-    const updatedAdmins = pendingAdmins.map(admin => {
-      if (admin.id === adminId) {
-        return {
-          ...admin,
-          status: 'rejected',
-          rejectedAt: new Date().toISOString()
-        };
+      // Get token from session
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
       }
-      return admin;
-    });
-    
-    setPendingAdmins(updatedAdmins);
-    localStorage.setItem('pendingAdminRequests', JSON.stringify(updatedAdmins));
-    toast.success("Admin request rejected");
+      
+      if (!accessToken) {
+        throw new Error('No authorization token available');
+      }
+      
+      const tag = isBestSeller ? 'Best Seller' : 'New Seller';
+      await api.put(`/admin-requests/${adminId}/approve`, { tag }, {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`
+        }
+      });
+      
+      // Update local state to reflect the change
+      setPendingAdmins(prev => prev.filter(admin => admin._id !== adminId));
+      
+      toast.success("Admin approved successfully");
+    } catch (err) {
+      console.error("Error approving admin request:", err);
+      toast.error("Failed to approve admin. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
   
-  // Filter only pending admins for display
-  const pendingAdminRequests = useMemo(() => {
-    return pendingAdmins.filter(admin => admin.status === 'pending');
-  }, [pendingAdmins]);
+  const rejectAdmin = async (adminId: string) => {
+    setIsLoading(true);
+    
+    try {
+      // Get token from session
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
+      }
+      
+      if (!accessToken) {
+        throw new Error('No authorization token available');
+      }
+      
+      await api.put(`/admin-requests/${adminId}/reject`, {}, {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`
+        }
+      });
+      
+      // Update local state to reflect the change
+      setPendingAdmins(prev => prev.filter(admin => admin._id !== adminId));
+      
+      toast.success("Admin request rejected");
+    } catch (err) {
+      console.error("Error rejecting admin request:", err);
+      toast.error("Failed to reject admin. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
+  // Use the pendingAdmins state directly since we're now fetching only pending requests from the API
+  const pendingAdminRequests = pendingAdmins;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -373,13 +433,13 @@ const CompanyDashboard = () => {
             
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Active Users</CardTitle>
+                <CardTitle className="text-sm font-medium">Total Users</CardTitle>
                 <Users className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{metrics.activeUsers}</div>
                 <p className="text-xs text-muted-foreground">
-                  Currently active on platform
+                  Total registered users in database
                 </p>
               </CardContent>
             </Card>

@@ -1,18 +1,73 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEffect, useState } from 'react';
 
 // AdminRoute: Only accessible by admin users
 export const AdminRoute = () => {
-  const { isLoggedIn, isAdminUser } = useAuth();
+  const { isLoggedIn, isAdminUser, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
   const location = useLocation();
+  const [isChecking, setIsChecking] = useState(true);
 
+  useEffect(() => {
+    const checkStatus = async () => {
+      await checkAdminRequestStatus();
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [checkAdminRequestStatus]);
+
+  if (isChecking) {
+    // Show nothing while checking (or add a loading spinner)
+    return null;
+  }
+  
   if (!isLoggedIn) {
     // Redirect to login if not logged in
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
+  
+  if (hasPendingAdminRequest) {
+    // Redirect to pending admin page if request is pending
+    return <Navigate to="/admin-pending" replace />;
+  }
 
   if (!isAdminUser()) {
     // Redirect non-admin users to home page
+    return <Navigate to="/" replace />;
+  }
+
+  // Render the child routes
+  return <Outlet />;
+};
+
+// AdminPendingRoute: Route for users with pending admin requests
+export const AdminPendingRoute = () => {
+  const { isLoggedIn, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
+  const location = useLocation();
+  const [isChecking, setIsChecking] = useState(true);
+
+  useEffect(() => {
+    const checkStatus = async () => {
+      await checkAdminRequestStatus();
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [checkAdminRequestStatus]);
+
+  if (isChecking) {
+    // Show nothing while checking (or add a loading spinner)
+    return null;
+  }
+  
+  if (!isLoggedIn) {
+    // Redirect to login if not logged in
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  
+  if (!hasPendingAdminRequest) {
+    // Redirect to home if no pending request
     return <Navigate to="/" replace />;
   }
 
@@ -74,12 +129,35 @@ export const UserRoute = () => {
 
 // ProtectedRoute: Only accessible by any logged-in user
 export const ProtectedRoute = () => {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, hasPendingAdminRequest, checkAdminRequestStatus } = useAuth();
   const location = useLocation();
+  const [isChecking, setIsChecking] = useState(true);
 
+  useEffect(() => {
+    const checkStatus = async () => {
+      await checkAdminRequestStatus();
+      setIsChecking(false);
+    };
+    
+    checkStatus();
+  }, [checkAdminRequestStatus]);
+
+  if (isChecking) {
+    // Show nothing while checking (or add a loading spinner)
+    return null;
+  }
+  
   if (!isLoggedIn) {
     // Redirect to login if not logged in
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // If user has a pending admin request, redirect to the pending page
+  if (hasPendingAdminRequest) {
+    // Only redirect if not already on the admin-pending page
+    if (location.pathname !== '/admin-pending') {
+      return <Navigate to="/admin-pending" replace />;
+    }
   }
 
   // Render the child routes

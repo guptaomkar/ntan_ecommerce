@@ -30,7 +30,7 @@ const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
-  const { login } = useAuth();
+  const { login, checkAdminRequestStatus } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   
   // Get the redirect path from location state or default to home
@@ -66,6 +66,15 @@ const Login = () => {
         title: "Success!",
         description: "You have been logged in successfully.",
       });
+      
+      // Check if user has pending admin request
+      const hasPendingRequest = await checkAdminRequestStatus();
+      
+      if (hasPendingRequest) {
+        // Redirect to admin pending page if there's a pending request
+        navigate("/admin-pending");
+        return;
+      }
       
       // Check if user is an admin and redirect accordingly
       const isAdmin = localStorage.getItem("isAdmin") === "true";

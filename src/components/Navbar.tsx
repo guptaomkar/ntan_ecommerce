@@ -21,7 +21,7 @@ import logo_ntan from "./logo_ntan.png"
 
 
 const Navbar = () => {
-  const { user, isLoggedIn, isAdminUser, logout } = useAuth();
+  const { user, isLoggedIn, isAdminUser, logout, hasPendingAdminRequest } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
@@ -193,8 +193,8 @@ const Navbar = () => {
             <img src={logo_ntan} alt="ntan" className="h-16" />
           </Link>
           
-          {/* Search Bar - hide for admin users */}
-          {!isAdminUser() && (
+          {/* Search Bar - hide for admin users and users with pending admin requests */}
+          {!isAdminUser() && !hasPendingAdminRequest && (
           <div className="flex-1 mx-4 search-container relative">
             <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md mx-auto">
               <Input
@@ -265,8 +265,8 @@ const Navbar = () => {
           
           {/* Right Side Navigation */}
           <div className="flex items-center space-x-4 ml-auto">
-            {/* Become a Seller Button - hide for admin users and show only for logged in users */}
-            {isLoggedIn && !isAdminUser() && (
+            {/* Become a Seller Button - hide for admin users, users with pending admin requests, and show only for logged in users */}
+            {isLoggedIn && !isAdminUser() && !hasPendingAdminRequest && (
             <Button 
               variant="outline" 
               size="sm" 
@@ -284,7 +284,8 @@ const Navbar = () => {
               onOpenChange={setSellerModalOpen} 
             />
             
-            {/* Notifications Bell */}
+            {/* Notifications Bell - hide for users with pending admin requests */}
+            {!hasPendingAdminRequest && (
             <Link to={isAdminUser() ? "/admin/orders" : "/account/notifications"} className="text-gray-700 hover:text-joy-red relative">
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
@@ -293,6 +294,7 @@ const Navbar = () => {
                 </Badge>
               )}
             </Link>
+            )}
 
             {/* Profile Button */}
             {isLoggedIn ? (
@@ -334,8 +336,8 @@ const Navbar = () => {
               </Button>
             )}
             
-            {/* Cart Button - hide for admin users */}
-            {!isAdminUser() && (
+            {/* Cart Button - hide for admin users and users with pending admin requests */}
+            {!isAdminUser() && !hasPendingAdminRequest && (
             <Link to="/cart" className="text-gray-700 hover:text-joy-red relative">
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (

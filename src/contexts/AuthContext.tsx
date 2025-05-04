@@ -1,5 +1,29 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { userAPI } from '../lib/api/apiService';
+import axios from 'axios';
+
+// Create a simple inline implementation of the required API methods
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Simple inline implementation of userAPI
+const userAPI = {
+  login: (email: string, password: string) => 
+    api.post('/users/login', { email, password }),
+  refreshToken: (refreshToken: string) =>
+    api.post('/users/refresh-token', { refreshToken }),
+};
+
+// Simple inline implementation of adminRequestAPI
+const adminRequestAPI = {
+  createRequest: (companyInfo: any) => 
+    api.post('/admin-requests', { companyInfo }),
+  getMyRequests: () => 
+    api.get('/admin-requests/my-requests'),
+};
 
 // Define types
 type User = {
@@ -17,6 +41,18 @@ type AuthSession = {
   expiresAt: string;
 };
 
+type CompanyInfo = {
+  businessName?: string;
+  description: string;
+  address: string;
+  phone: string;
+  website: string;
+  firstName?: string;
+  lastName?: string;
+  gstNumber?: string;
+  panNumber?: string;
+};
+
 type AuthContextType = {
   user: User | null;
   isLoggedIn: boolean;
@@ -25,7 +61,9 @@ type AuthContextType = {
   isAdminUser: () => boolean;
   isCompanyUser: () => boolean;
   isRegularUser: () => boolean;
-  convertToAdmin: () => Promise<void>;
+  convertToAdmin: (companyInfo?: CompanyInfo) => Promise<void>;
+  hasPendingAdminRequest: boolean;
+  checkAdminRequestStatus: () => Promise<boolean>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -40,6 +78,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [refreshIntervalId, setRefreshIntervalId] = useState<NodeJS.Timeout | null>(null);
+  const [hasPendingAdminRequest, setHasPendingAdminRequest] = useState(false);
 
   // Check if session is still valid
   const isSessionValid = (session: AuthSession): boolean => {
@@ -136,6 +175,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (session.user.refreshToken) {
             setupTokenRefresh(session.user.refreshToken);
           }
+          
+          // Check if the user has a pending admin request
+          checkAdminRequestStatus()
+            .then(hasPending => {
+              console.log('User has pending admin request:', hasPending);
+            })
+            .catch(err => {
+              console.error('Error checking admin request status on load:', err);
+            });
         } else {
           // Session expired, perform cleanup
           performLogout();
@@ -208,6 +256,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (userData.refreshToken) {
         setupTokenRefresh(userData.refreshToken);
       }
+      
+      // Check for pending admin requests right after login
+      try {
+        await checkAdminRequestStatus();
+      } catch (err) {
+        console.error('Error checking admin request status after login:', err);
+      }
     } catch (error) {
       console.error('Login error:', error);
       throw error;
@@ -251,29 +306,71 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return isLoggedIn && !isAdminUser() && !isCompanyUser();
   };
 
-  const convertToAdmin = async (): Promise<void> => {
+  const checkAdminRequestStatus = async (): Promise<boolean> => {
+    if (!user || !isLoggedIn) {
+      setHasPendingAdminRequest(false);
+      return false;
+    }
+    
+    try {
+      // Get the user's admin requests with authorization
+      const response = await api.get('/admin-requests/my-requests', {
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`
+        }
+      });
+      
+      // Check if there are any pending requests
+      const hasPending = response.data.some(request => request.status === 'pending');
+      setHasPendingAdminRequest(hasPending);
+      return hasPending;
+    } catch (error) {
+      console.error('Error checking admin request status:', error);
+      setHasPendingAdminRequest(false);
+      return false;
+    }
+  };
+
+  const convertToAdmin = async (companyInfo?: CompanyInfo): Promise<void> => {
     if (!user || !user._id) {
       throw new Error('User not logged in');
     }
     
     try {
-      // Call the MongoDB API to convert user to admin
-      const response = await userAPI.convertToAdmin(user._id);
-      const updatedUserData = response.data;
-      
-      // Update user with admin privileges
-      const updatedUser = {
-        ...user,
-        isAdmin: true
+      // Default company info if not provided
+      const defaultCompanyInfo = {
+        description: 'Seller application', 
+        address: 'Address pending',
+        phone: 'Phone pending',
+        website: 'Website pending'
+      };
+
+      // Use provided company info or default
+      const adminRequestData = {
+        userId: user._id,
+        name: companyInfo?.businessName || user.name,
+        email: user.email,
+        companyInfo: companyInfo || defaultCompanyInfo
       };
       
-      // Update session with the updated user data
-      updateSessionStorage(updatedUser);
+      // Include authorization token in the request
+      const response = await api.post('/admin-requests', adminRequestData, {
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`
+        }
+      });
       
-      // Update user state
-      setUser(updatedUser);
+      console.log('Admin request submitted successfully:', response.data);
+      
+      // Set pending admin request flag
+      setHasPendingAdminRequest(true);
+      
     } catch (error) {
-      console.error('Error converting to admin:', error);
+      console.error('Error submitting admin request:', error);
+      // Log more details about the error response if available
+      if (error.response) {
+        console.error('Error details:', error.response.data);
+      }
       throw error;
     }
   };
@@ -288,7 +385,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         isAdminUser, 
         isCompanyUser,
         isRegularUser,
-        convertToAdmin
+        convertToAdmin,
+        hasPendingAdminRequest,
+        checkAdminRequestStatus
       }}
     >
       {children}
