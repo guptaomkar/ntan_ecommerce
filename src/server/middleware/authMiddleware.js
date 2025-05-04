@@ -91,7 +91,9 @@ export const protect = async (req, res, next) => {
 
 // Middleware to check if user is admin
 export const admin = (req, res, next) => {
-  if (req.user && req.user.isAdmin) {
+  // Allow both true company owners (isAdmin=true AND isCompany=true)
+  // as well as approved admins (isCompany=true)
+  if (req.user && (req.user.isAdmin || req.user.isCompany)) {
     next();
   } else {
     res.status(403).json({ message: 'Not authorized as an admin' });
@@ -100,16 +102,18 @@ export const admin = (req, res, next) => {
 
 // Middleware to check if user is a company
 export const company = (req, res, next) => {
-  if (req.user && req.user.isCompany) {
+  // Only company owners have isAdmin=true AND isCompany=true
+  if (req.user && req.user.isAdmin && req.user.isCompany) {
     next();
   } else {
-    res.status(403).json({ message: 'Not authorized as a company' });
+    res.status(403).json({ message: 'Not authorized as a company owner' });
   }
 };
 
 // Middleware to verify admin or company role
 export const adminOrCompany = (req, res, next) => {
-  if (req.user && (req.user.isAdmin || req.user.isCompany)) {
+  // Allow both admin users (isCompany=true) and company owners (isAdmin=true AND isCompany=true)
+  if (req.user && req.user.isCompany) {
     next();
   } else {
     res.status(401).json({ message: 'Not authorized as admin or company' });

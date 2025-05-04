@@ -76,13 +76,33 @@ const Login = () => {
         return;
       }
       
-      // Check if user is an admin and redirect accordingly
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
+      // Get user role information
+      const userInfo = localStorage.getItem('userInfo');
+      let isAdmin = false;
+      let isCompany = false;
       
-      // Always redirect admins to admin dashboard, regular users to home page
-      if (isAdmin) {
+      if (userInfo) {
+        const userData = JSON.parse(userInfo);
+        isAdmin = userData.isAdmin;
+        isCompany = userData.isCompany;
+      }
+      
+      // Check for company owner email (both isAdmin=true and isCompany=true)
+      const userEmail = localStorage.getItem('userEmail');
+      const isCompanyOwner = userEmail === 'owner@company.com' || (isAdmin && isCompany);
+      
+      // Check for admin user (isCompany=true but isAdmin=false)
+      const isAdminUser = isCompany && !isAdmin;
+      
+      // Redirect based on role
+      if (isCompanyOwner) {
+        // Company owner goes to company dashboard
+        navigate("/company");
+      } else if (isAdminUser) {
+        // Admin users go to admin dashboard
         navigate("/admin");
       } else {
+        // Regular users go to home page
         navigate("/");
       }
     } catch (error: any) {

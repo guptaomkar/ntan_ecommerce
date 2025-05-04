@@ -127,10 +127,12 @@ router.put('/:id/approve', protect, admin, async (req, res) => {
     adminRequest.approvedAt = Date.now();
     adminRequest.tag = req.body.tag || 'New Seller';
 
-    // Update user role to company
+    // Update user role to admin (not company owner)
+    // Admins have isCompany=true but isAdmin=false
     const user = await User.findById(adminRequest.user);
     if (user) {
       user.isCompany = true;
+      user.isAdmin = false;
       await user.save();
     }
 

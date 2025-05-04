@@ -210,11 +210,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const response = await userAPI.login(email, password);
         let userData: User = response.data;
         
-        // Override user data with company role regardless of database settings
+        // Override user data with company owner role
         userData = {
           ...userData,
-          isAdmin: true,
-          isCompany: true
+          isAdmin: true,    // Company owner has isAdmin=true
+          isCompany: true   // Company owner has isCompany=true
         };
         
         // Create and store session with company role
@@ -229,7 +229,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         localStorage.setItem('isAdmin', 'true');
         localStorage.setItem('isCompany', 'true');
         
-        // Update state with company role
+        // Update state with company owner role
         setUser(userData);
         setIsLoggedIn(true);
         
@@ -291,15 +291,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = performLogout;
 
   const isAdminUser = () => {
-    return user?.isAdmin || false;
+    // Admin users are users whose applications were approved
+    // They have isAdmin=false and isCompany=true
+    return (user?.isCompany && !user?.isAdmin) || false;
   };
 
   const isCompanyUser = () => {
-    // Hardcoded company owner check
-    if (user && user.email === 'owner@company.com') {
-      return true;
-    }
-    return user?.isCompany || false;
+    // Company user is only the company owner
+    // Only the company owner should have both isAdmin=true and isCompany=true
+    return (user?.isAdmin && user?.isCompany) || user?.email === 'owner@company.com';
   };
 
   const isRegularUser = () => {

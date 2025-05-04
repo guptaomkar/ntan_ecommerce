@@ -112,7 +112,18 @@ const CompanyDashboard = () => {
         }
       });
       
-      setPendingAdmins(response.data.requests || []);
+      console.log('Admin requests from API:', response.data.requests);
+      
+      // Map id to _id to ensure consistency
+      const requests = (response.data.requests || []).map(admin => {
+        // If admin already has _id, use it, otherwise use id as _id
+        if (!admin._id && admin.id) {
+          admin._id = admin.id;
+        }
+        return admin;
+      });
+      
+      setPendingAdmins(requests);
     } catch (err) {
       console.error("Error fetching admin requests:", err);
       setError("Failed to load admin requests. Please try again.");
@@ -327,6 +338,12 @@ const CompanyDashboard = () => {
       }
       
       const tag = isBestSeller ? 'Best Seller' : 'New Seller';
+      
+      // Make sure adminId is not undefined
+      if (!adminId) {
+        throw new Error('Admin ID is undefined');
+      }
+      
       await api.put(`/admin-requests/${adminId}/approve`, { tag }, {
         headers: {
           'Authorization': `Bearer ${accessToken}`
@@ -360,6 +377,11 @@ const CompanyDashboard = () => {
       
       if (!accessToken) {
         throw new Error('No authorization token available');
+      }
+      
+      // Make sure adminId is not undefined
+      if (!adminId) {
+        throw new Error('Admin ID is undefined');
       }
       
       await api.put(`/admin-requests/${adminId}/reject`, {}, {
@@ -635,7 +657,7 @@ const CompanyDashboard = () => {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {pendingAdminRequests.map(admin => (
-                    <Card key={admin.id} className="overflow-hidden">
+                    <Card key={admin._id} className="overflow-hidden">
                       <CardHeader className="pb-2">
                         <div className="flex justify-between items-center">
                           <CardTitle>{admin.name}</CardTitle>
@@ -657,7 +679,7 @@ const CompanyDashboard = () => {
                           <Button 
                             variant="outline" 
                             className="bg-green-100 hover:bg-green-200 text-green-800 border-green-300"
-                            onClick={() => approveAdmin(admin.id, true)}
+                            onClick={() => approveAdmin(admin._id, true)}
                           >
                             <CheckCircle className="mr-2 h-4 w-4" />
                             Approve as Best Seller
@@ -665,7 +687,7 @@ const CompanyDashboard = () => {
                           <Button 
                             variant="outline"
                             className="bg-blue-100 hover:bg-blue-200 text-blue-800 border-blue-300"
-                            onClick={() => approveAdmin(admin.id, false)}
+                            onClick={() => approveAdmin(admin._id, false)}
                           >
                             <Store className="mr-2 h-4 w-4" />
                             Approve as New Seller
@@ -674,7 +696,7 @@ const CompanyDashboard = () => {
                         <Button 
                           variant="outline" 
                           className="bg-red-100 hover:bg-red-200 text-red-800 border-red-300"
-                          onClick={() => rejectAdmin(admin.id)}
+                          onClick={() => rejectAdmin(admin._id)}
                         >
                           <XCircle className="mr-2 h-4 w-4" />
                           Reject

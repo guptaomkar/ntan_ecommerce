@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'crypto';
 import User from '../models/userModel.js';
-import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin } from '../middleware/authMiddleware.js';
+import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin, adminOrCompany } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -205,8 +205,8 @@ router.get('/', protect, admin, async (req, res) => {
 
 // @desc    Get total count of users
 // @route   GET /api/users/count
-// @access  Private/Admin
-router.get('/count', protect, admin, async (req, res) => {
+// @access  Private/Admin or Company
+router.get('/count', protect, adminOrCompany, async (req, res) => {
   try {
     console.log('[User Count API] Request received');
     
