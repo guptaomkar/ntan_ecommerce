@@ -228,6 +228,27 @@ const AdminDashboard = () => {
   const [products, setProducts] = useState<any>({});
   const [payments, setPayments] = useState([]);
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
+  const [totalUsers, setTotalUsers] = useState(0);
+  
+  // Get all products, but filtered to only show current admin's products
+  const getAllProducts = () => {
+    const productsDataString = localStorage.getItem("productsData");
+    
+    let allProducts = [];
+    try {
+      if (productsDataString) {
+        const parsedProducts = JSON.parse(productsDataString);
+        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
+          // Filter to only show current admin's products
+          return parsedProducts.filter(product => product.createdBy === user?.email);
+        }
+      }
+    } catch (error) {
+      console.error("Error parsing admin products:", error);
+    }
+    
+    return [];
+  };
   
   useEffect(() => {
     try {
@@ -291,18 +312,57 @@ const AdminDashboard = () => {
     }
   }, []);
   
-  // Filter payments to only include successful ones
+  // Get all products for the current admin
+  const adminProducts = useMemo(() => {
+    return getAllProducts();
+  }, [user?.email]);
+
+  // Filter payments to only include successful ones for products created by this admin
   const successfulPayments = useMemo(() => {
-    return payments.filter(payment => payment.status === "Successful");
-  }, [payments]);
+    // First get all successful payments
+    const successful = payments.filter(payment => payment.status === "Successful");
+    
+    // Get all orders to check product details
+    const ordersFromStorage = localStorage.getItem('userOrders');
+    let allOrders = [];
+    
+    if (ordersFromStorage) {
+      try {
+        allOrders = JSON.parse(ordersFromStorage);
+      } catch (e) {
+        console.error("Error parsing orders from localStorage:", e);
+      }
+    }
+    
+    // Filter for orders that contain products created by the current admin
+    return successful.filter(payment => {
+      // Find the corresponding order
+      const order = allOrders.find(o => o.id === payment.orderId);
+      
+      if (order && order.items && order.items.length > 0) {
+        // Check if any product in this order belongs to the current admin
+        return order.items.some(item => {
+          // Find product in admin's products
+          return adminProducts.some(product => 
+            product.id === item.productId || 
+            product._id === item.productId ||
+            product.id === item.product || 
+            product._id === item.product
+          );
+        });
+      }
+      
+      return false;
+    });
+  }, [payments, adminProducts]);
   
-  // Calculate total sales from successful payments
+  // Calculate total sales from successful payments for admin's products
   const totalSales = useMemo(() => {
     const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
     return `₹${total.toFixed(2)}`;
   }, [successfulPayments]);
   
-  // Count the number of successful orders
+  // Count the number of successful orders for admin's products
   const totalOrders = useMemo(() => {
     return successfulPayments.length;
   }, [successfulPayments]);
@@ -327,6 +387,7 @@ const AdminDashboard = () => {
       ];
       
       // Aggregate successful payments by month
+      // (already filtered for admin's products)
       successfulPayments.forEach(payment => {
         const date = new Date(payment.date);
         const month = date.getMonth(); // 0-11 for Jan-Dec
@@ -357,6 +418,7 @@ const AdminDashboard = () => {
       }));
       
       // Filter payments for the current month only
+      // (already filtered for admin's products)
       const currentMonthPayments = successfulPayments.filter(payment => {
         const paymentDate = new Date(payment.date);
         return paymentDate.getMonth() === currentMonth && 
@@ -399,31 +461,35 @@ const AdminDashboard = () => {
     }
   }, [timeframe]);
   
+  // New useEffect to fetch total users count from the database
+  useEffect(() => {
+    const fetchTotalUsers = async () => {
+      try {
+        const response = await fetch('/api/users/count', {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setTotalUsers(data.count);
+        } else {
+          console.error('Failed to fetch user count');
+        }
+      } catch (error) {
+        console.error('Error fetching user count:', error);
+      }
+    };
+    
+    fetchTotalUsers();
+  }, []);
+  
   const metrics = {
     totalSales: totalSales,
     totalOrders: totalOrders,
     totalProducts: Object.values(products).flat().length,
-    totalUsers: 3720
-  };
-
-  // Get all products, but filtered to only show current admin's products
-  const getAllProducts = () => {
-    const productsDataString = localStorage.getItem("productsData");
-    
-    let allProducts = [];
-    try {
-      if (productsDataString) {
-        const parsedProducts = JSON.parse(productsDataString);
-        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
-          // Filter to only show current admin's products
-          return parsedProducts.filter(product => product.createdBy === user?.email);
-        }
-      }
-    } catch (error) {
-      console.error("Error parsing admin products:", error);
-    }
-    
-    return [];
+    totalUsers: totalUsers
   };
 
   const categorySalesData = useMemo(() => {
@@ -444,9 +510,7 @@ const AdminDashboard = () => {
   // New useEffect to generate recent orders from successful payments
   useEffect(() => {
     if (payments.length > 0) {
-      // Filter to only successful payments
-      const successfulPayments = payments.filter(payment => payment.status === "Successful");
-      
+      // Use the filtered successful payments for the admin's products
       // Sort by date (newest first)
       const sortedPayments = successfulPayments.sort((a, b) => {
         return new Date(b.date).getTime() - new Date(a.date).getTime();
@@ -475,10 +539,20 @@ const AdminDashboard = () => {
         // Extract product info if we have it
         let productDisplay = "Order items";
         if (order && order.items && order.items.length > 0) {
-          if (order.items.length === 1) {
-            productDisplay = order.items[0].name;
-          } else {
-            productDisplay = `${order.items[0].name} and ${order.items.length - 1} more`;
+          // Get only the admin's products from this order
+          const adminProductsInOrder = order.items.filter(item => 
+            adminProducts.some(product => 
+              product.id === item.productId || 
+              product._id === item.productId ||
+              product.id === item.product || 
+              product._id === item.product
+            )
+          );
+          
+          if (adminProductsInOrder.length === 1) {
+            productDisplay = adminProductsInOrder[0].name;
+          } else if (adminProductsInOrder.length > 1) {
+            productDisplay = `${adminProductsInOrder[0].name} and ${adminProductsInOrder.length - 1} more`;
           }
         }
         
@@ -493,7 +567,7 @@ const AdminDashboard = () => {
       
       setRecentOrders(formattedOrders);
     }
-  }, [payments]);
+  }, [payments, successfulPayments, adminProducts]);
   
   return (
     <>

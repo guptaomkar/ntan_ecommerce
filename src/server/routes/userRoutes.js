@@ -200,6 +200,19 @@ router.get('/', protect, admin, async (req, res) => {
   }
 });
 
+// @desc    Get total count of users
+// @route   GET /api/users/count
+// @access  Private/Admin
+router.get('/count', protect, admin, async (req, res) => {
+  try {
+    const count = await User.countDocuments({});
+    res.json({ count });
+  } catch (error) {
+    console.error('Error getting user count:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @desc    Delete user
 // @route   DELETE /api/users/:id
 // @access  Private/Admin
