@@ -205,11 +205,18 @@ router.get('/', protect, admin, async (req, res) => {
 // @access  Private/Admin
 router.get('/count', protect, admin, async (req, res) => {
   try {
+    console.log('[User Count API] Request received');
+    
+    // If we got here, the protect middleware successfully authorized the user
+    console.log('[User Count API] User authorized:', req.user?._id);
+    
     const count = await User.countDocuments({});
+    console.log('[User Count API] Total user count:', count);
+    
     res.json({ count });
   } catch (error) {
-    console.error('Error getting user count:', error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('[User Count API] Error getting user count:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 });
 
