@@ -76,13 +76,25 @@ const Login = () => {
       } else {
         navigate("/");
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Login error:", error);
-      toast({
-        title: "Login Failed",
-        description: "Invalid email or password. Please try again.",
-        variant: "destructive",
-      });
+      
+      // Check if error message indicates user doesn't exist
+      if (error?.response?.data?.message === 'User not found' || 
+          error?.message === 'User not found' ||
+          error?.response?.status === 404) {
+        toast({
+          title: "User Not Found",
+          description: "You must be registered before logging in.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Login Failed",
+          description: "Invalid email or password. Please try again.",
+          variant: "destructive",
+        });
+      }
     }
   };
 

@@ -85,8 +85,13 @@ router.post('/login', async (req, res) => {
     // Find user by email
     const user = await User.findOne({ email });
 
+    // Check if user exists at all
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
     // Check if user exists and password matches
-    if (user && (await user.matchPassword(password))) {
+    if (await user.matchPassword(password)) {
       // Reset login attempts
       await user.resetLoginAttempts();
       
@@ -109,16 +114,14 @@ router.post('/login', async (req, res) => {
         refreshToken,
       });
     } else {
-      // If user exists, increment login attempts
-      if (user) {
-        await user.incrementLoginAttempts();
-        
-        if (user.isLocked) {
-          return res.status(401).json({ message: 'Account locked due to too many failed attempts' });
-        }
+      // Increment login attempts
+      await user.incrementLoginAttempts();
+      
+      if (user.isLocked) {
+        return res.status(401).json({ message: 'Account locked due to too many failed attempts' });
       }
       
-      res.status(401).json({ message: 'Invalid email or password' });
+      res.status(401).json({ message: 'Invalid password' });
     }
   } catch (error) {
     console.error(error);
