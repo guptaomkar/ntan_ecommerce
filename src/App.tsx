@@ -50,8 +50,8 @@ const App = () => (
               <BrowserRouter>
                 <Routes>
                     {/* Public routes (accessible to non-logged in users) */}
-                    <Route path="/login" element={<Login />} />
-                    <Route path="/signup" element={<Signup />} />
+                    <Route path="/login" element={<LoginRedirect />} />
+                    <Route path="/signup" element={<SignupRedirect />} />
                     
                     {/* Conditional routes - accessible only to non-admin and non-company users */}
                     <Route path="/" element={<UserTypeRedirect fallback={<Index />} />} />
@@ -117,6 +117,40 @@ const UserTypeRedirect = ({ fallback }: { fallback: JSX.Element }) => {
   }
   
   return fallback;
+};
+
+// Component to redirect logged in users away from login page
+const LoginRedirect = () => {
+  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
+  
+  if (isLoggedIn) {
+    if (isAdminUser()) {
+      return <Navigate to="/admin" replace />;
+    }
+    if (isCompanyUser()) {
+      return <Navigate to="/company" replace />;
+    }
+    return <Navigate to="/" replace />;
+  }
+  
+  return <Login />;
+};
+
+// Component to redirect logged in users away from signup page
+const SignupRedirect = () => {
+  const { isLoggedIn, isAdminUser, isCompanyUser } = useAuth();
+  
+  if (isLoggedIn) {
+    if (isAdminUser()) {
+      return <Navigate to="/admin" replace />;
+    }
+    if (isCompanyUser()) {
+      return <Navigate to="/company" replace />;
+    }
+    return <Navigate to="/" replace />;
+  }
+  
+  return <Signup />;
 };
 
 export default App;

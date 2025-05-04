@@ -70,14 +70,19 @@ const Login = () => {
       // Check if user is an admin and redirect accordingly
       const isAdmin = localStorage.getItem("isAdmin") === "true";
       
-      // Immediately redirect admins to admin dashboard, regular users to home or the return path
+      // Always redirect admins to admin dashboard, regular users to home page
       if (isAdmin) {
         navigate("/admin");
       } else {
-        navigate(from === "/login" ? "/" : from);
+        navigate("/");
       }
     } catch (error) {
       console.error("Login error:", error);
+      toast({
+        title: "Login Failed",
+        description: "Invalid email or password. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
