@@ -1,28 +1,17 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Package, PackagePlus, Trash2, AlertCircle, Edit, Eye } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { toast } from "sonner";
-import { productAPI } from "@/lib/api/apiService.js";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useAuth } from "@/contexts/AuthContext";
+import axios from "axios";
+import { useToast } from "@/hooks/use-toast";
 
 interface Product {
   id: string | number;
@@ -48,8 +37,39 @@ const AdminProducts = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   useEffect(() => {
+    // Check user authorization
+    const userInfoStr = localStorage.getItem("userInfo");
+    let isAdmin = false;
+    let isCompany = false;
+    
+    if (userInfoStr) {
+      try {
+        const userInfo = JSON.parse(userInfoStr);
+        isAdmin = userInfo.isAdmin === true;
+        isCompany = userInfo.isCompany === true;
+      } catch (err) {
+        console.error("Error parsing user info:", err);
+      }
+    }
+    
+    const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
+    
+    // Allow access to users who are either company owners or admins
+    const hasAdminAccess = isCompany;
+    
+    if (!isLoggedIn || !hasAdminAccess) {
+      toast({
+        variant: "destructive",
+        title: "Access Denied",
+        description: "You must be logged in as an admin to access this page.",
+      });
+      navigate("/login");
+      return;
+    }
+    
     loadProducts();
   }, [user]);
 

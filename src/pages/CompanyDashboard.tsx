@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import React from "react";
+import { useState, useEffect, useMemo, Fragment } from "react";
 import { PlusCircle, Pencil, Trash2, BarChart3, Users, ShoppingBag, CreditCard, LayersIcon, CheckCircle, XCircle, Store } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -64,6 +65,8 @@ const CompanyDashboard = () => {
   });
   
   const [pendingAdmins, setPendingAdmins] = useState<any[]>([]);
+  const [approvedAdmins, setApprovedAdmins] = useState<any[]>([]);
+  const [expandedAdminId, setExpandedAdminId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -80,6 +83,9 @@ const CompanyDashboard = () => {
   useEffect(() => {
     // Load pending admin requests from database
     fetchPendingAdminRequests();
+    
+    // Load approved admins
+    fetchApprovedAdmins();
     
     // Calculate metrics
     calculateMetrics();
@@ -129,6 +135,44 @@ const CompanyDashboard = () => {
       setError("Failed to load admin requests. Please try again.");
       // Fallback to empty array if API request fails
       setPendingAdmins([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
+  const fetchApprovedAdmins = async () => {
+    setIsLoading(true);
+    
+    try {
+      // Get token from session
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
+      }
+      
+      if (!accessToken) {
+        throw new Error('No authorization token available');
+      }
+      
+      // Fetch all users - remove duplicate /api prefix
+      const response = await api.get('/users', {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`
+        }
+      });
+      
+      // Filter users who are approved admins (isCompany=true, isAdmin=false)
+      const admins = response.data.filter((user: any) => 
+        user.isCompany === true && user.isAdmin === false
+      );
+      
+      console.log('Approved admins:', admins);
+      setApprovedAdmins(admins);
+    } catch (err) {
+      console.error("Error fetching approved admins:", err);
     } finally {
       setIsLoading(false);
     }
@@ -402,6 +446,14 @@ const CompanyDashboard = () => {
     }
   };
   
+  const toggleAdminDetails = (adminId: string) => {
+    if (expandedAdminId === adminId) {
+      setExpandedAdminId(null);
+    } else {
+      setExpandedAdminId(adminId);
+    }
+  };
+  
   // Use the pendingAdmins state directly since we're now fetching only pending requests from the API
   const pendingAdminRequests = pendingAdmins;
 
@@ -471,6 +523,7 @@ const CompanyDashboard = () => {
             <TabsList>
               <TabsTrigger value="categories">Category Management</TabsTrigger>
               <TabsTrigger value="admins">Admin Approval Workflow</TabsTrigger>
+              <TabsTrigger value="approved-admins">Approved Admins</TabsTrigger>
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
             </TabsList>
             
@@ -704,6 +757,119 @@ const CompanyDashboard = () => {
                       </div>
                     </Card>
                   ))}
+                </div>
+              )}
+            </TabsContent>
+            
+            {/* Approved Admins Tab */}
+            <TabsContent value="approved-admins" className="space-y-4">
+              <h2 className="text-xl font-semibold mb-4">Approved Admins</h2>
+              
+              {approvedAdmins.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6">
+                    <p className="text-center text-muted-foreground py-8">No approved admins in the system</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Admin Users</CardTitle>
+                      <CardDescription>List of all approved admin users in the system</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Email</TableHead>
+                            <TableHead>Joined</TableHead>
+                            <TableHead>Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {approvedAdmins.map((admin) => (
+                            <Fragment key={admin._id}>
+                              <TableRow>
+                                <TableCell className="font-medium">{admin.name}</TableCell>
+                                <TableCell>{admin.email}</TableCell>
+                                <TableCell>{new Date(admin.createdAt).toLocaleDateString()}</TableCell>
+                                <TableCell>
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm"
+                                    onClick={() => toggleAdminDetails(admin._id)}
+                                  >
+                                    {expandedAdminId === admin._id ? 'Show Less' : 'See More'}
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                              {expandedAdminId === admin._id && (
+                                <TableRow className="bg-muted/50">
+                                  <TableCell colSpan={4} className="p-4">
+                                    <div className="space-y-3">
+                                      <h4 className="font-semibold text-sm">Detailed Information</h4>
+                                      <div className="grid grid-cols-2 gap-4 text-sm">
+                                        <div>
+                                          <p><strong>User ID:</strong> {admin._id}</p>
+                                          <p><strong>Full Name:</strong> {admin.name}</p>
+                                          <p><strong>Email:</strong> {admin.email}</p>
+                                          <p><strong>Role:</strong> Admin</p>
+                                        </div>
+                                        <div>
+                                          <p><strong>Account Created:</strong> {new Date(admin.createdAt).toLocaleString()}</p>
+                                          <p><strong>Last Login:</strong> {admin.lastLogin ? new Date(admin.lastLogin).toLocaleString() : 'Never'}</p>
+                                          <p><strong>Status:</strong> <span className="inline-block px-2 py-1 rounded-full bg-green-100 text-green-800 text-xs font-medium">Active</span></p>
+                                        </div>
+                                      </div>
+                                      
+                                      {admin.profile && (
+                                        <div className="mt-3">
+                                          <h4 className="font-semibold text-sm mb-2">Profile Information</h4>
+                                          <div className="grid grid-cols-2 gap-4 text-sm">
+                                            {admin.profile.phone && (
+                                              <p><strong>Phone:</strong> {admin.profile.phone}</p>
+                                            )}
+                                            {admin.profile.address && (
+                                              <p><strong>Address:</strong> {admin.profile.address}</p>
+                                            )}
+                                            {admin.profile.company && (
+                                              <p><strong>Company:</strong> {admin.profile.company}</p>
+                                            )}
+                                            {admin.profile.position && (
+                                              <p><strong>Position:</strong> {admin.profile.position}</p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                      
+                                      <div className="flex justify-end space-x-2 mt-4">
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm" 
+                                          className="bg-blue-100 hover:bg-blue-200 text-blue-800 border-blue-300"
+                                        >
+                                          Contact Admin
+                                        </Button>
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm" 
+                                          className="bg-red-100 hover:bg-red-200 text-red-800 border-red-300"
+                                        >
+                                          Revoke Access
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </Fragment>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                  </Card>
                 </div>
               )}
             </TabsContent>

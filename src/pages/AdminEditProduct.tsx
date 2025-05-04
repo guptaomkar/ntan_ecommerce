@@ -119,10 +119,29 @@ const AdminEditProduct = () => {
 
   // Check if user is admin
   useEffect(() => {
-    const isAdmin = localStorage.getItem("isAdmin") === "true";
+    // Get user data from localStorage
+    const userInfoStr = localStorage.getItem("userInfo");
+    let isAdmin = false;
+    let isCompany = false;
+    
+    if (userInfoStr) {
+      try {
+        const userInfo = JSON.parse(userInfoStr);
+        isAdmin = userInfo.isAdmin === true;
+        isCompany = userInfo.isCompany === true;
+      } catch (err) {
+        console.error("Error parsing user info:", err);
+      }
+    }
+    
     const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
     
-    if (!isLoggedIn || !isAdmin) {
+    // Allow access to users who are either:
+    // 1. Company Owner (isAdmin=true AND isCompany=true)
+    // 2. Regular Admin (isCompany=true)
+    const hasAdminAccess = isCompany;
+    
+    if (!isLoggedIn || !hasAdminAccess) {
       setErrorTitle("Access Denied");
       setErrorMessage("You must be logged in as an admin to access this page.");
       navigate("/login");
