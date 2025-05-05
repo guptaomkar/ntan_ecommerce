@@ -31,6 +31,7 @@ import {
   Legend
 } from "recharts";
 import axios from "axios";
+import apiServices from "@/lib/api/apiServices";
 
 // Sample payment data - same as in AdminPayments.tsx
 const DUMMY_PAYMENTS = [
@@ -304,23 +305,80 @@ const AdminDashboard = () => {
     fetchAdminProducts();
   }, [user]);
   
-  // New useEffect to load real payment data from orders
+  // New useEffect to load real payment data from API
   useEffect(() => {
-    // Load orders from localStorage
-    const loadedOrders = getOrders();
-    console.log("Admin Dashboard - Found orders:", loadedOrders?.length || 0);
+    const fetchPaymentsFromAPI = async () => {
+      if (!user?._id) return;
+      
+      try {
+        console.log("Admin Dashboard - Fetching payments for admin:", user._id);
+        
+        // Use the transactionAPI to get seller transactions
+        const response = await apiServices.transactionAPI.getSellerTransactions(user._id);
+        
+        if (response.data) {
+          // Format the transaction data
+          const formattedTransactions = response.data.map((transaction) => {
+            const order = transaction.orderId || {};
+            const customer = transaction.user || {};
+            
+            // Determine payment status based on transaction status
+            let paymentStatus = transaction.status;
+            if (paymentStatus === "COMPLETED") paymentStatus = "Successful";
+            else if (paymentStatus === "PENDING") paymentStatus = "Pending";
+            else if (paymentStatus === "FAILED") paymentStatus = "Failed";
+            else if (paymentStatus === "REFUNDED") paymentStatus = "Refunded";
+            
+            // Format payment method details
+            const methodType = transaction.method?.type || "card";
+            let methodDetails = "";
+            
+            if (methodType === "card" && transaction.method?.details) {
+              const details = transaction.method.details;
+              methodDetails = `${details.cardType || "Card"} ending in ${details.last4 || "****"}`;
+            } else if (methodType === "upi" && transaction.method?.details) {
+              methodDetails = transaction.method.details.upiId || "";
+            } else if (methodType === "netbanking" && transaction.method?.details) {
+              methodDetails = transaction.method.details.bankName || "";
+            } else if (methodType === "cod") {
+              methodDetails = "Cash payment on delivery";
+            }
+            
+            return {
+              id: transaction._id,
+              orderId: order._id || "Unknown",
+              customer: {
+                name: customer.name || "Unknown",
+                email: customer.email || "No email"
+              },
+              amount: transaction.amount,
+              status: paymentStatus,
+              method: methodType.charAt(0).toUpperCase() + methodType.slice(1),
+              cardDetails: methodDetails,
+              date: transaction.createdAt,
+              transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
+              orderStatus: order.status || "Unknown",
+              platformFee: transaction.platformFee,
+              sellerAmount: transaction.sellerAmount
+            };
+          });
+          
+          console.log("Admin Dashboard - Found", formattedTransactions.length, "transactions");
+          setPayments(formattedTransactions);
+        } else {
+          console.log("Admin Dashboard - No transactions found or invalid response format");
+          // Fall back to dummy data if no transactions exist
+          setPayments(DUMMY_PAYMENTS);
+        }
+      } catch (error) {
+        console.error("Error fetching admin transactions from API:", error);
+        // Fall back to dummy data if API fails
+        setPayments(DUMMY_PAYMENTS);
+      }
+    };
     
-    if (loadedOrders && loadedOrders.length > 0) {
-      // Generate payment data from orders
-      const generatedPayments = generatePaymentDataFromOrders(loadedOrders);
-      console.log("Admin Dashboard - Generated payments:", generatedPayments.length);
-      setPayments(generatedPayments);
-    } else {
-      // Fall back to dummy data if no orders exist
-      console.log("Admin Dashboard - No orders found, using dummy payments");
-      setPayments(DUMMY_PAYMENTS);
-    }
-  }, []);
+    fetchPaymentsFromAPI();
+  }, [user?._id]);
   
   // Get all products for the current admin
   const adminProducts = useMemo(() => {
@@ -329,42 +387,10 @@ const AdminDashboard = () => {
 
   // Filter payments to only include successful ones for products created by this admin
   const successfulPayments = useMemo(() => {
-    // First get all successful payments
-    const successful = payments.filter(payment => payment.status === "Successful");
-    
-    // Get all orders to check product details
-    const ordersFromStorage = localStorage.getItem('userOrders');
-    let allOrders = [];
-    
-    if (ordersFromStorage) {
-      try {
-        allOrders = JSON.parse(ordersFromStorage);
-      } catch (e) {
-        console.error("Error parsing orders from localStorage:", e);
-      }
-    }
-    
-    // Filter for orders that contain products created by the current admin
-    return successful.filter(payment => {
-      // Find the corresponding order
-      const order = allOrders.find(o => o.orderId === payment.orderId);
-      
-      if (order && order.items && order.items.length > 0) {
-        // Check if any product in this order belongs to the current admin
-        return order.items.some(item => {
-          // Find product in admin's products
-          return adminProducts.some(product => 
-            product.id === item.productId || 
-            product._id === item.productId ||
-            product.id === item.product || 
-            product._id === item.product
-          );
-        });
-      }
-      
-      return false;
-    });
-  }, [payments, adminProducts]);
+    // Get payments with "Successful" status that belong to this admin
+    // The transaction API already filters orders by admin's products
+    return payments.filter(payment => payment.status === "Successful");
+  }, [payments]);
   
   // Calculate total sales from successful payments for admin's products
   const totalSales = useMemo(() => {
@@ -547,59 +573,26 @@ const AdminDashboard = () => {
     return result.sort((a, b) => b.value - a.value);
   }, [products]);
 
-  // New useEffect to generate recent orders from successful payments
+  // UseEffect to generate recent orders from payments
   useEffect(() => {
     if (payments.length > 0) {
-      // Use the filtered successful payments for the admin's products
+      // Filter for successful payments only
+      const successfulPaymentsArray = payments.filter(payment => payment.status === "Successful");
+      
       // Sort by date (newest first)
-      const sortedPayments = successfulPayments.sort((a, b) => {
+      const sortedPayments = successfulPaymentsArray.sort((a, b) => {
         return new Date(b.date).getTime() - new Date(a.date).getTime();
       });
       
       // Take only the 5 most recent
-      const mostRecentPayments = sortedPayments.slice(0, 5);
-      
-      // Get all stored orders to look up product details
-      const ordersFromStorage = localStorage.getItem('userOrders');
-      let allOrders: any[] = [];
-      
-      if (ordersFromStorage) {
-        try {
-          allOrders = JSON.parse(ordersFromStorage);
-        } catch (e) {
-          console.error("Error parsing orders from localStorage:", e);
-        }
-      }
+      const recentPayments = sortedPayments.slice(0, 5);
       
       // Format for display in the table
-      const formattedOrders = mostRecentPayments.map(payment => {
-        // Find the corresponding order to get product details
-        const order = allOrders.find(o => o.id === payment.orderId);
-        
-        // Extract product info if we have it
-        let productDisplay = "Order items";
-        if (order && order.items && order.items.length > 0) {
-          // Get only the admin's products from this order
-          const adminProductsInOrder = order.items.filter(item => 
-            adminProducts.some(product => 
-              product.id === item.productId || 
-              product._id === item.productId ||
-              product.id === item.product || 
-              product._id === item.product
-            )
-          );
-          
-          if (adminProductsInOrder.length === 1) {
-            productDisplay = adminProductsInOrder[0].name;
-          } else if (adminProductsInOrder.length > 1) {
-            productDisplay = `${adminProductsInOrder[0].name} and ${adminProductsInOrder.length - 1} more`;
-          }
-        }
-        
+      const formattedOrders = recentPayments.map(payment => {
         return {
           id: `#${payment.orderId}`,
           customer: payment.customer.name,
-          product: productDisplay,
+          product: payment.product || "Order items",
           date: new Date(payment.date).toLocaleDateString(),
           amount: `₹${payment.amount.toFixed(2)}`
         };
@@ -607,7 +600,7 @@ const AdminDashboard = () => {
       
       setRecentOrders(formattedOrders);
     }
-  }, [payments, successfulPayments, adminProducts]);
+  }, [payments]);
   
   return (
     <>

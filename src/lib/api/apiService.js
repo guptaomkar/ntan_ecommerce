@@ -369,7 +369,7 @@ export const panCardAPI = {
 export const transactionAPI = {
   // Get user's transactions
   getUserTransactions: () => 
-    api.get('/transactions'),
+    api.get('/transactions/my-transactions'),
     
   // Create new transaction
   createTransaction: (transactionData) => 
@@ -385,7 +385,9 @@ export const transactionAPI = {
     
   // Get transactions for a specific seller (admin only)
   getSellerTransactions: (sellerId = '') => 
-    api.get(`/transactions/seller/${sellerId}`),
+    sellerId 
+      ? api.get(`/transactions/seller/${sellerId}`)
+      : api.get('/transactions/seller-transactions'),
     
   // Admin update transaction status
   updateTransactionStatus: (transactionId, status) => 

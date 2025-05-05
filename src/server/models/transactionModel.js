@@ -1,63 +1,71 @@
 import mongoose from 'mongoose';
 
-const paymentMethodSchema = new mongoose.Schema({
-  type: {
-    type: String,
-    required: true,
-    enum: ['card', 'upi', 'netbanking', 'wallet', 'cod'],
+const transactionSchema = new mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+      ref: 'User',
+    },
+    order: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+      ref: 'Order',
+    },
+    paymentId: {
+      type: String,
+      required: true,
+    },
+    paymentOrderId: {
+      type: String,
+      required: true,
+    },
+    signature: {
+      type: String,
+    },
+    amount: {
+      type: Number,
+      required: true,
+    },
+    currency: {
+      type: String,
+      required: true,
+      default: 'INR',
+    },
+    status: {
+      type: String,
+      required: true,
+      enum: ['pending', 'completed', 'failed', 'refunded'],
+      default: 'pending',
+    },
+    paymentMethod: {
+      type: String,
+      required: true,
+      default: 'Razorpay',
+    },
+    transactionId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    paymentDetails: {
+      type: mongoose.Schema.Types.Mixed,
+    },
+    refundDetails: {
+      type: mongoose.Schema.Types.Mixed,
+    },
+    notes: {
+      type: String,
+    },
   },
-  details: {
-    cardType: String,
-    last4: String,
-    bankName: String,
-    upiId: String,
-  },
-  isDefault: {
-    type: Boolean,
-    default: false,
+  {
+    timestamps: true,
   }
-});
+);
 
-const transactionSchema = new mongoose.Schema({
-  user: {
-    type: mongoose.Schema.Types.ObjectId,
-    required: true,
-    ref: 'User',
-  },
-  orderId: {
-    type: mongoose.Schema.Types.ObjectId,
-    required: true,
-    ref: 'Order',
-  },
-  amount: {
-    type: Number,
-    required: true,
-  },
-  status: {
-    type: String,
-    required: true,
-    enum: ['PENDING', 'COMPLETED', 'FAILED', 'REFUNDED'],
-    default: 'PENDING',
-  },
-  method: paymentMethodSchema,
-  transactionId: {
-    type: String,
-    unique: true,
-  },
-  platformFee: {
-    type: Number,
-    default: 0,
-  },
-  sellerAmount: {
-    type: Number,
-    default: 0,
-  },
-  metadata: {
-    type: mongoose.Schema.Types.Mixed,
-  }
-}, {
-  timestamps: true,
-});
+transactionSchema.index({ paymentId: 1 });
+transactionSchema.index({ order: 1 });
+transactionSchema.index({ user: 1 });
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
 

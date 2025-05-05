@@ -1,36 +1,187 @@
 import express from 'express';
-import { 
-  getUserTransactions, 
-  createTransaction, 
-  getTransactionById, 
-  updateTransactionStatus,
-  getAdminTransactions,
-  getSellerTransactions
-} from '../controllers/transactionController.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
+import Transaction from '../models/transactionModel.js';
+import Order from '../models/orderModel.js';
+import User from '../models/userModel.js';
+import mongoose from 'mongoose';
 
 const router = express.Router();
 
-// User routes
-router.route('/')
-  .get(protect, getUserTransactions)
-  .post(protect, createTransaction);
+// Get all transactions for the logged in user
+// GET /api/transactions/my-transactions
+router.get('/my-transactions', protect, async (req, res) => {
+  try {
+    const transactions = await Transaction.find({ user: req.user._id })
+      .populate({
+        path: 'order',
+        select: 'orderItems status createdAt'
+      })
+      .sort({ createdAt: -1 });
+    
+    res.json(transactions);
+  } catch (error) {
+    console.error('Error fetching user transactions:', error);
+    res.status(500).json({ message: 'Failed to fetch transactions' });
+  }
+});
 
-router.route('/:id')
-  .get(protect, getTransactionById);
+// Get transaction by ID
+// GET /api/transactions/:id
+router.get('/:id', protect, async (req, res) => {
+  try {
+    const transaction = await Transaction.findById(req.params.id)
+      .populate({
+        path: 'order',
+        select: 'orderItems shippingAddress totalPrice status createdAt'
+      });
+    
+    if (!transaction) {
+      return res.status(404).json({ message: 'Transaction not found' });
+    }
+    
+    // Check if the transaction belongs to the user or user is admin
+    if (transaction.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+      return res.status(401).json({ message: 'Not authorized to view this transaction' });
+    }
+    
+    res.json(transaction);
+  } catch (error) {
+    console.error('Error fetching transaction:', error);
+    res.status(500).json({ message: 'Failed to fetch transaction' });
+  }
+});
 
-// Admin routes
-router.route('/admin')
-  .get(protect, admin, getAdminTransactions);
+// Get all transactions (admin only)
+// GET /api/transactions
+router.get('/', protect, admin, async (req, res) => {
+  try {
+    const pageSize = Number(req.query.pageSize) || 10;
+    const page = Number(req.query.page) || 1;
+    
+    const count = await Transaction.countDocuments({});
+    const transactions = await Transaction.find({})
+      .populate({
+        path: 'user',
+        select: 'name email'
+      })
+      .populate({
+        path: 'order',
+        select: 'orderItems totalPrice status'
+      })
+      .limit(pageSize)
+      .skip(pageSize * (page - 1))
+      .sort({ createdAt: -1 });
+    
+    res.json({
+      transactions,
+      page,
+      pages: Math.ceil(count / pageSize),
+      totalCount: count
+    });
+  } catch (error) {
+    console.error('Error fetching all transactions:', error);
+    res.status(500).json({ message: 'Failed to fetch transactions' });
+  }
+});
 
-// Fix the route syntax by splitting into two routes instead of using optional parameter
-router.route('/seller')
-  .get(protect, admin, getSellerTransactions);
+// Get transactions for a specific seller (admin)
+// GET /api/transactions/seller/:sellerId
+router.get('/seller/:sellerId', protect, admin, async (req, res) => {
+  try {
+    // If no sellerId is provided, use the current admin's ID
+    const sellerId = req.params.sellerId || req.user._id;
+    
+    // Find all products owned by this seller/admin
+    const Product = mongoose.model('Product');
+    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProductIds = sellerProducts.map(product => product._id);
+    
+    if (sellerProductIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Find all orders containing products owned by this seller
+    const Order = mongoose.model('Order');
+    let orders = await Order.find({ 
+      'orderItems.product': { $in: sellerProductIds } 
+    }).select('_id');
+    
+    const orderIds = orders.map(order => order._id);
+    
+    if (orderIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Get transactions for these orders
+    const transactions = await Transaction.find({
+      orderId: { $in: orderIds }
+    })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name email')
+      .populate({
+        path: 'orderId',
+        select: 'orderItems status createdAt',
+        populate: {
+          path: 'orderItems.product',
+          select: 'name price images category'
+        }
+      });
+    
+    res.json(transactions);
+  } catch (error) {
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 
-router.route('/seller/:sellerId')
-  .get(protect, admin, getSellerTransactions);
-
-router.route('/:id/status')
-  .put(protect, admin, updateTransactionStatus);
+// Get transactions for the current admin
+// GET /api/transactions/seller-transactions
+router.get('/seller-transactions', protect, admin, async (req, res) => {
+  try {
+    // Use the current admin's ID
+    const sellerId = req.user._id;
+    
+    // Find all products owned by this seller/admin
+    const Product = mongoose.model('Product');
+    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProductIds = sellerProducts.map(product => product._id);
+    
+    if (sellerProductIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Find all orders containing products owned by this seller
+    const Order = mongoose.model('Order');
+    let orders = await Order.find({ 
+      'orderItems.product': { $in: sellerProductIds } 
+    }).select('_id');
+    
+    const orderIds = orders.map(order => order._id);
+    
+    if (orderIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Get transactions for these orders
+    const transactions = await Transaction.find({
+      orderId: { $in: orderIds }
+    })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name email')
+      .populate({
+        path: 'orderId',
+        select: 'orderItems status createdAt',
+        populate: {
+          path: 'orderItems.product',
+          select: 'name price images category'
+        }
+      });
+    
+    res.json(transactions);
+  } catch (error) {
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 
 export default router; 

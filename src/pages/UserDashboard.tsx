@@ -535,7 +535,7 @@ Thank you for shopping with us!
                   <h4 className="text-sm font-medium">Frequently Visited</h4>
                   <div className="grid grid-cols-2 gap-2 w-full">
                     <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
-                      <Link to="/track-order">
+                      <Link to="/account/track-order">
                         <Truck className="mr-1 h-3 w-3" />
                         Track Order
                       </Link>
@@ -643,7 +643,7 @@ Thank you for shopping with us!
                             </div>
                             <div className="flex justify-between pt-3 border-t border-gray-100">
                               <Button variant="outline" size="sm" asChild>
-                                <Link to={`/track-order?id=${order.id}`}>
+                                <Link to={`/account/track-order?id=${order.id}`}>
                                   <Truck className="mr-1 h-4 w-4" />
                                   Track Order
                                 </Link>
@@ -900,7 +900,7 @@ Thank you for shopping with us!
                                   <td className="px-6 py-4 whitespace-nowrap">
                                     <div 
                                       className="text-sm font-medium text-blue-600 hover:underline cursor-pointer"
-                                      onClick={() => navigate(`/track-order?id=${transaction.orderId}`)}
+                                      onClick={() => navigate(`/account/track-order?id=${transaction.orderId}`)}
                                     >
                                       #{transaction.orderId}
                                     </div>
@@ -1123,7 +1123,7 @@ Thank you for shopping with us!
                 <CardContent>
                   <div className="grid grid-cols-2 gap-3">
                     <Button variant="outline" size="sm" className="justify-start" asChild>
-                      <Link to="/track-order">
+                      <Link to="/account/track-order">
                         <Truck className="mr-2 h-4 w-4" />
                         Track Order
                       </Link>

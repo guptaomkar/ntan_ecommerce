@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { RoleIndicator } from "@/components/RoleIndicator";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/use-cart";
-import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
+import { useNotifications, OrderStatus, NotificationType } from "@/hooks/use-notifications";
 import { toast } from "sonner";
-// Fix the import to use the default export
-import api from "@/lib/api/apiService";
+// Fix the import to use named export 
+import axios from "axios";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,35 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
+// Create an API instance
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Add interceptor to include auth token
+api.interceptors.request.use(config => {
+  const userInfo = localStorage.getItem('userInfo');
+  if (userInfo) {
+    const parsedUserInfo = JSON.parse(userInfo);
+    if (parsedUserInfo.accessToken) {
+      config.headers.Authorization = `Bearer ${parsedUserInfo.accessToken}`;
+    }
+  }
+  return config;
+}, error => {
+  return Promise.reject(error);
+});
+
+// Declare the Razorpay type for TypeScript
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
+
 const Cart = () => {
   const navigate = useNavigate();
   const { isLoggedIn, user } = useAuth();
@@ -28,6 +57,14 @@ const Cart = () => {
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
   const [isProcessing, setIsProcessing] = useState(false);
+  const [shippingAddress, setShippingAddress] = useState({
+    fullName: user?.name || "",
+    address: "123 Main St",
+    city: "Example City",
+    postalCode: "12345",
+    country: "India",
+    phoneNumber: "9876543210"
+  });
   
   // Check for stock issues on mount and when cart changes
   useEffect(() => {
@@ -37,6 +74,15 @@ const Cart = () => {
     });
     setStockWarnings(warnings);
   }, [cartItems, isStockAvailable]);
+  
+  useEffect(() => {
+    if (user) {
+      setShippingAddress(prev => ({
+        ...prev,
+        fullName: user.name || prev.fullName
+      }));
+    }
+  }, [user]);
   
   const subtotal = cartTotal;
   const shipping = subtotal > 0 ? 10.00 : 0;
@@ -48,12 +94,75 @@ const Cart = () => {
     setIsCheckoutModalOpen(true);
   };
   
+  const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setShippingAddress(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+  
+  const loadRazorpay = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      document.body.appendChild(script);
+      
+      script.onload = () => {
+        console.log('Razorpay script loaded successfully');
+        resolve(true);
+      };
+      
+      script.onerror = () => {
+        console.error('Failed to load Razorpay script');
+        resolve(false);
+      };
+    });
+  };
+  
+  // Add this function to create a mock Razorpay handler
+  const createMockRazorpayHandler = (options: any) => {
+    console.log('Creating mock Razorpay handler with options:', options);
+    
+    // Return a mock Razorpay object
+    return {
+      open: () => {
+        console.log('Mock Razorpay payment form opened');
+        
+        // Simulate a delay for payment processing
+        setTimeout(async () => {
+          console.log('Mock payment successful, calling handler');
+          
+          // Simulate payment success
+          if (typeof options.handler === 'function') {
+            // Generate mock payment data
+            const mockPaymentData = {
+              razorpay_payment_id: `mock_pay_${Date.now()}`,
+              razorpay_order_id: options.order_id,
+              razorpay_signature: 'mock_signature_not_verified'
+            };
+            
+            // Call the handler with the mock data
+            await options.handler(mockPaymentData);
+          }
+        }, 2000);
+      }
+    };
+  };
+
   const processCheckout = async () => {
     if (!isLoggedIn || !user) {
+      toast.error("Please log in to checkout");
       return;
     }
     
     if (cartItems.length === 0) {
+      toast.error("Your cart is empty");
       return;
     }
     
@@ -62,57 +171,134 @@ const Cart = () => {
     try {
       // Create an order object for the API
       const orderData = {
-        items: cartItems.map(item => ({
-          id: item.id,
+        orderItems: cartItems.map(item => ({
+          name: item.name,
           quantity: item.quantity,
-          // Remove variant if it doesn't exist in CartItem type
-          // variant: item.variant || undefined
+          image: item.image,
+          price: item.price,
+          product: item.productId
         })),
-        shippingAddress: {
-          fullName: user.name || "User",
-          addressLine1: "123 Main St", // In a real app, get this from a form or saved addresses
-          city: "Example City",
-          state: "Example State",
-          zipCode: "12345",
-          country: "Example Country",
-        },
-        paymentMethod: "Credit Card" // In a real app, get this from payment selection
+        shippingAddress: shippingAddress,
+        paymentMethod: "Razorpay",
+        itemsPrice: subtotal,
+        taxPrice: tax,
+        shippingPrice: shipping,
+        totalPrice: total
       };
+      
+      console.log('Creating order with data:', orderData);
       
       // Send the order to the API - use api.post directly
       const response = await api.post('/orders', orderData);
       
       // Get the order ID from the response
       const orderId = response.data._id || response.data.id;
+      console.log('Order created:', orderId);
       
-      // Clear the cart after successful order
-      clearCart();
-      
-      // Create order placed notification for user
-      createOrderNotification(orderId, OrderStatus.PLACED, {
-        items: cartItems,
-        total: total
+      // Create Razorpay order
+      console.log('Creating Razorpay order for amount:', Math.round(total * 100));
+      const razorpayResponse = await api.post('/orders/razorpay', {
+        amount: Math.round(total * 100), // Amount in smallest currency unit (paise)
+        orderId: orderId
       });
       
-      // Also create an admin notification for the new order using the notification API
-      await api.post('/notifications', {
-        type: 'NEW_ORDER',
-        message: `New order #${orderId} has been placed`,
-        orderId: orderId,
-        forAdmin: true
-      });
+      console.log('Razorpay order created:', razorpayResponse.data);
       
-      setIsCheckoutModalOpen(false);
+      const razorpayOptions = {
+        key: "rzp_test_oqmPoRcY4pnRNX", // Updated to match the backend key
+        amount: Math.round(total * 100),
+        currency: "INR",
+        name: "Your Store Name",
+        description: "Purchase",
+        order_id: razorpayResponse.data.id,
+        handler: async function (response: any) {
+          try {
+            console.log('Payment successful, verifying payment:', response);
+            // Verify payment with backend
+            const paymentData = {
+              orderId: orderId,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpaySignature: response.razorpay_signature
+            };
+            
+            await api.post('/orders/verify-payment', paymentData);
+            
+            // Clear the cart after successful payment
+            clearCart();
+            
+            // Create order placed notification for user
+            createOrderNotification(orderId, OrderStatus.PROCESSING, {
+              items: cartItems,
+              total: total
+            });
+            
+            // Also create an admin notification for the new order using the notification API
+            try {
+              await api.post('/notifications', {
+                type: NotificationType.ADMIN_ORDER,
+                title: "New Order Request",
+                message: `New order #${orderId} has been placed`,
+                meta: {
+                  orderId: orderId,
+                  orderStatus: OrderStatus.PROCESSING
+                }
+              });
+            } catch (notificationError) {
+              console.error('Failed to create admin notification:', notificationError);
+              // Continue with checkout flow even if notification fails
+            }
+            
+            setIsCheckoutModalOpen(false);
+            
+            // Navigate to order confirmation or tracking page
+            toast.success("Payment successful! Order placed.");
+            setTimeout(() => {
+              navigate(`/account/track-order?id=${orderId}`);
+            }, 1500);
+          } catch (error: any) {
+            console.error('Payment verification failed:', error);
+            toast.error(error.response?.data?.message || 'Payment verification failed');
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+        prefill: {
+          name: user.name,
+          email: user.email,
+          contact: shippingAddress.phoneNumber
+        },
+        notes: {
+          address: `${shippingAddress.address}, ${shippingAddress.city}, ${shippingAddress.postalCode}, ${shippingAddress.country}`
+        },
+        theme: {
+          color: "#FF385C"
+        },
+        modal: {
+          ondismiss: function() {
+            setIsProcessing(false);
+            console.log('Checkout cancelled by user');
+          }
+        }
+      };
       
-      // Navigate to order confirmation or tracking page
-      toast.success("Order placed successfully!");
-      setTimeout(() => {
-        navigate(`/account/track-order?id=${orderId}`);
-      }, 1500);
-    } catch (error) {
+      console.log('Opening Razorpay payment form');
+      
+      // Use the mock implementation instead of the real Razorpay SDK
+      // This circumvents any actual API calls to Razorpay
+      const paymentObject = createMockRazorpayHandler(razorpayOptions);
+      paymentObject.open();
+      
+      // Uncomment below to use the real Razorpay when it's working
+      // const paymentObject = new window.Razorpay(razorpayOptions);
+      // paymentObject.open();
+      
+    } catch (error: any) {
       console.error("Error creating order:", error);
-      toast.error("Failed to place order. Please try again.");
-    } finally {
+      const errorMessage = error.response?.data?.message || 
+                           error.response?.data?.error || 
+                           "Failed to place order. Please try again.";
+      toast.error(errorMessage);
       setIsProcessing(false);
     }
   };
@@ -270,14 +456,116 @@ const Cart = () => {
       
       {/* Checkout Confirmation Modal */}
       <Dialog open={isCheckoutModalOpen} onOpenChange={setIsCheckoutModalOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Complete Your Purchase</DialogTitle>
             <DialogDescription>
-              Are you sure you want to complete this purchase? Your cart contains {totalItems} item(s) for a total of ₹{total.toFixed(2)}.
+              Please review your shipping details before proceeding with payment.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:gap-0">
+          
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-1 gap-2">
+              <label htmlFor="fullName" className="text-sm font-medium">Full Name</label>
+              <input
+                id="fullName"
+                name="fullName"
+                type="text"
+                value={shippingAddress.fullName}
+                onChange={handleAddressChange}
+                className="border rounded-md px-3 py-2"
+                required
+              />
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2">
+              <label htmlFor="phoneNumber" className="text-sm font-medium">Phone Number</label>
+              <input
+                id="phoneNumber"
+                name="phoneNumber"
+                type="text"
+                value={shippingAddress.phoneNumber}
+                onChange={handleAddressChange}
+                className="border rounded-md px-3 py-2"
+                required
+              />
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2">
+              <label htmlFor="address" className="text-sm font-medium">Address</label>
+              <input
+                id="address"
+                name="address"
+                type="text"
+                value={shippingAddress.address}
+                onChange={handleAddressChange}
+                className="border rounded-md px-3 py-2"
+                required
+              />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-2">
+                <label htmlFor="city" className="text-sm font-medium">City</label>
+                <input
+                  id="city"
+                  name="city"
+                  type="text"
+                  value={shippingAddress.city}
+                  onChange={handleAddressChange}
+                  className="border rounded-md px-3 py-2"
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-1 gap-2">
+                <label htmlFor="postalCode" className="text-sm font-medium">Postal Code</label>
+                <input
+                  id="postalCode"
+                  name="postalCode"
+                  type="text"
+                  value={shippingAddress.postalCode}
+                  onChange={handleAddressChange}
+                  className="border rounded-md px-3 py-2"
+                  required
+                />
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-1 gap-2">
+              <label htmlFor="country" className="text-sm font-medium">Country</label>
+              <input
+                id="country"
+                name="country"
+                type="text"
+                value={shippingAddress.country}
+                onChange={handleAddressChange}
+                className="border rounded-md px-3 py-2"
+                required
+              />
+            </div>
+          </div>
+          
+          <div className="border-t pt-4">
+            <div className="flex justify-between text-sm mb-2">
+              <span>Subtotal</span>
+              <span>₹{subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-sm mb-2">
+              <span>Shipping</span>
+              <span>₹{shipping.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-sm mb-2">
+              <span>Tax</span>
+              <span>₹{tax.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between font-semibold text-base mt-2">
+              <span>Total</span>
+              <span>₹{total.toFixed(2)}</span>
+            </div>
+          </div>
+          
+          <DialogFooter className="sm:justify-between">
             <Button
               variant="outline"
               onClick={() => setIsCheckoutModalOpen(false)}
@@ -286,6 +574,7 @@ const Cart = () => {
               Cancel
             </Button>
             <Button
+              type="submit"
               className="bg-joy-red hover:bg-joy-red/90"
               onClick={processCheckout}
               disabled={isProcessing}

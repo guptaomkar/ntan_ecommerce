@@ -10,6 +10,8 @@ import { Separator } from "@/components/ui/separator";
 import { useNotifications, OrderStatus } from "@/hooks/use-notifications";
 import OrderProgressTracker from "@/components/OrderProgressTracker";
 import { toast } from "sonner";
+import apiServices from "@/lib/api/apiServices"; // Import the API services
+import { Link } from "react-router-dom";
 
 interface OrderItem {
   id: number | string;
@@ -45,6 +47,7 @@ const TrackOrder = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const loginStatus = localStorage.getItem("isLoggedIn") === "true";
@@ -56,27 +59,47 @@ const TrackOrder = () => {
     
     setIsLoggedIn(loginStatus);
     
-    // Load order from localStorage
+    // Load order from API
     if (orderId) {
       loadOrderDetails(orderId);
     } else {
       setLoading(false);
+      setError("No order ID provided");
+      toast.error("No order ID provided");
     }
   }, [navigate, orderId]);
 
-  const loadOrderDetails = (orderId: string) => {
+  const loadOrderDetails = async (orderId: string) => {
     try {
       setLoading(true);
-      const ordersJSON = localStorage.getItem("userOrders");
-      if (ordersJSON) {
-        const orders = JSON.parse(ordersJSON);
-        const order = orders.find((o: Order) => o.id === orderId);
-        if (order) {
-          setOrder(order);
-        }
+      setError(null);
+      
+      // Fetch order from API
+      const response = await apiServices.orderAPI.getOrderById(orderId);
+      
+      if (response.data) {
+        // Transform API response to match our Order interface
+        const orderData = response.data;
+        setOrder({
+          id: orderData._id,
+          items: orderData.orderItems || [],
+          subtotal: orderData.itemsPrice || 0,
+          shipping: orderData.shippingPrice || 0,
+          tax: orderData.taxPrice || 0,
+          total: orderData.totalPrice || 0,
+          status: orderData.status,
+          createdAt: orderData.createdAt,
+          updatedAt: orderData.updatedAt,
+          statusHistory: orderData.statusHistory || []
+        });
+      } else {
+        setError("Order not found");
+        toast.error("Order not found");
       }
     } catch (error) {
       console.error("Error loading order details:", error);
+      setError("Failed to load order details. Please try again later.");
+      toast.error("Failed to load order details");
     } finally {
       setLoading(false);
     }
@@ -167,54 +190,25 @@ const TrackOrder = () => {
   };
 
   // Update order status (for demonstration purposes)
-  const updateOrderStatus = (newStatus: OrderStatus) => {
+  const updateOrderStatus = async (newStatus: OrderStatus) => {
     if (!order) return;
     
     try {
-      // Get orders from localStorage
-      const ordersJSON = localStorage.getItem("userOrders");
-      if (ordersJSON) {
-        const orders = JSON.parse(ordersJSON);
-        
-        // Find and update the order
-        const updatedOrders = orders.map((o: Order) => {
-          if (o.id === order.id) {
-            // Add to status history
-            const statusHistory = [
-              ...o.statusHistory,
-              {
-                status: newStatus,
-                timestamp: new Date().toISOString()
-              }
-            ];
-            
-            // Update the order
-            return {
-              ...o,
-              status: newStatus,
-              updatedAt: new Date().toISOString(),
-              statusHistory
-            };
-          }
-          return o;
-        });
-        
-        // Save back to localStorage
-        localStorage.setItem("userOrders", JSON.stringify(updatedOrders));
-        
-        // Create notification for status update
-        updateOrderStatusNotification(order.id, newStatus, {
-          estimatedDelivery: getExpectedDeliveryDate()
-        });
-        
-        // Update local state
-        loadOrderDetails(order.id);
-        
-        toast.success(`Order status updated to ${formatStatus(newStatus)}`);
-      }
+      // Update order status on the server
+      await apiServices.orderAPI.updateOrderStatus(order.id, newStatus);
+      
+      // Refresh order details to get the updated status history
+      await loadOrderDetails(order.id);
+      
+      // Create notification for status update
+      updateOrderStatusNotification(order.id, newStatus, {
+        estimatedDelivery: getExpectedDeliveryDate()
+      });
+      
+      toast.success(`Order status updated to ${formatStatus(newStatus)}`);
     } catch (error) {
       console.error("Error updating order status:", error);
-      toast.error("Failed to update order status");
+      toast.error("Failed to update order status. Please try again.");
     }
   };
 
@@ -294,192 +288,223 @@ const TrackOrder = () => {
           Back to Account
         </Button>
         
-        <Card className="mb-6">
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-              <div>
-                <CardTitle>Order #{order.id}</CardTitle>
-                <CardDescription>
-                  Placed on {new Date(order.createdAt).toLocaleDateString('en-US', {
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric'
-                  })}
-                </CardDescription>
-              </div>
-              <div>
-                {getStatusBadge(order.status)}
-              </div>
+        {loading ? (
+          <Card className="flex items-center justify-center p-8">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-gray-900 mx-auto mb-4"></div>
+              <p className="text-lg font-medium">Loading order details...</p>
             </div>
-          </CardHeader>
-          
-          <CardContent>
-            <div className="space-y-8">
-              {/* Order Progress Tracker */}
-              <div className="py-4">
-                <h3 className="text-lg font-medium mb-6">Order Progress</h3>
-                <OrderProgressTracker 
-                  currentStatus={order.status}
-                  statusHistory={order.statusHistory}
-                  showLabels={true}
-                  showTimestamps={true}
-                />
+          </Card>
+        ) : error ? (
+          <Card className="p-8">
+            <div className="text-center">
+              <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+              <h2 className="text-xl font-bold mb-2">Error Loading Order</h2>
+              <p className="text-gray-600 mb-4">{error}</p>
+              <Button onClick={() => orderId && loadOrderDetails(orderId)}>
+                Try Again
+              </Button>
+            </div>
+          </Card>
+        ) : !order ? (
+          <Card className="p-8">
+            <div className="text-center">
+              <Package className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h2 className="text-xl font-bold mb-2">Order Not Found</h2>
+              <p className="text-gray-600 mb-4">We couldn't find the order you're looking for.</p>
+              <Button asChild>
+                <Link to="/account">View Your Orders</Link>
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <Card className="mb-6">
+            <CardHeader>
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+                <div>
+                  <CardTitle>Order #{order.id}</CardTitle>
+                  <CardDescription>
+                    Placed on {new Date(order.createdAt).toLocaleDateString('en-US', {
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}
+                  </CardDescription>
+                </div>
+                <div>
+                  {getStatusBadge(order.status)}
+                </div>
               </div>
-              
-              <Separator />
-              
-              {/* Order Status Details */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-medium">Order Details</h3>
-                <div className="relative">
-                  {/* Status Timeline */}
-                  <div className="hidden md:block absolute left-7 top-7 h-[calc(100%-3rem)] w-px bg-gray-200"></div>
-                  
-                  <div className="space-y-6">
-                    {order.statusHistory.map((statusEntry, index) => (
-                      <div key={index} className="flex items-start">
-                        <div className={`
-                          flex items-center justify-center w-14 h-14 rounded-full mr-4 flex-shrink-0
-                          ${statusEntry.status === OrderStatus.PLACED ? 'bg-blue-100' :
-                            statusEntry.status === OrderStatus.CONFIRMED ? 'bg-purple-100' :
-                            statusEntry.status === OrderStatus.SHIPPED ? 'bg-amber-100' :
-                            statusEntry.status === OrderStatus.OUT_FOR_DELIVERY ? 'bg-yellow-100' :
-                            statusEntry.status === OrderStatus.DELIVERED ? 'bg-green-100' :
-                            statusEntry.status === OrderStatus.CANCELLED ? 'bg-red-100' : 'bg-gray-100'}
-                        `}>
-                          {getStatusIcon(statusEntry.status)}
+            </CardHeader>
+            
+            <CardContent>
+              <div className="space-y-8">
+                {/* Order Progress Tracker */}
+                <div className="py-4">
+                  <h3 className="text-lg font-medium mb-6">Order Progress</h3>
+                  <OrderProgressTracker 
+                    currentStatus={order.status}
+                    statusHistory={order.statusHistory}
+                    showLabels={true}
+                    showTimestamps={true}
+                  />
+                </div>
+                
+                <Separator />
+                
+                {/* Order Status Details */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Order Details</h3>
+                  <div className="relative">
+                    {/* Status Timeline */}
+                    <div className="hidden md:block absolute left-7 top-7 h-[calc(100%-3rem)] w-px bg-gray-200"></div>
+                    
+                    <div className="space-y-6">
+                      {order.statusHistory.map((statusEntry, index) => (
+                        <div key={index} className="flex items-start">
+                          <div className={`
+                            flex items-center justify-center w-14 h-14 rounded-full mr-4 flex-shrink-0
+                            ${statusEntry.status === OrderStatus.PLACED ? 'bg-blue-100' :
+                              statusEntry.status === OrderStatus.CONFIRMED ? 'bg-purple-100' :
+                              statusEntry.status === OrderStatus.SHIPPED ? 'bg-amber-100' :
+                              statusEntry.status === OrderStatus.OUT_FOR_DELIVERY ? 'bg-yellow-100' :
+                              statusEntry.status === OrderStatus.DELIVERED ? 'bg-green-100' :
+                              statusEntry.status === OrderStatus.CANCELLED ? 'bg-red-100' : 'bg-gray-100'}
+                          `}>
+                            {getStatusIcon(statusEntry.status)}
+                          </div>
+                          <div>
+                            <h4 className="font-medium">{formatStatus(statusEntry.status)}</h4>
+                            <p className="text-sm text-gray-500">
+                              {new Date(statusEntry.timestamp).toLocaleString('en-US', {
+                                month: 'long',
+                                day: 'numeric',
+                                year: 'numeric',
+                                hour: 'numeric',
+                                minute: 'numeric',
+                                hour12: true
+                              })}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <h4 className="font-medium">{formatStatus(statusEntry.status)}</h4>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  <div className="mt-6 p-4 bg-gray-50 rounded-lg">
+                    <h4 className="font-medium mb-2">Expected Delivery</h4>
+                    <p className="text-lg">{getExpectedDeliveryDate()}</p>
+                  </div>
+                </div>
+                
+                <Separator />
+                
+                {/* Order Items */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Order Items</h3>
+                  <div className="space-y-4">
+                    {order.items.map((item) => (
+                      <div key={item.id} className="flex items-center space-x-4">
+                        <img 
+                          src={item.image} 
+                          alt={item.name} 
+                          className="w-16 h-16 object-cover rounded" 
+                        />
+                        <div className="flex-1">
+                          <h4 className="font-medium">{item.name}</h4>
                           <p className="text-sm text-gray-500">
-                            {new Date(statusEntry.timestamp).toLocaleString('en-US', {
-                              month: 'long',
-                              day: 'numeric',
-                              year: 'numeric',
-                              hour: 'numeric',
-                              minute: 'numeric',
-                              hour12: true
-                            })}
+                            Quantity: {item.quantity} · ₹{item.price.toFixed(2)} each
                           </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-medium">₹{(item.price * item.quantity).toFixed(2)}</p>
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
                 
-                <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-                  <h4 className="font-medium mb-2">Expected Delivery</h4>
-                  <p className="text-lg">{getExpectedDeliveryDate()}</p>
-                </div>
-              </div>
-              
-              <Separator />
-              
-              {/* Order Items */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-medium">Order Items</h3>
+                <Separator />
+                
+                {/* Order Summary */}
                 <div className="space-y-4">
-                  {order.items.map((item) => (
-                    <div key={item.id} className="flex items-center space-x-4">
-                      <img 
-                        src={item.image} 
-                        alt={item.name} 
-                        className="w-16 h-16 object-cover rounded" 
-                      />
-                      <div className="flex-1">
-                        <h4 className="font-medium">{item.name}</h4>
-                        <p className="text-sm text-gray-500">
-                          Quantity: {item.quantity} · ₹{item.price.toFixed(2)} each
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium">₹{(item.price * item.quantity).toFixed(2)}</p>
-                      </div>
+                  <h3 className="text-lg font-medium">Order Summary</h3>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Subtotal</span>
+                      <span>₹{order.subtotal.toFixed(2)}</span>
                     </div>
-                  ))}
-                </div>
-              </div>
-              
-              <Separator />
-              
-              {/* Order Summary */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-medium">Order Summary</h3>
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Subtotal</span>
-                    <span>₹{order.subtotal.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Shipping</span>
-                    <span>₹{order.shipping.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Tax</span>
-                    <span>₹{order.tax.toFixed(2)}</span>
-                  </div>
-                  <div className="border-t pt-2 mt-2">
-                    <div className="flex justify-between font-semibold">
-                      <span>Total</span>
-                      <span>₹{order.total.toFixed(2)}</span>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Shipping</span>
+                      <span>₹{order.shipping.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Tax</span>
+                      <span>₹{order.tax.toFixed(2)}</span>
+                    </div>
+                    <div className="border-t pt-2 mt-2">
+                      <div className="flex justify-between font-semibold">
+                        <span>Total</span>
+                        <span>₹{order.total.toFixed(2)}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-              
-              {/* Admin Controls (for demonstration) */}
-              {localStorage.getItem("isAdmin") === "true" && (
-                <>
-                  <Separator />
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-medium">Admin Controls (Demo)</h3>
-                    <p className="text-sm text-gray-500">
-                      Use these controls to simulate order status updates and test notifications.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button 
-                        variant="outline" 
-                        onClick={() => updateOrderStatus(OrderStatus.CONFIRMED)}
-                        disabled={order.status === OrderStatus.CONFIRMED}
-                      >
-                        Confirm Order
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => updateOrderStatus(OrderStatus.SHIPPED)}
-                        disabled={order.status === OrderStatus.SHIPPED}
-                      >
-                        Ship Order
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => updateOrderStatus(OrderStatus.OUT_FOR_DELIVERY)}
-                        disabled={order.status === OrderStatus.OUT_FOR_DELIVERY}
-                      >
-                        Out for Delivery
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => updateOrderStatus(OrderStatus.DELIVERED)}
-                        disabled={order.status === OrderStatus.DELIVERED}
-                      >
-                        Mark as Delivered
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        className="text-red-600 border-red-200 hover:bg-red-50"
-                        onClick={() => updateOrderStatus(OrderStatus.CANCELLED)}
-                        disabled={order.status === OrderStatus.CANCELLED}
-                      >
-                        Cancel Order
-                      </Button>
+                
+                {/* Admin Controls (for demonstration) */}
+                {localStorage.getItem("isAdmin") === "true" && (
+                  <>
+                    <Separator />
+                    <div className="space-y-4">
+                      <h3 className="text-lg font-medium">Admin Controls (Demo)</h3>
+                      <p className="text-sm text-gray-500">
+                        Use these controls to simulate order status updates and test notifications.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button 
+                          variant="outline" 
+                          onClick={() => updateOrderStatus(OrderStatus.CONFIRMED)}
+                          disabled={order.status === OrderStatus.CONFIRMED}
+                        >
+                          Confirm Order
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          onClick={() => updateOrderStatus(OrderStatus.SHIPPED)}
+                          disabled={order.status === OrderStatus.SHIPPED}
+                        >
+                          Ship Order
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          onClick={() => updateOrderStatus(OrderStatus.OUT_FOR_DELIVERY)}
+                          disabled={order.status === OrderStatus.OUT_FOR_DELIVERY}
+                        >
+                          Out for Delivery
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          onClick={() => updateOrderStatus(OrderStatus.DELIVERED)}
+                          disabled={order.status === OrderStatus.DELIVERED}
+                        >
+                          Mark as Delivered
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          className="text-red-600 border-red-200 hover:bg-red-50"
+                          onClick={() => updateOrderStatus(OrderStatus.CANCELLED)}
+                          disabled={order.status === OrderStatus.CANCELLED}
+                        >
+                          Cancel Order
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </main>
       <Footer />
     </>

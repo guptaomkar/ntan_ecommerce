@@ -214,15 +214,25 @@ const AdminPayments = () => {
             <h1 className="text-2xl font-bold">Payment History</h1>
           </div>
           
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={handleExportPayments}
-            className="flex items-center gap-2"
-          >
-            <Download className="h-4 w-4" />
-            Export
-          </Button>
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="text-sm text-gray-500">Total Orders</p>
+              <p className="text-lg font-bold">{payments.filter(p => p.status === "Successful").length}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm text-gray-500">Total Sales</p>
+              <p className="text-lg font-bold">₹{payments.filter(p => p.status === "Successful").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}</p>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={handleExportPayments}
+              className="flex items-center gap-2"
+            >
+              <Download className="h-4 w-4" />
+              Export
+            </Button>
+          </div>
         </div>
         
         <Card className="mb-6">

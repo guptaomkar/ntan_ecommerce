@@ -36,56 +36,46 @@ export const protect = async (req, res, next) => {
       req.headers.authorization &&
       req.headers.authorization.startsWith('Bearer')
     ) {
-      // Get token from header (format: "Bearer TOKEN")
       token = req.headers.authorization.split(' ')[1];
+      
+      if (!token) {
+        console.log('No token found in Authorization header');
+        return res.status(401).json({ message: 'Not authorized, token missing' });
+      }
       
       try {
         // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
         
-        // Check for token expiration
-        if (decoded.exp && Date.now() >= decoded.exp * 1000) {
-          return res.status(401).json({ message: 'Token expired, please login again' });
-        }
-        
-        // Check cache first for performance
-        const cachedUser = userCache.getUser(decoded.id);
-        if (cachedUser) {
-          req.user = cachedUser;
-          return next();
-        }
-        
-        // Find user by id from decoded token (exclude password)
-        const user = await User.findById(decoded.id).select('-password');
+        // Check for user in cache first
+        let user = userCache.getUser(decoded.id);
         
         if (!user) {
-          return res.status(401).json({ message: 'Not authorized, user not found' });
+          // If not in cache, get from database
+          user = await User.findById(decoded.id).select('-password');
+          
+          if (!user) {
+            console.log(`User not found for ID: ${decoded.id}`);
+            return res.status(401).json({ message: 'User not found' });
+          }
+          
+          // Add to cache
+          userCache.setUser(decoded.id, user);
         }
         
-        // Store in cache for future requests
-        userCache.setUser(decoded.id, user);
-        
-        // Add user to request object
         req.user = user;
-        
         next();
-      } catch (err) {
-        console.error('Token verification error:', err.message);
-        
-        if (err.name === 'JsonWebTokenError') {
-          return res.status(401).json({ message: 'Invalid token format or signature' });
-        } else if (err.name === 'TokenExpiredError') {
-          return res.status(401).json({ message: 'Token expired, please login again' });
-        } else {
-          return res.status(401).json({ message: 'Token validation failed' });
-        }
+      } catch (error) {
+        console.error('JWT verification error:', error.message);
+        return res.status(401).json({ message: 'Not authorized, token invalid' });
       }
     } else {
-      res.status(401).json({ message: 'Not authorized, no token' });
+      console.log('No Authorization header found');
+      return res.status(401).json({ message: 'Not authorized, no token' });
     }
   } catch (error) {
     console.error('Auth middleware error:', error);
-    res.status(500).json({ message: 'Server authentication error' });
+    return res.status(500).json({ message: 'Server error in authentication' });
   }
 };
 

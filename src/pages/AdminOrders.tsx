@@ -29,17 +29,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { useNotifications, NotificationType } from "@/hooks/use-notifications";
-import { orderAPI } from "@/lib/api/apiService"; // Import the orderAPI service
+// Import the API services from the TypeScript wrapper
+import apiServices from "@/lib/api/apiServices";
 
 // Order status options
 const ORDER_STATUSES = {
-  PLACED: "Placed",
-  CONFIRMED: "Confirmed",
   PROCESSING: "Processing",
-  SHIPPED: "Shipped",
-  OUT_FOR_DELIVERY: "Out for Delivery",
+  SHIPPED: "Shipped", 
   DELIVERED: "Delivered",
-  CANCELLED: "Cancelled"
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded"
 };
 
 const AdminOrders = () => {
@@ -69,7 +68,7 @@ const AdminOrders = () => {
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      const response = await orderAPI.getAllOrders();
+      const response = await apiServices.orderAPI.getAllOrders();
       if (response.data && response.data.orders) {
         setOrders(response.data.orders);
       }
@@ -89,7 +88,7 @@ const AdminOrders = () => {
   const handleStatusChange = async (orderId, newStatus) => {
     try {
       // Update order status on the server
-      await orderAPI.updateOrderStatus(orderId, newStatus);
+      await apiServices.orderAPI.updateOrderStatus(orderId, newStatus);
       
       // Update order status in the state
       setOrders(prev => 
@@ -126,19 +125,16 @@ const AdminOrders = () => {
   
   const getStatusIcon = (status) => {
     switch(status) {
-      case 'Placed':
-      case 'Confirmed':
-        return <Clock className="h-4 w-4 text-blue-500" />;
       case 'Processing':
         return <Package className="h-4 w-4 text-purple-500" />;
       case 'Shipped':
         return <TruckIcon className="h-4 w-4 text-orange-500" />;
-      case 'Out for Delivery':
-        return <TruckIcon className="h-4 w-4 text-yellow-500" />;
       case 'Delivered':
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'Cancelled':
         return <AlertCircle className="h-4 w-4 text-red-500" />;
+      case 'Refunded':
+        return <AlertCircle className="h-4 w-4 text-yellow-500" />;
       default:
         return <Clock className="h-4 w-4 text-gray-500" />;
     }
@@ -150,20 +146,16 @@ const AdminOrders = () => {
   
   const getStatusBadgeClass = (status) => {
     switch(status) {
-      case 'Placed':
-        return 'bg-blue-100 text-blue-800';
-      case 'Confirmed':
-        return 'bg-blue-100 text-blue-800';
       case 'Processing':
         return 'bg-purple-100 text-purple-800';
       case 'Shipped':
         return 'bg-orange-100 text-orange-800';
-      case 'Out for Delivery':
-        return 'bg-yellow-100 text-yellow-800';
       case 'Delivered':
         return 'bg-green-100 text-green-800';
       case 'Cancelled':
         return 'bg-red-100 text-red-800';
+      case 'Refunded':
+        return 'bg-yellow-100 text-yellow-800';
       default:
         return 'bg-gray-100 text-gray-800';
     }

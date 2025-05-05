@@ -45,6 +45,7 @@ interface NotificationsContextType {
   unreadCount: number;
   addNotification: (notification: Omit<Notification, "id" | "timestamp" | "read">) => void;
   markAsRead: (notificationId: string) => void;
+  markAsUnread: (notificationId: string) => void;
   markAllAsRead: () => void;
   deleteNotification: (notificationId: string) => void;
   createOrderNotification: (orderId: string, status: OrderStatus, orderDetails?: any) => void;
@@ -172,6 +173,22 @@ export const NotificationsProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  // Mark notification as unread
+  const markAsUnread = async (notificationId: string) => {
+    try {
+      // Note: This assumes you have an API endpoint for marking as unread
+      // If not, you may need to create one on the backend
+      // For now, just update the local state
+      setNotifications(prev => 
+        prev.map(notif => 
+          notif.id === notificationId ? { ...notif, read: false } : notif
+        )
+      );
+    } catch (error) {
+      console.error("Error marking notification as unread:", error);
+    }
+  };
+
   // Mark all notifications as read
   const markAllAsRead = async () => {
     try {
@@ -263,6 +280,7 @@ export const NotificationsProvider: React.FC<{ children: React.ReactNode }> = ({
         unreadCount,
         addNotification,
         markAsRead,
+        markAsUnread,
         markAllAsRead,
         deleteNotification,
         createOrderNotification,

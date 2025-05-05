@@ -82,9 +82,9 @@ const Notifications = () => {
   const filteredNotifications = notifications.filter(notification => {
     // Filter by tab
     if (activeTab === "unread" && notification.read) return false;
-    if (activeTab === "order" && notification.type !== NotificationType.ORDER) return false;
-    if (activeTab === "transaction" && notification.type !== NotificationType.TRANSACTION) return false;
-    if (activeTab === "completion" && notification.type !== NotificationType.COMPLETION) return false;
+    if (activeTab === "order" && notification.type !== NotificationType.ORDER_STATUS) return false;
+    if (activeTab === "transaction" && notification.type !== NotificationType.PAYMENT) return false;
+    if (activeTab === "completion" && notification.type !== NotificationType.ADMIN_ORDER) return false;
     
     // Filter by search
     if (searchQuery) {
@@ -159,11 +159,11 @@ const Notifications = () => {
   // Get icon based on notification type
   const getNotificationIcon = (type: NotificationType) => {
     switch (type) {
-      case NotificationType.ORDER:
+      case NotificationType.ORDER_STATUS:
         return <Package className="h-5 w-5 text-blue-500" />;
-      case NotificationType.TRANSACTION:
+      case NotificationType.PAYMENT:
         return <CreditCard className="h-5 w-5 text-green-500" />;
-      case NotificationType.COMPLETION:
+      case NotificationType.ADMIN_ORDER:
         return <Star className="h-5 w-5 text-amber-500" />;
       default:
         return <Bell className="h-5 w-5 text-gray-500" />;
@@ -173,11 +173,11 @@ const Notifications = () => {
   // Get color class based on notification type
   const getNotificationColorClass = (type: NotificationType) => {
     switch (type) {
-      case NotificationType.ORDER:
+      case NotificationType.ORDER_STATUS:
         return "border-l-blue-500";
-      case NotificationType.TRANSACTION:
+      case NotificationType.PAYMENT:
         return "border-l-green-500";
-      case NotificationType.COMPLETION:
+      case NotificationType.ADMIN_ORDER:
         return "border-l-amber-500";
       default:
         return "border-l-gray-300";

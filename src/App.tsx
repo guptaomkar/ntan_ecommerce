@@ -34,6 +34,7 @@ import Addresses from "./pages/account/Addresses";
 import PanCard from "./pages/account/PanCard";
 import Notifications from "./pages/account/Notifications";
 import WriteReview from "./pages/account/WriteReview";
+import TransactionHistory from "./pages/account/TransactionHistory";
 import AdminPendingPage from "./pages/AdminPendingPage";
 import { useState, useEffect } from "react";
 
@@ -86,15 +87,16 @@ const App = () => (
                     {/* User-only routes (regular users, not admins or company) */}
                     <Route element={<UserRoute />}>
                       <Route path="/cart" element={<Cart />} />
-                  <Route path="/account" element={<UserDashboard />} />
-                  <Route path="/account/wishlist" element={<Wishlist />} />
-                  <Route path="/account/profile" element={<ProfileInfo />} />
-                  <Route path="/account/addresses" element={<Addresses />} />
-                  <Route path="/account/pan" element={<PanCard />} />
-                  <Route path="/account/notifications" element={<Notifications />} />
-                  <Route path="/account/reviews" element={<WriteReview />} />
-                  <Route path="/track-order" element={<TrackOrder />} />
-                  <Route path="/help" element={<HelpCenter />} />
+                      <Route path="/account" element={<UserDashboard />} />
+                      <Route path="/account/wishlist" element={<Wishlist />} />
+                      <Route path="/account/profile" element={<ProfileInfo />} />
+                      <Route path="/account/addresses" element={<Addresses />} />
+                      <Route path="/account/pan" element={<PanCard />} />
+                      <Route path="/account/notifications" element={<Notifications />} />
+                      <Route path="/account/reviews" element={<WriteReview />} />
+                      <Route path="/account/track-order" element={<TrackOrder />} />
+                      <Route path="/account/transactions" element={<TransactionHistory />} />
+                      <Route path="/help" element={<HelpCenter />} />
                     </Route>
                     
                     {/* Catch-all route */}
