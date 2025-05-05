@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { cartAPI } from "@/lib/api/cartService";
-import { productAPI } from "@/lib/api/apiService";
+import axios from "axios";
 
 // Define Product interface properly
 interface Product {
@@ -19,12 +19,16 @@ interface Product {
 }
 
 interface CartItem {
-  id: string;
-  productId: string | number;
+  id: string;         // This will be the cart item's _id from MongoDB
+  productId: string | number;  // Product ID for stock checking
   name: string;
   price: number;
   quantity: number;
   image: string;
+  category?: string;
+  description?: string;
+  rating?: number;
+  stock?: number;
 }
 
 interface CartContextType {
@@ -69,18 +73,37 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       
       if (response.data && Array.isArray(response.data)) {
         // Transform server response to match our CartItem structure
-        const serverCartItems: CartItem[] = response.data.map((item: any) => ({
-          id: item.product || item.productDetails.id,
-          name: item.productDetails.name,
-          price: item.productDetails.price,
-          image: item.productDetails.image,
-          category: item.productDetails.category,
-          quantity: item.quantity,
-          // Add other required properties from Product
-          description: '',
-          rating: 0,
-          stock: 99, // We'll check actual stock when needed
-        }));
+        const serverCartItems: CartItem[] = response.data.map((item: any) => {
+          // If productDetails is missing, try to use product data directly or create default values
+          // We need to preserve the cart item's _id for update/delete operations
+          const cartItemId = item._id || 'unknown';
+          const productId = item.product ? (typeof item.product === 'object' ? item.product._id : item.product) : 'unknown';
+          const name = item.productDetails?.name || (item.product?.name) || 'Product not available';
+          const price = item.productDetails?.price || (item.product?.price) || 0;
+          const image = item.productDetails?.image || (item.product?.image) || 'https://via.placeholder.com/300';
+          const category = item.productDetails?.category || (item.product?.category) || '';
+          
+          console.log('Cart item loaded:', {
+            cartItemId,
+            productId,
+            name,
+            quantity: item.quantity
+          });
+          
+          return {
+            id: cartItemId,   // Using the cart item _id for operations
+            productId: productId, // Store product ID separately
+            name: name,
+            price: price,
+            image: image,
+            category: category,
+            quantity: item.quantity || 1,
+            // Add other required properties from Product
+            description: '',
+            rating: 0,
+            stock: 99, // We'll check actual stock when needed
+          };
+        });
         
         setCartItems(serverCartItems);
       }
@@ -92,19 +115,33 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   
   // Check if product has sufficient stock
-  const isStockAvailable = async (productId: number | string, quantity: number): Promise<boolean> => {
-    // If we already have the product in cart, we need to check with the existing quantity
-    const existingItem = cartItems.find(item => item.id.toString() === productId.toString());
-    const existingQuantity = existingItem ? existingItem.quantity : 0;
-    
-    // First check if we've already fetched this product's stock
-    if (productStock[productId.toString()]) {
-      return productStock[productId.toString()] >= (quantity + existingQuantity);
-    }
-    
+  const isStockAvailable = async (cartItemIdOrProductId: number | string, quantity: number): Promise<boolean> => {
     try {
+      // First determine if we're checking a cart item ID or a product ID
+      let productId = cartItemIdOrProductId;
+      
+      // Check if this is a cart item ID
+      const cartItem = cartItems.find(item => item.id.toString() === cartItemIdOrProductId.toString());
+      if (cartItem) {
+        // If it is a cart item, use its productId
+        productId = cartItem.productId;
+        console.log('Using product ID from cart item:', productId);
+      } else {
+        console.log('Using direct product ID for stock check:', productId);
+      }
+      
+      // If we already have the product in cart, we need to check with the existing quantity
+      const existingItem = cartItems.find(item => item.productId?.toString() === productId.toString());
+      const existingQuantity = existingItem ? existingItem.quantity : 0;
+      
+      // First check if we've already fetched this product's stock
+      if (productStock[productId.toString()]) {
+        return productStock[productId.toString()] >= (quantity + existingQuantity);
+      }
+      
       // Get latest product data to check stock
-      const response = await productAPI.getProductById(productId);
+      console.log('Fetching stock for product ID:', productId);
+      const response = await axios.get(`/api/products/${productId}`);
       
       if (response.data) {
         const product = response.data;
@@ -127,15 +164,24 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Add product to cart
   const addToCart = async (product: Product, quantity: number = 1) => {
     if (!isLoggedIn) {
+      toast.error("Please login to add items to cart");
       return;
     }
     
     // Check if product has sufficient stock
     if (!await isStockAvailable(product.id, quantity)) {
+      toast.error("Not enough stock available");
       return;
     }
     
     try {
+      console.log('Adding product to cart:', {
+        productId: product.id,
+        quantity,
+        color: (product as any).selectedColor,
+        size: (product as any).selectedSize
+      });
+      
       // Add to cart on server first
       await cartAPI.addToCart(
         product.id, 
@@ -150,15 +196,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast.success(`${product.name} added to cart`);
     } catch (error) {
       console.error("Error adding to cart:", error);
+      toast.error("Failed to add product to cart");
     }
   };
 
   // Remove product from cart
-  const removeFromCart = async (productId: string | number) => {
+  const removeFromCart = async (cartItemId: string | number) => {
     if (!isLoggedIn) return;
     
     try {
-      await cartAPI.removeFromCart(productId);
+      console.log('Removing item from cart with ID:', cartItemId);
+      await cartAPI.removeFromCart(cartItemId);
       
       // Update local state
       fetchCartFromServer();
@@ -166,30 +214,45 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast.success("Item removed from cart");
     } catch (error) {
       console.error("Error removing from cart:", error);
+      toast.error("Could not remove item from cart");
     }
   };
 
   // Update product quantity in cart
-  const updateQuantity = async (productId: string | number, quantity: number) => {
+  const updateQuantity = async (cartItemId: string | number, quantity: number) => {
     if (!isLoggedIn) return;
     
     if (quantity < 1) {
-      removeFromCart(productId);
+      removeFromCart(cartItemId);
       return;
     }
     
-    // Check if product has sufficient stock
-    if (!await isStockAvailable(productId, quantity)) {
+    // Find the cart item to get its product ID
+    const cartItem = cartItems.find(item => item.id.toString() === cartItemId.toString());
+    if (!cartItem) {
+      console.error('Cart item not found:', cartItemId);
+      toast.error("Could not find item in cart");
       return;
+    }
+    
+    // Only check stock availability when increasing quantity
+    if (quantity > cartItem.quantity) {
+      // Check if product has sufficient stock using the product ID
+      if (!await isStockAvailable(cartItem.productId, quantity)) {
+        toast.error("Not enough stock available");
+        return;
+      }
     }
     
     try {
-      await cartAPI.updateQuantity(productId, quantity);
+      console.log('Updating quantity for cart item ID:', cartItemId, 'to', quantity);
+      await cartAPI.updateQuantity(cartItemId, quantity);
       
       // Update local state based on server response
       fetchCartFromServer();
     } catch (error) {
       console.error("Error updating cart:", error);
+      toast.error("Could not update cart");
     }
   };
 

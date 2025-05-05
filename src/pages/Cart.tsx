@@ -33,7 +33,7 @@ const Cart = () => {
   useEffect(() => {
     const warnings: {[key: string]: boolean} = {};
     cartItems.forEach(item => {
-      warnings[item.id.toString()] = !isStockAvailable(item.id, item.quantity);
+      warnings[item.id.toString()] = !isStockAvailable(item.productId, item.quantity);
     });
     setStockWarnings(warnings);
   }, [cartItems, isStockAvailable]);
