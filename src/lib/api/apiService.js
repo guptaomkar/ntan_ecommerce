@@ -171,6 +171,14 @@ export const productAPI = {
     return api.get(url);
   },
 
+  // Get products created by the authenticated user
+  getMyProducts: (keyword = '', category = '', page = 1, pageSize = 10) => {
+    let url = `/products/my-products?page=${page}&pageSize=${pageSize}`;
+    if (keyword) url += `&keyword=${keyword}`;
+    if (category) url += `&category=${category}`;
+    return api.get(url);
+  },
+
   // Get product by ID
   getProductById: (productId) => 
     api.get(`/products/${productId}`),

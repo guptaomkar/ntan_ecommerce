@@ -38,6 +38,7 @@ const AdminProducts = () => {
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   useEffect(() => {
     // Check user authorization
@@ -78,10 +79,20 @@ const AdminProducts = () => {
     
     setLoading(true);
     try {
-      // Fetch products from MongoDB through API
-      const response = await productAPI.getProducts('', '', 1, 20, user._id);
+      console.log("Fetching products for admin user:", user._id);
+      
+      // Create auth header with user token
+      const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${user.accessToken}`
+      };
+      
+      // Fetch products from MongoDB through API using the specific endpoint for authenticated user's products
+      const response = await axios.get('/api/products/my-products?page=1&pageSize=100', { headers });
       
       if (response.data && response.data.products) {
+        console.log(`Found ${response.data.products.length} products for user ${user._id}`);
+        
         // Transform the API response to match our Product interface
         const filteredProducts = response.data.products.map((product: any) => ({
           id: product._id || product.id,
@@ -95,10 +106,13 @@ const AdminProducts = () => {
           rating: product.rating || 0,
           stock: product.stock || 0,
           description: product.description || "",
-          seller: product.seller
+          seller: product.user
         }));
         
         setProducts(filteredProducts);
+      } else {
+        console.log("No products found or invalid response format");
+        setProducts([]);
       }
       setLoading(false);
     } catch (err) {
@@ -117,8 +131,14 @@ const AdminProducts = () => {
     if (!productToDelete) return;
     
     try {
+      // Create auth header with user token
+      const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${user?.accessToken}`
+      };
+      
       // Delete product from MongoDB through API
-      await productAPI.deleteProduct(productToDelete.id);
+      await axios.delete(`/api/products/${productToDelete.id}`, { headers });
       
       // Update products state
       setProducts(prevProducts => 
@@ -126,14 +146,21 @@ const AdminProducts = () => {
       );
       
       // Show success toast
-      toast.success(`${productToDelete.name} has been deleted successfully`);
+      toast({
+        title: "Success",
+        description: `${productToDelete.name} has been deleted successfully`,
+      });
       
       // Close the dialog
       setIsDeleteDialogOpen(false);
       setProductToDelete(null);
     } catch (error) {
       console.error("Error deleting product:", error);
-      toast.error("Failed to delete product. Please try again.");
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to delete product. Please try again.",
+      });
     }
   };
 

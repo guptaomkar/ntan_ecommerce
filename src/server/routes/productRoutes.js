@@ -21,14 +21,32 @@ router.get('/', async (req, res) => {
         }
       : {};
     const category = req.query.category ? { category: req.query.category } : {};
-    const seller = req.query.seller ? { seller: req.query.seller } : {};
     
-    const count = await Product.countDocuments({ ...keyword, ...category, ...seller });
-    const products = await Product.find({ ...keyword, ...category, ...seller })
+    // Convert seller parameter to user filter
+    let userFilter = {};
+    if (req.query.seller) {
+      console.log(`Filtering products by user ID: ${req.query.seller}`);
+      
+      // Validate seller ID
+      if (mongoose.Types.ObjectId.isValid(req.query.seller)) {
+        userFilter = { user: new mongoose.Types.ObjectId(req.query.seller) };
+      } else {
+        // If not a valid Object ID, treat as a string (likely an issue, but handle gracefully)
+        console.warn(`Invalid user/seller ID format: ${req.query.seller}`);
+        userFilter = { user: req.query.seller };
+      }
+    }
+    
+    console.log("Product filter:", { ...keyword, ...category, ...userFilter });
+    
+    const count = await Product.countDocuments({ ...keyword, ...category, ...userFilter });
+    const products = await Product.find({ ...keyword, ...category, ...userFilter })
       .limit(pageSize)
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
 
+    console.log(`Found ${products.length} products matching the criteria`);
+    
     res.json({
       products,
       page,
@@ -36,8 +54,50 @@ router.get('/', async (req, res) => {
       totalCount: count,
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error("Error fetching products:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Get products created by the authenticated user
+// GET /api/products/my-products
+router.get('/my-products', protect, async (req, res) => {
+  try {
+    const pageSize = Number(req.query.pageSize) || 10;
+    const page = Number(req.query.page) || 1;
+    const keyword = req.query.keyword
+      ? {
+          name: {
+            $regex: req.query.keyword,
+            $options: 'i',
+          },
+        }
+      : {};
+    const category = req.query.category ? { category: req.query.category } : {};
+    
+    // Filter by the authenticated user's ID
+    const userFilter = { user: req.user._id };
+    
+    console.log(`Getting products for authenticated user: ${req.user._id}`);
+    console.log("Product filter:", { ...keyword, ...category, ...userFilter });
+    
+    const count = await Product.countDocuments({ ...keyword, ...category, ...userFilter });
+    const products = await Product.find({ ...keyword, ...category, ...userFilter })
+      .limit(pageSize)
+      .skip(pageSize * (page - 1))
+      .sort({ createdAt: -1 });
+
+    console.log(`Found ${products.length} products for user ${req.user._id}`);
+    
+    res.json({
+      products,
+      page,
+      pages: Math.ceil(count / pageSize),
+      totalCount: count,
+    });
+  } catch (error) {
+    console.error("Error fetching user products:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 });
 
@@ -64,57 +124,108 @@ router.post('/', protect, async (req, res) => {
   try {
     // Check if user is admin or company
     if (!req.user.isAdmin && !req.user.isCompany) {
-      return res.status(401).json({ message: 'Not authorized' });
+      return res.status(401).json({ message: 'Not authorized to create products' });
     }
 
     const {
       name,
       price,
+      originalPrice,
       description,
+      image,
       images,
-      brand,
       category,
+      categoryId,
       stock,
       colors,
-      sizes,
+      variantType,
       variants,
-      specifications,
-      features,
+      variantImages,
+      specificationSections,
       isNew,
       isSale,
-      salePrice,
-      discountPercentage,
-      tags,
     } = req.body;
 
+    // Log the received data structure for debugging
+    console.log('Received product data:');
+    console.log(`- Name: ${name}`);
+    console.log(`- Category: ${category}`);
+    console.log(`- CategoryId: ${categoryId}`);
+    console.log(`- CategoryId type: ${typeof categoryId}`);
+    console.log(`- Variants count: ${variants ? variants.length : 0}`);
+    console.log(`- VariantImages count: ${variantImages ? variantImages.length : 0}`);
+
+    // Validate required fields
+    if (!name || !price || !category) {
+      return res.status(400).json({ 
+        message: 'Required fields missing', 
+        required: 'name, price, category' 
+      });
+    }
+
+    // Find category if categoryId is not provided
+    let resolvedCategoryId = categoryId;
+    
+    if (!categoryId) {
+      console.log(`CategoryId missing, looking up by name: ${category}`);
+      const foundCategory = await Category.findOne({ name: category });
+      if (foundCategory) {
+        resolvedCategoryId = foundCategory._id;
+        console.log(`Found category by name: ${resolvedCategoryId}`);
+      } else {
+        // Create a new category if it doesn't exist
+        console.log(`Creating new category: ${category}`);
+        const newCategory = new Category({
+          name: category,
+          slug: category.toLowerCase().replace(/\s+/g, '-'),
+          image: "https://via.placeholder.com/800x800",
+          bannerImage: "https://via.placeholder.com/1470x600",
+          companyId: req.user._id,
+          isPublished: true
+        });
+        const savedCategory = await newCategory.save();
+        resolvedCategoryId = savedCategory._id;
+        console.log(`Created new category with ID: ${resolvedCategoryId}`);
+      }
+    }
+
+    // Create new product
     const product = new Product({
+      user: req.user._id, // Associate product with the admin/company user
       name,
       price,
-      description,
+      originalPrice: originalPrice || price,
+      description: description || '',
+      image: image || (images && images.length > 0 ? images[0] : ''),
       images: images || [],
-      brand,
       category,
+      categoryId: resolvedCategoryId, // Use the resolved category ID
       stock: stock || 0,
-      rating: 0,
-      reviewCount: 0,
-      seller: req.user._id,
       colors: colors || [],
-      sizes: sizes || [],
+      variantType: variantType || 'size',
       variants: variants || [],
-      specifications: specifications || [],
-      features: features || [],
-      isNew: isNew || false,
-      isSale: isSale || false,
-      salePrice,
-      discountPercentage,
-      tags: tags || [],
+      variantImages: variantImages || [],
+      specificationSections: specificationSections || [],
+      isNew: isNew !== undefined ? isNew : true,
+      isSale: isSale !== undefined ? isSale : false,
+      rating: 0,
+      numReviews: 0,
     });
 
     const createdProduct = await product.save();
+    console.log(`Product created: ${createdProduct.name} (${createdProduct._id}) by user ${req.user._id}`);
+    
     res.status(201).json(createdProduct);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error("Error creating product:", error);
+    res.status(500).json({ 
+      message: 'Server error', 
+      error: error.message,
+      details: error.errors ? Object.keys(error.errors).map(key => ({
+        field: key,
+        message: error.errors[key].message
+      })) : undefined
+    });
   }
 });
 
@@ -128,57 +239,115 @@ router.put('/:id', protect, async (req, res) => {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    // Check if user is admin or product seller
+    // Check if user is admin or product owner
     if (
       !req.user.isAdmin &&
-      (!product.seller || product.seller.toString() !== req.user._id.toString())
+      !req.user.isCompany &&
+      product.user.toString() !== req.user._id.toString()
     ) {
-      return res.status(401).json({ message: 'Not authorized' });
+      return res.status(401).json({ message: 'Not authorized to update this product' });
     }
 
     const {
       name,
       price,
+      originalPrice,
       description,
+      image,
       images,
-      brand,
       category,
+      categoryId,
       stock,
       colors,
-      sizes,
+      variantType,
       variants,
-      specifications,
-      features,
+      variantImages,
+      specificationSections,
       isNew,
       isSale,
-      salePrice,
-      discountPercentage,
-      tags,
     } = req.body;
 
+    // Log the received data for debugging
+    console.log('Updating product data:');
+    console.log(`- ID: ${req.params.id}`);
+    console.log(`- Category: ${category}`);
+    console.log(`- CategoryId: ${categoryId}`);
+    console.log(`- CategoryId type: ${typeof categoryId}`);
+    console.log(`- variantImages count: ${variantImages ? variantImages.length : 0}`);
+
+    // Resolve the category ID if needed
+    let resolvedCategoryId = categoryId;
+    
+    if (category && !categoryId) {
+      console.log(`CategoryId missing, looking up by name: ${category}`);
+      const foundCategory = await Category.findOne({ name: category });
+      if (foundCategory) {
+        resolvedCategoryId = foundCategory._id;
+        console.log(`Found category by name: ${resolvedCategoryId}`);
+      } else {
+        // Create a new category if it doesn't exist
+        console.log(`Creating new category: ${category}`);
+        const newCategory = new Category({
+          name: category,
+          slug: category.toLowerCase().replace(/\s+/g, '-'),
+          image: "https://via.placeholder.com/800x800",
+          bannerImage: "https://via.placeholder.com/1470x600",
+          companyId: req.user._id,
+          isPublished: true
+        });
+        const savedCategory = await newCategory.save();
+        resolvedCategoryId = savedCategory._id;
+        console.log(`Created new category with ID: ${resolvedCategoryId}`);
+      }
+    }
+
+    // Update the product
     product.name = name || product.name;
-    product.price = price || product.price;
-    product.description = description || product.description;
+    product.price = price !== undefined ? price : product.price;
+    product.originalPrice = originalPrice !== undefined ? originalPrice : product.originalPrice;
+    product.description = description !== undefined ? description : product.description;
+    product.image = image || product.image;
     product.images = images || product.images;
-    product.brand = brand || product.brand;
-    product.category = category || product.category;
+    
+    if (category) {
+      product.category = category;
+    }
+    
+    if (resolvedCategoryId) {
+      product.categoryId = resolvedCategoryId;
+    }
+    
     product.stock = stock !== undefined ? stock : product.stock;
     product.colors = colors || product.colors;
-    product.sizes = sizes || product.sizes;
+    product.variantType = variantType || product.variantType;
     product.variants = variants || product.variants;
-    product.specifications = specifications || product.specifications;
-    product.features = features || product.features;
+    
+    // Handle complex objects
+    if (variantImages && Array.isArray(variantImages)) {
+      product.variantImages = variantImages;
+    }
+    
+    if (specificationSections && Array.isArray(specificationSections)) {
+      product.specificationSections = specificationSections;
+    }
+    
     product.isNew = isNew !== undefined ? isNew : product.isNew;
     product.isSale = isSale !== undefined ? isSale : product.isSale;
-    product.salePrice = salePrice !== undefined ? salePrice : product.salePrice;
-    product.discountPercentage = discountPercentage !== undefined ? discountPercentage : product.discountPercentage;
-    product.tags = tags || product.tags;
 
     const updatedProduct = await product.save();
+    console.log(`Product updated: ${updatedProduct.name} (${updatedProduct._id}) by user ${req.user._id}`);
+    
     res.json(updatedProduct);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error("Error updating product:", error);
+    res.status(500).json({ 
+      message: 'Server error', 
+      error: error.message,
+      details: error.errors ? Object.keys(error.errors).map(key => ({
+        field: key,
+        message: error.errors[key].message
+      })) : undefined  
+    });
   }
 });
 

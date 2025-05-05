@@ -40,23 +40,31 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    image: {
+      type: String,
+      required: true,
+    },
     images: [
       {
         type: String,
-        required: true,
       },
     ],
     brand: {
       type: String,
-      required: true,
+      default: "",
     },
     category: {
       type: String,
       required: true,
     },
+    categoryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Category',
+      required: true,
+    },
     description: {
       type: String,
-      required: true,
+      default: "",
     },
     reviews: [reviewSchema],
     rating: {
@@ -74,6 +82,10 @@ const productSchema = new mongoose.Schema(
       required: true,
       default: 0,
     },
+    originalPrice: {
+      type: Number,
+      default: 0,
+    },
     salePrice: {
       type: Number,
       default: 0,
@@ -84,9 +96,29 @@ const productSchema = new mongoose.Schema(
       default: 0,
     },
     colors: [String],
-    sizes: [String],
+    variantType: {
+      type: String,
+      enum: ["size", "weight", "screenSize", "sizeInches"],
+      default: "size",
+    },
     variants: [String],
+    variantImages: {
+      type: [{
+        color: String,
+        variant: String,
+        images: [String]
+      }],
+      default: []
+    },
     featured: {
+      type: Boolean,
+      default: false,
+    },
+    isNew: {
+      type: Boolean,
+      default: true,
+    },
+    isSale: {
       type: Boolean,
       default: false,
     },
@@ -100,6 +132,17 @@ const productSchema = new mongoose.Schema(
       of: String,
       default: {},
     },
+    specificationSections: [
+      {
+        title: String,
+        specifications: [
+          {
+            name: String,
+            value: String,
+          },
+        ],
+      },
+    ],
   },
   {
     timestamps: true,

@@ -30,6 +30,7 @@ import {
   Tooltip,
   Legend
 } from "recharts";
+import axios from "axios";
 
 // Sample payment data - same as in AdminPayments.tsx
 const DUMMY_PAYMENTS = [
@@ -233,67 +234,75 @@ const AdminDashboard = () => {
   
   // Get all products, but filtered to only show current admin's products
   const getAllProducts = () => {
-    const productsDataString = localStorage.getItem("productsData");
+    // Flatten the products object into an array
+    const productsArray: any[] = [];
     
-    let allProducts = [];
-    try {
-      if (productsDataString) {
-        const parsedProducts = JSON.parse(productsDataString);
-        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
-          // Filter to only show current admin's products
-          return parsedProducts.filter(product => product.createdBy === user?.email);
-        }
+    Object.values(products).forEach(categoryProducts => {
+      if (Array.isArray(categoryProducts)) {
+        productsArray.push(...categoryProducts);
       }
-    } catch (error) {
-      console.error("Error parsing admin products:", error);
-    }
+    });
     
-    return [];
+    return productsArray;
   };
   
   useEffect(() => {
-    try {
-      // Get admin-added products from localStorage
-      const productsDataString = localStorage.getItem("productsData");
-      console.log("Admin Dashboard - Fetching products data:", productsDataString);
+    // Get admin's products from API instead of localStorage
+    const fetchAdminProducts = async () => {
+      if (!user) return;
       
-      if (productsDataString) {
-        try {
-          const adminProducts = JSON.parse(productsDataString);
-          
-          if (!Array.isArray(adminProducts)) {
-            console.error("Admin products data is not an array");
-            setProducts({});
-            return;
-          }
-          
-          console.log("Admin Dashboard - Found", adminProducts.length, "products");
+      try {
+        console.log("Admin Dashboard - Fetching products from API for user:", user._id);
+        
+        // Setup headers with auth token
+        const headers = {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        };
+        
+        // Fetch products from API
+        const response = await axios.get('/api/products/my-products?page=1&pageSize=100', { headers });
+        
+        if (response.data && response.data.products) {
+          const apiProducts = response.data.products;
+          console.log("Admin Dashboard - Found", apiProducts.length, "products");
           
           // Organize products by category
           const productsByCategory: Record<string, any[]> = {};
           
-          // Filter products to only show those created by this admin
-          const filteredProducts = adminProducts.filter(product => product.createdBy === user?.email);
-          
-          filteredProducts.forEach(product => {
+          apiProducts.forEach(product => {
             if (product.category) {
               if (!productsByCategory[product.category]) {
                 productsByCategory[product.category] = [];
               }
-              productsByCategory[product.category].push(product);
+              productsByCategory[product.category].push({
+                id: product._id || product.id,
+                name: product.name,
+                price: product.price,
+                originalPrice: product.originalPrice,
+                image: product.images?.[0] || product.image || "https://via.placeholder.com/300",
+                category: product.category,
+                isSale: product.isSale || (product.price < (product.originalPrice || product.price * 1.2)),
+                isNew: product.isNew || (new Date(product.createdAt).getTime() > Date.now() - (30 * 24 * 60 * 60 * 1000)),
+                rating: product.rating || 0,
+                stock: product.stock || 0
+              });
             }
           });
           
           setProducts(productsByCategory);
-        } catch (error) {
-          console.error("Error parsing admin products:", error);
+        } else {
+          console.log("Admin Dashboard - No products found or invalid response format");
           setProducts({});
         }
+      } catch (error) {
+        console.error("Error fetching admin products from API:", error);
+        setProducts({});
       }
-    } catch (error) {
-      console.error("Error in admin products useEffect:", error);
-    }
-  }, [user?.email]);
+    };
+    
+    fetchAdminProducts();
+  }, [user]);
   
   // New useEffect to load real payment data from orders
   useEffect(() => {
@@ -338,7 +347,7 @@ const AdminDashboard = () => {
     // Filter for orders that contain products created by the current admin
     return successful.filter(payment => {
       // Find the corresponding order
-      const order = allOrders.find(o => o.id === payment.orderId);
+      const order = allOrders.find(o => o.orderId === payment.orderId);
       
       if (order && order.items && order.items.length > 0) {
         // Check if any product in this order belongs to the current admin

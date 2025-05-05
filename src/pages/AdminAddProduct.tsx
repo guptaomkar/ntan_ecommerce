@@ -52,7 +52,7 @@ const productSchema = z.object({
   name: z.string().min(3, { message: "Product name must be at least 3 characters" }),
   price: z.coerce.number().positive({ message: "Price must be a positive number" }),
   originalPrice: z.coerce.number().positive({ message: "Original price must be a positive number" }).optional(),
-  categoryId: z.string({ message: "Please select a category" }),
+  categoryId: z.string().optional(),
   description: z.string().optional(),
   isSale: z.boolean().default(false),
   isNew: z.boolean().default(false),
@@ -398,72 +398,78 @@ const AdminAddProduct = () => {
       });
     }
     
-    // Refresh categories to ensure we have the most up-to-date list
-    refreshCategories().then(() => {
-      setIsSubmitting(true);
+    // Find the category name from the selected category ID
+    const selectedCategory = categories.find(cat => cat.id === data.categoryId);
+    const categoryName = selectedCategory ? selectedCategory.name : "Uncategorized";
     
-      try {
-        // Get existing products from localStorage
-        const productsString = localStorage.getItem("productsData");
-        const allProducts = productsString ? JSON.parse(productsString) : [];
-        
-        // Find the category name from the selected category ID
-        const selectedCategory = categories.find(cat => cat.id === data.categoryId);
-        const categoryName = selectedCategory ? selectedCategory.name : "Uncategorized";
-        
-        // Generate a unique ID for the new product
-        const productId = Date.now().toString();
-        
-        // Group images by color and variant
-        const groupedImages: Record<string, Record<string, string[]>> = {};
-        data.colors.forEach(color => {
-          groupedImages[color] = {};
-          data.variants.forEach(variant => {
-            const images = productImages
-              .filter(img => img.colorId === color && img.variantId === variant)
-              .map(img => img.url);
-            groupedImages[color][variant] = images;
-          });
+    setIsSubmitting(true);
+
+    try {
+      // Group images by color and variant
+      const variantImagesArray = [];
+      data.colors.forEach(color => {
+        data.variants.forEach(variant => {
+          const images = productImages
+            .filter(img => img.colorId === color && img.variantId === variant)
+            .map(img => img.url);
+          
+          if (images.length > 0) {
+            variantImagesArray.push({
+              color,
+              variant,
+              images
+            });
+          }
         });
-        
-        // Find a default image
-        const defaultImage = productImages.find(img => img.isDefault)?.url || productImages[0].url;
-        
-        // Create the new product object
-        const newProduct = {
-          id: productId,
-          name: data.name,
-          price: data.price,
-          ...(data.originalPrice && { originalPrice: data.originalPrice }),
-          image: defaultImage, // Main image (for backward compatibility)
-          images: productImages.map(img => img.url), // All product images
-          defaultImageIndex: productImages.findIndex(img => img.isDefault), // Index of default image
-          category: categoryName, // Use category name instead of ID for consistency
-          categoryId: data.categoryId, // Store original category ID for editing
-          description: data.description || "",
-          isSale: data.isSale,
-          isNew: data.isNew,
-          rating: data.rating,
-          reviewCount: 0, // New products start with 0 reviews
-          inStock: true, // Add inStock property for proper filtering
-          // New properties
-          colors: data.colors,
-          variantType: data.variantType,
-          variants: data.variants,
-          variantImages: groupedImages,
-          stock: data.stock,
-          specificationSections: data.specificationSections || [],
-        };
-        
-        // Add the new product to the category array
-        allProducts.push(newProduct);
-        
-        // Save all products back to localStorage
-        localStorage.setItem("productsData", JSON.stringify(allProducts));
-        
-        // Log for debugging
-        console.log("Product added successfully:", newProduct);
-        console.log("All products data:", allProducts);
+      });
+      
+      // Find a default image
+      const defaultImage = productImages.find(img => img.isDefault)?.url || productImages[0].url;
+      
+      // Create the new product object
+      const productData: any = {
+        name: data.name,
+        price: data.price,
+        originalPrice: data.originalPrice,
+        image: defaultImage,
+        images: productImages.map(img => img.url),
+        category: categoryName,
+        description: data.description || "",
+        isSale: data.isSale,
+        isNew: data.isNew,
+        rating: data.rating,
+        colors: data.colors,
+        variantType: data.variantType,
+        variants: data.variants,
+        variantImages: variantImagesArray,
+        stock: data.stock,
+        specificationSections: data.specificationSections || [],
+      };
+      
+      // Only add categoryId if it's a valid value
+      if (data.categoryId) {
+        productData.categoryId = data.categoryId;
+      }
+      
+      console.log("Submitting product data:", productData);
+      
+      // Send product data to API instead of saving to localStorage
+      fetch('/api/products', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${JSON.parse(localStorage.getItem('userInfo') || '{}').accessToken}`
+        },
+        body: JSON.stringify(productData)
+      })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`HTTP error! Status: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(savedProduct => {
+        console.log("Product added successfully:", savedProduct);
         
         toast({
           title: "Success!",
@@ -476,13 +482,23 @@ const AdminAddProduct = () => {
         setTimeout(() => {
           navigate("/admin");
         }, 2000);
-      } catch (error) {
+      })
+      .catch(error => {
         console.error("Error adding product:", error);
-        setImageError("Failed to add product. Please try again.");
-      } finally {
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to save product to database. Please try again.",
+        });
+      })
+      .finally(() => {
         setIsSubmitting(false);
-      }
-    });
+      });
+    } catch (error) {
+      console.error("Error preparing product data:", error);
+      setImageError("Failed to add product. Please try again.");
+      setIsSubmitting(false);
+    }
   };
 
   return (
