@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { 
   ChevronRight, 
   Heart, 
@@ -221,6 +221,7 @@ const ProductDetail = () => {
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isDescriptionModalOpen, setIsDescriptionModalOpen] = useState(false);
   const { addToCart } = useCart();
+  const navigate = useNavigate();
   
   // Fix for loadReviewsCount linter errors by implementing a new function
   const fetchAndUpdateReviewCount = async (productId: string) => {
@@ -472,9 +473,44 @@ const ProductDetail = () => {
   };
   
   const handleBuyNow = () => {
-    handleAddToCart();
-    // Navigate to cart page after adding to cart
-    window.location.href = '/cart';
+    // Check if product is in stock
+    if (product.stock <= 0) {
+      return;
+    }
+    
+    // Check if adding another quantity would exceed stock
+    if (quantity > product.stock) {
+      return;
+    }
+    
+    // Create a dedicated Buy Now item with all necessary details
+    const buyNowProduct = {
+      id: product.id,
+      productId: product.id,
+      name: product.name,
+      price: product.price,
+      quantity: quantity,
+      image: product.images[selectedImage],
+      selectedColor: selectedColor,
+      selectedSize: selectedVariant,
+      description: product.description,
+      category: product.category
+    };
+    
+    // Store the Buy Now product in sessionStorage
+    try {
+      sessionStorage.setItem('buyNowProduct', JSON.stringify(buyNowProduct));
+      console.log('Buy Now product stored in session:', buyNowProduct);
+      
+      // Show success message
+      toast.success("Proceeding to checkout...");
+      
+      // Navigate directly to checkout with a special flag
+      navigate('/checkout?buyNow=true');
+    } catch (error) {
+      console.error("Error storing Buy Now product:", error);
+      toast.error("Failed to process your request. Please try again.");
+    }
   };
   
   const incrementQuantity = () => {

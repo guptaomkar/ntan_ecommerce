@@ -23,8 +23,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ORDER_STATUSES } from "./AdminOrders";
-import { transactionAPI } from "@/lib/api/apiService.js";
+// Import ORDER_STATUSES directly
+const ORDER_STATUSES = {
+  PROCESSING: "Processing",
+  SHIPPED: "Shipped", 
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded"
+};
+// Fix import for transactionAPI
+import apiServices from "@/lib/api/apiServices";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
@@ -55,6 +63,31 @@ const formatTransactionData = (transactions) => {
     } else if (methodType === "cod") {
       methodDetails = "Cash payment on delivery";
     }
+    
+    // Extract product information from order items
+    const productInfo = {
+      name: "Product",
+      image: "",
+      price: 0,
+      quantity: 0
+    };
+    
+    if (order.orderItems && order.orderItems.length > 0) {
+      const firstItem = order.orderItems[0];
+      if (firstItem.product) {
+        // Get the product name
+        productInfo.name = firstItem.product.name || "Product";
+        
+        // Get the product image if available
+        productInfo.image = firstItem.product.images?.[0] || 
+                           firstItem.product.image || 
+                           "https://via.placeholder.com/50";
+        
+        // Get product price and quantity
+        productInfo.price = firstItem.price || 0;
+        productInfo.quantity = firstItem.qty || 1;
+      }
+    }
 
     return {
       id: transaction._id,
@@ -71,7 +104,8 @@ const formatTransactionData = (transactions) => {
       transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
       orderStatus: order.status || "Unknown",
       platformFee: transaction.platformFee,
-      sellerAmount: transaction.sellerAmount
+      sellerAmount: transaction.sellerAmount,
+      product: productInfo
     };
   });
 };
@@ -89,19 +123,34 @@ const AdminPayments = () => {
     const fetchTransactions = async () => {
       try {
         setLoading(true);
-        // Get transactions for current admin
-        const response = await transactionAPI.getSellerTransactions(user?._id);
+        console.log("Fetching transactions for admin...");
+        
+        // Get transactions for current admin only (passing empty string to use current admin)
+        const response = await apiServices.transactionAPI.getSellerTransactions("");
         
         if (response.data) {
+          console.log(`Retrieved ${response.data.length} transactions`);
           // Format the transaction data
           const formattedTransactions = formatTransactionData(response.data);
-          setPayments(formattedTransactions);
-          setFilteredPayments(formattedTransactions);
+          
+          // Sort transactions by date (newest first)
+          const sortedTransactions = formattedTransactions.sort((a, b) => {
+            return new Date(b.date).getTime() - new Date(a.date).getTime();
+          });
+          
+          setPayments(sortedTransactions);
+          setFilteredPayments(sortedTransactions);
+        } else {
+          console.log("No transaction data returned from API");
+          setPayments([]);
+          setFilteredPayments([]);
         }
       } catch (err) {
         console.error("Error fetching transactions:", err);
         setError("Failed to load payment data. Please try again.");
         toast.error("Failed to load payment data");
+        setPayments([]);
+        setFilteredPayments([]);
       } finally {
         setLoading(false);
       }
@@ -179,7 +228,7 @@ const AdminPayments = () => {
   const processRefund = async (paymentId, orderId) => {
     try {
       // Update payment status
-      await transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
+      await apiServices.transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
       
       // Update local state
       const updatedPayments = payments.map(payment => 
@@ -279,6 +328,7 @@ const AdminPayments = () => {
                       <TableHead>Payment ID</TableHead>
                       <TableHead>Order</TableHead>
                       <TableHead>Customer</TableHead>
+                      <TableHead>Product</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Method</TableHead>
                       <TableHead>Date</TableHead>
@@ -297,6 +347,26 @@ const AdminPayments = () => {
                             {payment.customer.name}
                             <div className="text-xs text-gray-500">
                               {payment.customer.email}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <img 
+                                src={payment.product.image} 
+                                alt={payment.product.name}
+                                className="w-10 h-10 object-cover rounded-md"
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = "https://via.placeholder.com/50";
+                                }}
+                              />
+                              <div>
+                                <div className="font-medium">{payment.product.name}</div>
+                                {payment.product.quantity > 1 && (
+                                  <div className="text-xs text-gray-500">
+                                    Qty: {payment.product.quantity}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
@@ -369,7 +439,7 @@ const AdminPayments = () => {
                       ))
                     ) : (
                       <TableRow>
-                        <TableCell colSpan={9} className="text-center py-10 text-gray-500">
+                        <TableCell colSpan={10} className="text-center py-10 text-gray-500">
                           No payments found
                         </TableCell>
                       </TableRow>

@@ -25,6 +25,196 @@ router.get('/my-transactions', protect, async (req, res) => {
   }
 });
 
+// Get transactions for the current admin
+// GET /api/transactions/seller-transactions
+router.get('/seller-transactions', protect, admin, async (req, res) => {
+  try {
+    // Use the current admin's ID
+    const sellerId = req.user._id;
+    
+    // Find all products owned by this seller/admin
+    const Product = mongoose.model('Product');
+    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProductIds = sellerProducts.map(product => product._id);
+    
+    if (sellerProductIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Find all orders containing products owned by this seller
+    const Order = mongoose.model('Order');
+    let orders = await Order.find({ 
+      'orderItems.product': { $in: sellerProductIds } 
+    }).select('_id orderItems');
+    
+    const orderIds = orders.map(order => order._id);
+    
+    if (orderIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Calculate admin's portion of each order
+    const orderAmountMap = {};
+    
+    for (const order of orders) {
+      let adminTotal = 0;
+      let orderTotal = 0;
+      
+      // Calculate the portion of the order total that belongs to this admin
+      for (const item of order.orderItems) {
+        orderTotal += item.price * item.qty;
+        
+        // If this item is from the admin's products
+        if (sellerProductIds.some(id => id.toString() === item.product.toString())) {
+          adminTotal += item.price * item.qty;
+        }
+      }
+      
+      // Store the ratio of admin's products to total order
+      orderAmountMap[order._id.toString()] = {
+        ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
+        adminAmount: adminTotal
+      };
+    }
+    
+    // Get transactions for these orders
+    const transactions = await Transaction.find({
+      orderId: { $in: orderIds }
+    })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name email')
+      .populate({
+        path: 'orderId',
+        select: 'orderItems status createdAt',
+        populate: {
+          path: 'orderItems.product',
+          select: 'name price images category'
+        }
+      });
+    
+    // Adjust transaction amounts to reflect only the admin's portion
+    const adjustedTransactions = transactions.map(transaction => {
+      const transObj = transaction.toObject();
+      const orderId = transaction.orderId?._id?.toString();
+      
+      if (orderId && orderAmountMap[orderId]) {
+        // Adjust the sellerAmount to reflect only this admin's portion
+        const ratio = orderAmountMap[orderId].ratio;
+        const adminAmount = orderAmountMap[orderId].adminAmount;
+        
+        // Calculate platform fee based on admin's portion
+        const platformFeeRate = 0.05; // 5% platform fee
+        
+        transObj.amount = adminAmount;
+        transObj.platformFee = adminAmount * platformFeeRate;
+        transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
+      }
+      
+      return transObj;
+    });
+    
+    res.json(adjustedTransactions);
+  } catch (error) {
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get transactions for a specific seller (admin)
+// GET /api/transactions/seller/:sellerId
+router.get('/seller/:sellerId', protect, admin, async (req, res) => {
+  try {
+    // If no sellerId is provided, use the current admin's ID
+    const sellerId = req.params.sellerId || req.user._id;
+    
+    // Find all products owned by this seller/admin
+    const Product = mongoose.model('Product');
+    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProductIds = sellerProducts.map(product => product._id);
+    
+    if (sellerProductIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Find all orders containing products owned by this seller
+    const Order = mongoose.model('Order');
+    let orders = await Order.find({ 
+      'orderItems.product': { $in: sellerProductIds } 
+    }).select('_id orderItems');
+    
+    const orderIds = orders.map(order => order._id);
+    
+    if (orderIds.length === 0) {
+      return res.json([]);
+    }
+    
+    // Calculate admin's portion of each order
+    const orderAmountMap = {};
+    
+    for (const order of orders) {
+      let adminTotal = 0;
+      let orderTotal = 0;
+      
+      // Calculate the portion of the order total that belongs to this admin
+      for (const item of order.orderItems) {
+        orderTotal += item.price * item.qty;
+        
+        // If this item is from the admin's products
+        if (sellerProductIds.some(id => id.toString() === item.product.toString())) {
+          adminTotal += item.price * item.qty;
+        }
+      }
+      
+      // Store the ratio of admin's products to total order
+      orderAmountMap[order._id.toString()] = {
+        ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
+        adminAmount: adminTotal
+      };
+    }
+    
+    // Get transactions for these orders
+    const transactions = await Transaction.find({
+      orderId: { $in: orderIds }
+    })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name email')
+      .populate({
+        path: 'orderId',
+        select: 'orderItems status createdAt',
+        populate: {
+          path: 'orderItems.product',
+          select: 'name price images category'
+        }
+      });
+    
+    // Adjust transaction amounts to reflect only the admin's portion
+    const adjustedTransactions = transactions.map(transaction => {
+      const transObj = transaction.toObject();
+      const orderId = transaction.orderId?._id?.toString();
+      
+      if (orderId && orderAmountMap[orderId]) {
+        // Adjust the sellerAmount to reflect only this admin's portion
+        const ratio = orderAmountMap[orderId].ratio;
+        const adminAmount = orderAmountMap[orderId].adminAmount;
+        
+        // Calculate platform fee based on admin's portion
+        const platformFeeRate = 0.05; // 5% platform fee
+        
+        transObj.amount = adminAmount;
+        transObj.platformFee = adminAmount * platformFeeRate;
+        transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
+      }
+      
+      return transObj;
+    });
+    
+    res.json(adjustedTransactions);
+  } catch (error) {
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get transaction by ID
 // GET /api/transactions/:id
 router.get('/:id', protect, async (req, res) => {
@@ -81,106 +271,6 @@ router.get('/', protect, admin, async (req, res) => {
   } catch (error) {
     console.error('Error fetching all transactions:', error);
     res.status(500).json({ message: 'Failed to fetch transactions' });
-  }
-});
-
-// Get transactions for a specific seller (admin)
-// GET /api/transactions/seller/:sellerId
-router.get('/seller/:sellerId', protect, admin, async (req, res) => {
-  try {
-    // If no sellerId is provided, use the current admin's ID
-    const sellerId = req.params.sellerId || req.user._id;
-    
-    // Find all products owned by this seller/admin
-    const Product = mongoose.model('Product');
-    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
-    const sellerProductIds = sellerProducts.map(product => product._id);
-    
-    if (sellerProductIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Find all orders containing products owned by this seller
-    const Order = mongoose.model('Order');
-    let orders = await Order.find({ 
-      'orderItems.product': { $in: sellerProductIds } 
-    }).select('_id');
-    
-    const orderIds = orders.map(order => order._id);
-    
-    if (orderIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Get transactions for these orders
-    const transactions = await Transaction.find({
-      orderId: { $in: orderIds }
-    })
-      .sort({ createdAt: -1 })
-      .populate('user', 'name email')
-      .populate({
-        path: 'orderId',
-        select: 'orderItems status createdAt',
-        populate: {
-          path: 'orderItems.product',
-          select: 'name price images category'
-        }
-      });
-    
-    res.json(transactions);
-  } catch (error) {
-    console.error('Error getting seller transactions:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-
-// Get transactions for the current admin
-// GET /api/transactions/seller-transactions
-router.get('/seller-transactions', protect, admin, async (req, res) => {
-  try {
-    // Use the current admin's ID
-    const sellerId = req.user._id;
-    
-    // Find all products owned by this seller/admin
-    const Product = mongoose.model('Product');
-    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
-    const sellerProductIds = sellerProducts.map(product => product._id);
-    
-    if (sellerProductIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Find all orders containing products owned by this seller
-    const Order = mongoose.model('Order');
-    let orders = await Order.find({ 
-      'orderItems.product': { $in: sellerProductIds } 
-    }).select('_id');
-    
-    const orderIds = orders.map(order => order._id);
-    
-    if (orderIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Get transactions for these orders
-    const transactions = await Transaction.find({
-      orderId: { $in: orderIds }
-    })
-      .sort({ createdAt: -1 })
-      .populate('user', 'name email')
-      .populate({
-        path: 'orderId',
-        select: 'orderItems status createdAt',
-        populate: {
-          path: 'orderItems.product',
-          select: 'name price images category'
-        }
-      });
-    
-    res.json(transactions);
-  } catch (error) {
-    console.error('Error getting seller transactions:', error);
-    res.status(500).json({ message: 'Server error' });
   }
 });
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, CheckCircle, TruckIcon, Package, Clock, AlertCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle, TruckIcon, Package, Clock, AlertCircle, AlertTriangle, XCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { RoleIndicator } from "@/components/RoleIndicator";
@@ -70,7 +70,13 @@ const AdminOrders = () => {
     try {
       const response = await apiServices.orderAPI.getAllOrders();
       if (response.data && response.data.orders) {
-        setOrders(response.data.orders);
+        // The backend now filters and adjusts orders for this admin's products
+        const adminOrders = response.data.orders;
+        
+        // Check if we need to show payment information
+        const ordersWithPayments = await enrichOrdersWithPayments(adminOrders);
+        
+        setOrders(ordersWithPayments);
       }
     } catch (err) {
       console.error("Error fetching orders:", err);
@@ -82,6 +88,55 @@ const AdminOrders = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+  
+  // Helper function to add payment information to orders
+  const enrichOrdersWithPayments = async (orders) => {
+    try {
+      // Get all transactions for this admin - pass empty string to use current admin
+      const paymentsResponse = await apiServices.transactionAPI.getSellerTransactions("");
+      
+      if (!paymentsResponse.data) {
+        return orders;
+      }
+      
+      const payments = paymentsResponse.data;
+      console.log(`Found ${payments.length} payments to enrich ${orders.length} orders`);
+      
+      // Create a map of order ID to payment details
+      const paymentsByOrderId = {};
+      payments.forEach(payment => {
+        const orderId = payment.orderId?._id || payment.orderId;
+        if (orderId) {
+          paymentsByOrderId[orderId.toString()] = payment;
+        }
+      });
+      
+      // Add payment information to each order
+      return orders.map(order => {
+        const orderId = order._id || order.id;
+        const payment = orderId ? paymentsByOrderId[orderId.toString()] : null;
+        
+        if (payment) {
+          return {
+            ...order,
+            payment: {
+              id: payment._id,
+              status: payment.status,
+              method: payment.method?.type || 'Unknown',
+              amount: payment.amount,
+              date: payment.createdAt,
+              transactionId: payment.transactionId
+            }
+          };
+        }
+        
+        return order;
+      });
+    } catch (error) {
+      console.error("Error enriching orders with payments:", error);
+      return orders;
     }
   };
   
@@ -202,14 +257,15 @@ const AdminOrders = () => {
                       <TableHead>Customer</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Total</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead>Order Status</TableHead>
+                      <TableHead>Payment Status</TableHead>
                       <TableHead>Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {orders.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center">No orders found</TableCell>
+                        <TableCell colSpan={7} className="text-center">No orders found</TableCell>
                       </TableRow>
                     ) : (
                       orders.map(order => (
@@ -227,7 +283,13 @@ const AdminOrders = () => {
                               {order.updatedAt && `Updated: ${formatDate(order.updatedAt)}`}
                             </div>
                           </TableCell>
-                          <TableCell>₹{parseFloat(order.total).toFixed(2)}</TableCell>
+                          <TableCell>
+                            {typeof order.total === 'number' 
+                              ? `₹${order.total.toFixed(2)}` 
+                              : (order.total 
+                                  ? `₹${parseFloat(order.total).toFixed(2)}` 
+                                  : `₹0.00`)}
+                          </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
                               {getStatusIcon(order.status)}
@@ -235,6 +297,27 @@ const AdminOrders = () => {
                                 {order.status}
                               </span>
                             </div>
+                          </TableCell>
+                          <TableCell>
+                            {order.payment ? (
+                              <div className="flex flex-col gap-1">
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.payment.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : order.payment.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
+                                  {order.payment.status === 'COMPLETED' ? (
+                                    <CheckCircle className="h-3 w-3" />
+                                  ) : order.payment.status === 'PENDING' ? (
+                                    <AlertTriangle className="h-3 w-3" />
+                                  ) : (
+                                    <XCircle className="h-3 w-3" />
+                                  )}
+                                  {order.payment.status}
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                  {order.payment.method} • ₹{order.payment.amount?.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-gray-500">No payment info</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-2">

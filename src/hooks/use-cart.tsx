@@ -66,7 +66,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [isLoggedIn]);
   
   // Fetch cart from API
-  const fetchCartFromServer = async () => {
+  const fetchCartFromServer = async (): Promise<void> => {
     setIsLoading(true);
     try {
       const response = await cartAPI.getUserCart();
@@ -109,6 +109,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (error) {
       console.error("Error fetching cart from server:", error);
+      throw error; // Re-throw the error so it can be caught by callers
     } finally {
       setIsLoading(false);
     }
@@ -162,16 +163,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Add product to cart
-  const addToCart = async (product: Product, quantity: number = 1) => {
+  const addToCart = async (product: Product, quantity: number = 1): Promise<void> => {
     if (!isLoggedIn) {
       toast.error("Please login to add items to cart");
-      return;
+      throw new Error("User not logged in");
     }
     
     // Check if product has sufficient stock
-    if (!await isStockAvailable(product.id, quantity)) {
+    const hasStock = await isStockAvailable(product.id, quantity);
+    if (!hasStock) {
       toast.error("Not enough stock available");
-      return;
+      throw new Error("Insufficient stock");
     }
     
     try {
@@ -191,12 +193,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
       
       // Update local state based on server response
-      fetchCartFromServer();
+      await fetchCartFromServer();
       
       toast.success(`${product.name} added to cart`);
     } catch (error) {
       console.error("Error adding to cart:", error);
       toast.error("Failed to add product to cart");
+      throw error; // Re-throw the error so it can be caught by callers
     }
   };
 

@@ -269,9 +269,63 @@ router.get('/', protect, admin, async (req, res) => {
     const count = await Order.countDocuments(query);
     const orders = await Order.find(query)
       .populate('user', 'id name email')
+      .populate({
+        path: 'orderItems.product',
+        select: 'name price images user category'
+      })
       .limit(pageSize)
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
+    
+    // For admin users (not company admins), adjust order totals to show only admin's portion
+    if (req.user.isAdmin && !req.user.isCompany) {
+      const adminId = req.user._id.toString();
+      const adjustedOrders = orders.map(order => {
+        const orderObj = order.toObject();
+        
+        // Calculate admin's portion of the order
+        let adminTotal = 0;
+        let adminItems = [];
+        
+        for (const item of orderObj.orderItems) {
+          // Skip items with no product (might be deleted)
+          if (!item.product) continue;
+          
+          // Check if this product belongs to the admin
+          const productUserId = item.product.user ? item.product.user.toString() : null;
+          
+          if (productUserId && productUserId === adminId) {
+            adminTotal += item.price * item.qty;
+            adminItems.push(item);
+          }
+        }
+        
+        // Adjust the order totals to reflect only the admin's products
+        if (adminItems.length > 0 && adminItems.length < orderObj.orderItems.length) {
+          // Calculate what percentage of the total order is from this admin
+          const originalTotal = orderObj.total || 0;
+          const ratio = originalTotal > 0 ? adminTotal / originalTotal : 0;
+          
+          // Adjust totals based on ratio of admin's products
+          orderObj.itemsPrice = adminTotal;
+          orderObj.taxPrice = orderObj.taxPrice * ratio;
+          orderObj.shippingPrice = orderObj.shippingPrice * ratio;
+          orderObj.total = adminTotal + (orderObj.taxPrice * ratio) + (orderObj.shippingPrice * ratio);
+          
+          // Optional: Replace orderItems with just this admin's items
+          // orderObj.orderItems = adminItems;
+        }
+        
+        return orderObj;
+      });
+      
+      return res.json({
+        orders: adjustedOrders,
+        page,
+        pages: Math.ceil(count / pageSize),
+        totalCount: count,
+      });
+    }
 
     res.json({
       orders,

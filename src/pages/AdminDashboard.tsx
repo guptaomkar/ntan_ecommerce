@@ -225,7 +225,8 @@ const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdminUser, user } = useAuth();
-  const [timeframe, setTimeframe] = useState("yearly");
+  // Set default timeframe to monthly for more immediate relevance
+  const [timeframe, setTimeframe] = useState("monthly");
   const { categories } = useCategories();
   const [products, setProducts] = useState<any>({});
   const [payments, setPayments] = useState([]);
@@ -314,7 +315,8 @@ const AdminDashboard = () => {
         console.log("Admin Dashboard - Fetching payments for admin:", user._id);
         
         // Use the transactionAPI to get seller transactions
-        const response = await apiServices.transactionAPI.getSellerTransactions(user._id);
+        // Pass empty string to ensure we get the current admin's transactions
+        const response = await apiServices.transactionAPI.getSellerTransactions("");
         
         if (response.data) {
           // Format the transaction data
@@ -344,6 +346,11 @@ const AdminDashboard = () => {
               methodDetails = "Cash payment on delivery";
             }
             
+            // Get item details for product name display
+            const productName = order.orderItems?.length > 0 
+              ? order.orderItems[0].product?.name || "Product"
+              : "Product";
+            
             return {
               id: transaction._id,
               orderId: order._id || "Unknown",
@@ -359,7 +366,8 @@ const AdminDashboard = () => {
               transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
               orderStatus: order.status || "Unknown",
               platformFee: transaction.platformFee,
-              sellerAmount: transaction.sellerAmount
+              sellerAmount: transaction.sellerAmount,
+              product: productName
             };
           });
           
@@ -394,6 +402,7 @@ const AdminDashboard = () => {
   
   // Calculate total sales from successful payments for admin's products
   const totalSales = useMemo(() => {
+    // Use the adjusted amounts from the API, which only include this admin's portion
     const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
     return `₹${total.toFixed(2)}`;
   }, [successfulPayments]);
@@ -422,11 +431,13 @@ const AdminDashboard = () => {
         { month: "Dec", revenue: 0 },
       ];
       
-      // Aggregate successful payments by month
-      // (already filtered for admin's products)
+      // Ensure payments are for the current admin by using the filtered payments
+      // from the API that only include this admin's portion of orders
       successfulPayments.forEach(payment => {
         const date = new Date(payment.date);
         const month = date.getMonth(); // 0-11 for Jan-Dec
+        
+        // Use the already correctly calculated amount from the API
         monthlyData[month].revenue += payment.amount;
       });
       
@@ -454,7 +465,7 @@ const AdminDashboard = () => {
       }));
       
       // Filter payments for the current month only
-      // (already filtered for admin's products)
+      // Already filtered for admin's products by the API
       const currentMonthPayments = successfulPayments.filter(payment => {
         const paymentDate = new Date(payment.date);
         return paymentDate.getMonth() === currentMonth && 
@@ -466,6 +477,7 @@ const AdminDashboard = () => {
         const paymentDate = new Date(payment.date);
         const dayOfMonth = paymentDate.getDate() - 1; // Convert to 0-based index
         if (dayOfMonth >= 0 && dayOfMonth < daysInMonth) {
+          // Use the amount that's already adjusted for this admin
           dailyData[dayOfMonth].revenue += payment.amount;
         }
       });
@@ -592,7 +604,10 @@ const AdminDashboard = () => {
         return {
           id: `#${payment.orderId}`,
           customer: payment.customer.name,
-          product: payment.product || "Order items",
+          product: {
+            name: payment.product?.name || "Product",
+            image: payment.product?.image || "https://via.placeholder.com/50"
+          },
           date: new Date(payment.date).toLocaleDateString(),
           amount: `₹${payment.amount.toFixed(2)}`
         };
@@ -815,7 +830,19 @@ const AdminDashboard = () => {
                           >
                           <TableCell className="font-medium">{order.id}</TableCell>
                           <TableCell>{order.customer}</TableCell>
-                          <TableCell>{order.product}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <img 
+                                src={order.product.image} 
+                                alt={order.product.name}
+                                className="w-8 h-8 object-cover rounded-md"
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = "https://via.placeholder.com/50";
+                                }}
+                              />
+                              <span>{order.product.name}</span>
+                            </div>
+                          </TableCell>
                           <TableCell>{order.date}</TableCell>
                           <TableCell className="text-right">{order.amount}</TableCell>
                         </TableRow>

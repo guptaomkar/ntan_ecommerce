@@ -384,10 +384,15 @@ export const transactionAPI = {
     api.get('/transactions/admin'),
     
   // Get transactions for a specific seller (admin only)
-  getSellerTransactions: (sellerId = '') => 
-    sellerId 
-      ? api.get(`/transactions/seller/${sellerId}`)
-      : api.get('/transactions/seller-transactions'),
+  getSellerTransactions: (sellerId) => {
+    // Use the seller-transactions endpoint for the current admin if no ID is provided
+    // or if an empty string is provided
+    if (!sellerId && sellerId !== 0) {
+      return api.get('/transactions/seller-transactions');
+    }
+    // Otherwise use the seller/:sellerId endpoint for a specific seller
+    return api.get(`/transactions/seller/${sellerId}`);
+  },
     
   // Admin update transaction status
   updateTransactionStatus: (transactionId, status) => 

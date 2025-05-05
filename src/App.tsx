@@ -36,6 +36,7 @@ import Notifications from "./pages/account/Notifications";
 import WriteReview from "./pages/account/WriteReview";
 import TransactionHistory from "./pages/account/TransactionHistory";
 import AdminPendingPage from "./pages/AdminPendingPage";
+import Checkout from "./pages/Checkout";
 import { useState, useEffect } from "react";
 
 const queryClient = new QueryClient();
@@ -87,6 +88,7 @@ const App = () => (
                     {/* User-only routes (regular users, not admins or company) */}
                     <Route element={<UserRoute />}>
                       <Route path="/cart" element={<Cart />} />
+                      <Route path="/checkout" element={<Checkout />} />
                       <Route path="/account" element={<UserDashboard />} />
                       <Route path="/account/wishlist" element={<Wishlist />} />
                       <Route path="/account/profile" element={<ProfileInfo />} />
