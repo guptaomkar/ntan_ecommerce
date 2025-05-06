@@ -417,13 +417,13 @@ const AdminDashboard = () => {
           setPayments(formattedTransactions);
         } else {
           console.log("Admin Dashboard - No transactions found or invalid response format");
-          // Fall back to dummy data if no transactions exist
-          setPayments(DUMMY_PAYMENTS);
+          // Initialize with empty array instead of dummy data
+          setPayments([]);
         }
       } catch (error) {
         console.error("Error fetching admin transactions from API:", error);
-        // Fall back to dummy data if API fails
-        setPayments(DUMMY_PAYMENTS);
+        // Initialize with empty array on error
+        setPayments([]);
       }
     };
     
@@ -444,13 +444,19 @@ const AdminDashboard = () => {
   
   // Calculate total sales from successful payments for admin's products
   const totalSales = useMemo(() => {
-    // Use the adjusted amounts from the API, which only include this admin's portion
+    // Use only successful payments for the total sales calculation
     const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
     return `₹${total.toFixed(2)}`;
   }, [successfulPayments]);
   
-  // Count the number of successful orders for admin's products
+  // Count the total number of orders for admin's products
   const totalOrders = useMemo(() => {
+    // Count all orders, not just successful ones
+    return payments.length;
+  }, [payments]);
+  
+  // Count only successful orders for admin's products
+  const successfulOrdersCount = useMemo(() => {
     return successfulPayments.length;
   }, [successfulPayments]);
   
@@ -473,9 +479,8 @@ const AdminDashboard = () => {
         { month: "Dec", revenue: 0 },
       ];
       
-      // Ensure payments are for the current admin by using the filtered payments
-      // from the API that only include this admin's portion of orders
-      successfulPayments.forEach(payment => {
+      // Use all payments (not just successful ones) to show the complete revenue picture
+      payments.forEach(payment => {
         const date = new Date(payment.date);
         const month = date.getMonth(); // 0-11 for Jan-Dec
         
@@ -507,8 +512,8 @@ const AdminDashboard = () => {
       }));
       
       // Filter payments for the current month only
-      // Already filtered for admin's products by the API
-      const currentMonthPayments = successfulPayments.filter(payment => {
+      // Include all payments, not just successful ones
+      const currentMonthPayments = payments.filter(payment => {
         const paymentDate = new Date(payment.date);
         return paymentDate.getMonth() === currentMonth && 
                paymentDate.getFullYear() === currentYear;
@@ -531,7 +536,7 @@ const AdminDashboard = () => {
       
       return dailyData;
     }
-  }, [timeframe, successfulPayments]);
+  }, [timeframe, payments]);
   
   // Revenue graph X-axis data key
   const revenueDateKey = useMemo(() => {
@@ -608,6 +613,7 @@ const AdminDashboard = () => {
   const metrics = {
     totalSales: totalSales,
     totalOrders: totalOrders,
+    successfulOrders: successfulOrdersCount,
     totalProducts: Object.values(products).flat().length,
     totalUsers: totalUsers
   };
@@ -702,7 +708,11 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalSales}</div>
-              <p className="text-xs text-muted-foreground">From {successfulPayments.length} successful transactions</p>
+              <p className="text-xs text-muted-foreground">
+                {successfulPayments.length > 0 
+                  ? `From ${successfulPayments.length} successful transactions` 
+                  : "No successful transactions yet"}
+              </p>
             </CardContent>
           </Card>
           
@@ -713,7 +723,11 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalOrders}</div>
-              <p className="text-xs text-muted-foreground">Successful orders only</p>
+              <p className="text-xs text-muted-foreground">
+                {metrics.successfulOrders > 0
+                  ? `${metrics.successfulOrders} successful orders`
+                  : "All orders included"}
+              </p>
             </CardContent>
           </Card>
           

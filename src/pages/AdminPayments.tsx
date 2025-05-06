@@ -351,9 +351,13 @@ const AdminPayments = () => {
         summary.refunded.amount += payment.amount;
       }
       
-      // Increment total count and amount
+      // Increment total count (always count all payments)
       summary.total.count += 1;
-      summary.total.amount += payment.amount;
+      
+      // For total amount, only count successful payments
+      if (payment.status === 'Successful') {
+        summary.totalSuccessfulAmount += payment.amount;
+      }
       
       // Track platform fees and seller earnings
       summary.platformFees += payment.platformFee || 0;
@@ -366,6 +370,7 @@ const AdminPayments = () => {
       failed: { count: 0, amount: 0 },
       refunded: { count: 0, amount: 0 },
       total: { count: 0, amount: 0 },
+      totalSuccessfulAmount: 0,
       platformFees: 0,
       sellerEarnings: 0
     });
@@ -397,8 +402,8 @@ const AdminPayments = () => {
               <p className="text-lg font-bold">{paymentSummary.total.count}</p>
             </div>
             <div className="text-right">
-              <p className="text-sm text-gray-500">Total Sales</p>
-              <p className="text-lg font-bold">₹{paymentSummary.total.amount.toFixed(2)}</p>
+              <p className="text-sm text-gray-500">Total Sales (Successful)</p>
+              <p className="text-lg font-bold">₹{paymentSummary.totalSuccessfulAmount.toFixed(2)}</p>
             </div>
             <Button 
               variant="outline" 
