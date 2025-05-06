@@ -32,6 +32,7 @@ import {
 } from "recharts";
 import axios from "axios";
 import apiServices from "@/lib/api/apiServices";
+import { usePayments } from "@/contexts/PaymentContext";
 
 // Sample payment data - same as in AdminPayments.tsx
 const DUMMY_PAYMENTS = [
@@ -229,11 +230,18 @@ const AdminDashboard = () => {
   const [timeframe, setTimeframe] = useState("monthly");
   const { categories } = useCategories();
   const [products, setProducts] = useState<any>({});
-  const [payments, setPayments] = useState([]);
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [totalUsers, setTotalUsers] = useState(0);
   const [newUsersCount, setNewUsersCount] = useState(0);
   
+  // Get payment data from context
+  const { 
+    successfulPayments, 
+    totalSales, 
+    totalOrders,
+    loading: paymentsLoading
+  } = usePayments();
+
   // Get all products, but filtered to only show current admin's products
   const getAllProducts = () => {
     // Flatten the products object into an array
@@ -306,111 +314,10 @@ const AdminDashboard = () => {
     fetchAdminProducts();
   }, [user]);
   
-  // New useEffect to load real payment data from API
-  useEffect(() => {
-    const fetchPaymentsFromAPI = async () => {
-      if (!user?._id) return;
-      
-      try {
-        console.log("Admin Dashboard - Fetching payments for admin:", user._id);
-        
-        // Use the transactionAPI to get seller transactions
-        // Pass empty string to ensure we get the current admin's transactions
-        const response = await apiServices.transactionAPI.getSellerTransactions("");
-        
-        if (response.data) {
-          // Format the transaction data
-          const formattedTransactions = response.data.map((transaction) => {
-            const order = transaction.orderId || {};
-            const customer = transaction.user || {};
-            
-            // Determine payment status based on transaction status
-            let paymentStatus = transaction.status;
-            if (paymentStatus === "COMPLETED") paymentStatus = "Successful";
-            else if (paymentStatus === "PENDING") paymentStatus = "Pending";
-            else if (paymentStatus === "FAILED") paymentStatus = "Failed";
-            else if (paymentStatus === "REFUNDED") paymentStatus = "Refunded";
-            
-            // Format payment method details
-            const methodType = transaction.method?.type || "card";
-            let methodDetails = "";
-            
-            if (methodType === "card" && transaction.method?.details) {
-              const details = transaction.method.details;
-              methodDetails = `${details.cardType || "Card"} ending in ${details.last4 || "****"}`;
-            } else if (methodType === "upi" && transaction.method?.details) {
-              methodDetails = transaction.method.details.upiId || "";
-            } else if (methodType === "netbanking" && transaction.method?.details) {
-              methodDetails = transaction.method.details.bankName || "";
-            } else if (methodType === "cod") {
-              methodDetails = "Cash payment on delivery";
-            }
-            
-            // Get item details for product name display
-            const productName = order.orderItems?.length > 0 
-              ? order.orderItems[0].product?.name || "Product"
-              : "Product";
-            
-            return {
-              id: transaction._id,
-              orderId: order._id || "Unknown",
-              customer: {
-                name: customer.name || "Unknown",
-                email: customer.email || "No email"
-              },
-              amount: transaction.amount,
-              status: paymentStatus,
-              method: methodType.charAt(0).toUpperCase() + methodType.slice(1),
-              cardDetails: methodDetails,
-              date: transaction.createdAt,
-              transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
-              orderStatus: order.status || "Unknown",
-              platformFee: transaction.platformFee,
-              sellerAmount: transaction.sellerAmount,
-              product: productName
-            };
-          });
-          
-          console.log("Admin Dashboard - Found", formattedTransactions.length, "transactions");
-          setPayments(formattedTransactions);
-        } else {
-          console.log("Admin Dashboard - No transactions found or invalid response format");
-          // Fall back to dummy data if no transactions exist
-          setPayments(DUMMY_PAYMENTS);
-        }
-      } catch (error) {
-        console.error("Error fetching admin transactions from API:", error);
-        // Fall back to dummy data if API fails
-        setPayments(DUMMY_PAYMENTS);
-      }
-    };
-    
-    fetchPaymentsFromAPI();
-  }, [user?._id]);
-  
   // Get all products for the current admin
   const adminProducts = useMemo(() => {
     return getAllProducts();
   }, [user?.email]);
-
-  // Filter payments to only include successful ones for products created by this admin
-  const successfulPayments = useMemo(() => {
-    // Get payments with "Successful" status that belong to this admin
-    // The transaction API already filters orders by admin's products
-    return payments.filter(payment => payment.status === "Successful");
-  }, [payments]);
-  
-  // Calculate total sales from successful payments for admin's products
-  const totalSales = useMemo(() => {
-    // Use the adjusted amounts from the API, which only include this admin's portion
-    const total = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);
-    return `₹${total.toFixed(2)}`;
-  }, [successfulPayments]);
-  
-  // Count the number of successful orders for admin's products
-  const totalOrders = useMemo(() => {
-    return successfulPayments.length;
-  }, [successfulPayments]);
   
   // Generate revenue data by month for the chart
   const salesData = useMemo(() => {
@@ -587,12 +494,9 @@ const AdminDashboard = () => {
 
   // UseEffect to generate recent orders from payments
   useEffect(() => {
-    if (payments.length > 0) {
-      // Filter for successful payments only
-      const successfulPaymentsArray = payments.filter(payment => payment.status === "Successful");
-      
+    if (successfulPayments.length > 0) {
       // Sort by date (newest first)
-      const sortedPayments = successfulPaymentsArray.sort((a, b) => {
+      const sortedPayments = [...successfulPayments].sort((a, b) => {
         return new Date(b.date).getTime() - new Date(a.date).getTime();
       });
       
@@ -615,7 +519,7 @@ const AdminDashboard = () => {
       
       setRecentOrders(formattedOrders);
     }
-  }, [payments]);
+  }, [successfulPayments]);
   
   return (
     <>

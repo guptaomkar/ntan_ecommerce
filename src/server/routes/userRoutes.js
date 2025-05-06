@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import User from '../models/userModel.js';
 import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin, adminOrCompany } from '../middleware/authMiddleware.js';
+import mongoose from 'mongoose';
 
 const router = express.Router();
 
@@ -220,6 +221,85 @@ router.get('/count', protect, adminOrCompany, async (req, res) => {
   } catch (error) {
     console.error('[User Count API] Error getting user count:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// @desc    Delete all users and products (only for Company Admin)
+// @route   DELETE /api/users/delete-all-data
+// @access  Private/CompanyAdmin
+router.delete('/delete-all-data', protect, async (req, res) => {
+  try {
+    // Check if user is company admin (both isAdmin and isCompany should be true)
+    if (!req.user.isAdmin || !req.user.isCompany) {
+      return res.status(403).json({ 
+        message: 'Access denied: Only company admin can delete all data' 
+      });
+    }
+
+    // Import all required models
+    const Product = mongoose.model('Product');
+    const Category = mongoose.model('Category');
+    const Cart = mongoose.model('Cart');
+    const Order = mongoose.model('Order');
+    const Wishlist = mongoose.model('Wishlist');
+    const AdminRequest = mongoose.model('AdminRequest');
+    const Address = mongoose.model('Address');
+    const Notification = mongoose.model('Notification');
+    const Payment = mongoose.model('Payment');
+    
+    // Delete all data from collections except the company admin user
+    const companyAdminId = req.user._id;
+    
+    // Delete all users except company admin
+    const deletedUsers = await User.deleteMany({ 
+      _id: { $ne: companyAdminId } 
+    });
+    
+    // Delete all products
+    const deletedProducts = await Product.deleteMany({});
+    
+    // Delete all categories
+    const deletedCategories = await Category.deleteMany({});
+    
+    // Delete all carts
+    const deletedCarts = await Cart.deleteMany({});
+    
+    // Delete all orders
+    const deletedOrders = await Order.deleteMany({});
+    
+    // Delete all wishlists
+    const deletedWishlists = await Wishlist.deleteMany({});
+    
+    // Delete all admin requests
+    const deletedAdminRequests = await AdminRequest.deleteMany({});
+    
+    // Delete all addresses
+    const deletedAddresses = await Address.deleteMany({});
+    
+    // Delete all notifications
+    const deletedNotifications = await Notification.deleteMany({});
+    
+    // Delete all payments
+    const deletedPayments = await Payment.deleteMany({});
+
+    res.json({
+      message: 'All data deleted successfully',
+      deletedCounts: {
+        users: deletedUsers.deletedCount,
+        products: deletedProducts.deletedCount,
+        categories: deletedCategories.deletedCount,
+        carts: deletedCarts.deletedCount,
+        orders: deletedOrders.deletedCount,
+        wishlists: deletedWishlists.deletedCount,
+        adminRequests: deletedAdminRequests.deletedCount,
+        addresses: deletedAddresses.deletedCount,
+        notifications: deletedNotifications.deletedCount,
+        payments: deletedPayments.deletedCount
+      }
+    });
+  } catch (error) {
+    console.error('Error deleting all data:', error);
+    res.status(500).json({ message: 'Server error during data deletion' });
   }
 });
 

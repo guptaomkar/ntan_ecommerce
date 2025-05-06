@@ -67,16 +67,21 @@ const AdminOrders = () => {
   // Fetch orders from the API
   const fetchOrders = async () => {
     setLoading(true);
+    setError(null);
     try {
       const response = await apiServices.orderAPI.getAllOrders();
       if (response.data && response.data.orders) {
-        // The backend now filters and adjusts orders for this admin's products
+        // The backend now filters orders for this admin's products
         const adminOrders = response.data.orders;
+        console.log(`Fetched ${adminOrders.length} orders filtered for current admin`);
         
         // Check if we need to show payment information
         const ordersWithPayments = await enrichOrdersWithPayments(adminOrders);
         
         setOrders(ordersWithPayments);
+      } else {
+        setOrders([]);
+        console.log('No orders returned from API');
       }
     } catch (err) {
       console.error("Error fetching orders:", err);
@@ -118,9 +123,16 @@ const AdminOrders = () => {
         const orderId = order._id || order.id;
         const payment = orderId ? paymentsByOrderId[orderId.toString()] : null;
         
+        // Ensure totalPrice is properly available
+        const orderTotal = order.totalPrice || 
+                          (typeof order.itemsPrice === 'number' ? 
+                            order.itemsPrice + (order.taxPrice || 0) + (order.shippingPrice || 0) : 
+                            0);
+        
         if (payment) {
           return {
             ...order,
+            totalPrice: orderTotal,
             payment: {
               id: payment._id,
               status: payment.status,
@@ -132,7 +144,10 @@ const AdminOrders = () => {
           };
         }
         
-        return order;
+        return {
+          ...order,
+          totalPrice: orderTotal
+        };
       });
     } catch (error) {
       console.error("Error enriching orders with payments:", error);
@@ -238,6 +253,9 @@ const AdminOrders = () => {
         <Card>
           <CardHeader>
             <CardTitle>All Orders</CardTitle>
+            <p className="text-sm text-gray-500">
+              Showing orders containing products you have added to the store.
+            </p>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -265,7 +283,7 @@ const AdminOrders = () => {
                   <TableBody>
                     {orders.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={7} className="text-center">No orders found</TableCell>
+                        <TableCell colSpan={7} className="text-center">No orders found for your products</TableCell>
                       </TableRow>
                     ) : (
                       orders.map(order => (
@@ -284,11 +302,16 @@ const AdminOrders = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            {typeof order.total === 'number' 
-                              ? `₹${order.total.toFixed(2)}` 
-                              : (order.total 
-                                  ? `₹${parseFloat(order.total).toFixed(2)}` 
-                                  : `₹0.00`)}
+                            {order.totalPrice !== undefined
+                              ? `₹${parseFloat(order.totalPrice).toFixed(2)}`
+                              : order.total !== undefined
+                                ? `₹${parseFloat(order.total).toFixed(2)}`
+                                : `₹0.00`}
+                            {order.adminPortionOnly && (
+                              <div className="text-xs text-gray-500 italic">
+                                (your portion only)
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
@@ -299,53 +322,49 @@ const AdminOrders = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            {order.payment ? (
-                              <div className="flex flex-col gap-1">
-                                <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.payment.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : order.payment.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
-                                  {order.payment.status === 'COMPLETED' ? (
-                                    <CheckCircle className="h-3 w-3" />
-                                  ) : order.payment.status === 'PENDING' ? (
-                                    <AlertTriangle className="h-3 w-3" />
-                                  ) : (
-                                    <XCircle className="h-3 w-3" />
-                                  )}
-                                  {order.payment.status}
+                            <div className="flex items-center gap-1.5">
+                              {order.payment ? (
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium 
+                                  ${order.payment.status === 'completed' ? 'bg-green-100 text-green-800' : 
+                                    order.payment.status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 
+                                    order.payment.status === 'failed' ? 'bg-red-100 text-red-800' : 
+                                    'bg-gray-100 text-gray-800'}`}>
+                                  {order.payment.status.charAt(0).toUpperCase() + order.payment.status.slice(1)}
                                 </span>
-                                <span className="text-xs text-gray-500">
-                                  {order.payment.method} • ₹{order.payment.amount?.toFixed(2)}
+                              ) : order.isPaid ? (
+                                <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  Paid
                                 </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-gray-500">No payment info</span>
-                            )}
+                              ) : (
+                                <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                  Unpaid
+                                </span>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell>
-                            <div className="flex gap-2">
+                            <div className="flex items-center gap-2">
                               <Button 
-                                variant="outline" 
-                                size="sm"
+                                size="sm" 
+                                variant="outline"
                                 onClick={() => viewOrderDetails(order)}
                               >
-                                View
+                                View Details
                               </Button>
-                              
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="secondary" size="sm">
+                                  <Button variant="ghost" size="sm">
                                     Update Status
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   {Object.values(ORDER_STATUSES).map(status => (
-                                    <DropdownMenuItem 
+                                    <DropdownMenuItem
                                       key={status}
-                                      disabled={order.status === status}
                                       onClick={() => handleStatusChange(order._id || order.id, status)}
+                                      disabled={order.status === status}
                                     >
-                                      <div className="flex items-center gap-2">
-                                        {getStatusIcon(status)}
-                                        <span>{status}</span>
-                                      </div>
+                                      {status}
                                     </DropdownMenuItem>
                                   ))}
                                 </DropdownMenuContent>
@@ -362,8 +381,149 @@ const AdminOrders = () => {
           </CardContent>
         </Card>
         
-        {/* Order Detail Dialog would be here in a complete implementation */}
-        
+        {/* Order Details Modal/Dialog would go here */}
+        {selectedOrder && orderDetailOpen && (
+          // Implement order details dialog to show order items and details
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+            <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-bold">Order Details #{selectedOrder._id || selectedOrder.id}</h2>
+                <Button variant="ghost" onClick={() => setOrderDetailOpen(false)}>Close</Button>
+              </div>
+              
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <h3 className="font-semibold mb-2">Customer Information</h3>
+                  <div className="text-sm">
+                    <p><span className="font-medium">Name:</span> {selectedOrder.user?.name || 'N/A'}</p>
+                    <p><span className="font-medium">Email:</span> {selectedOrder.user?.email || 'N/A'}</p>
+                    <p><span className="font-medium">Order Date:</span> {formatDate(selectedOrder.createdAt)}</p>
+                  </div>
+                </div>
+                
+                <div>
+                  <h3 className="font-semibold mb-2">Shipping Information</h3>
+                  <div className="text-sm">
+                    {selectedOrder.shippingAddress ? (
+                      <>
+                        <p>{selectedOrder.shippingAddress.fullName}</p>
+                        <p>{selectedOrder.shippingAddress.address}</p>
+                        <p>{selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.postalCode}</p>
+                        <p>{selectedOrder.shippingAddress.country}</p>
+                        <p>{selectedOrder.shippingAddress.phoneNumber}</p>
+                      </>
+                    ) : (
+                      <p>No shipping information available</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="mt-6">
+                <h3 className="font-semibold mb-2">Order Items</h3>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product</TableHead>
+                      <TableHead>Price</TableHead>
+                      <TableHead>Quantity</TableHead>
+                      <TableHead>Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(selectedOrder.orderItems || []).map((item, idx) => (
+                      <TableRow key={idx}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <img 
+                              src={item.image} 
+                              alt={item.name}
+                              className="w-10 h-10 object-cover rounded"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = "/placeholder.svg";
+                              }}
+                            />
+                            <div>
+                              <div>{item.name}</div>
+                              {item.color && <div className="text-xs text-gray-500">Color: {item.color}</div>}
+                              {item.size && <div className="text-xs text-gray-500">Size: {item.size}</div>}
+                              {item.variant && <div className="text-xs text-gray-500">Variant: {item.variant}</div>}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>₹{parseFloat(item.price).toFixed(2)}</TableCell>
+                        <TableCell>{item.quantity || item.qty || 1}</TableCell>
+                        <TableCell>₹{parseFloat((item.price * (item.quantity || item.qty || 1)).toString()).toFixed(2)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              
+              <div className="mt-6 flex justify-between border-t pt-4">
+                <div>
+                  <h3 className="font-semibold mb-2">Order Summary</h3>
+                  <div className="text-sm space-y-1">
+                    <p><span className="font-medium">Items:</span> ₹{parseFloat(selectedOrder.itemsPrice || 0).toFixed(2)}</p>
+                    <p><span className="font-medium">Shipping:</span> ₹{parseFloat(selectedOrder.shippingPrice || 0).toFixed(2)}</p>
+                    <p><span className="font-medium">Tax:</span> ₹{parseFloat(selectedOrder.taxPrice || 0).toFixed(2)}</p>
+                    <p className="text-lg font-bold">
+                      <span className="font-medium">Total:</span> ₹{parseFloat(selectedOrder.totalPrice || selectedOrder.total || 0).toFixed(2)}
+                    </p>
+                    {selectedOrder.adminPortionOnly && (
+                      <p className="text-sm italic text-gray-500">(This total reflects only your portion of the order)</p>
+                    )}
+                  </div>
+                </div>
+                
+                <div>
+                  <h3 className="font-semibold mb-2">Payment Details</h3>
+                  <div className="text-sm space-y-1">
+                    <p><span className="font-medium">Method:</span> {selectedOrder.paymentMethod}</p>
+                    <p>
+                      <span className="font-medium">Status:</span> {' '}
+                      {selectedOrder.payment ? selectedOrder.payment.status : (selectedOrder.isPaid ? 'Paid' : 'Unpaid')}
+                    </p>
+                    {selectedOrder.isPaid && (
+                      <p><span className="font-medium">Paid on:</span> {formatDate(selectedOrder.paidAt)}</p>
+                    )}
+                    {selectedOrder.payment && selectedOrder.payment.transactionId && (
+                      <p><span className="font-medium">Transaction ID:</span> {selectedOrder.payment.transactionId}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="mt-6 border-t pt-4">
+                <h3 className="font-semibold mb-2">Status History</h3>
+                {(selectedOrder.statusHistory && selectedOrder.statusHistory.length > 0) ? (
+                  <div className="space-y-2">
+                    {selectedOrder.statusHistory.map((statusEntry, idx) => (
+                      <div key={idx} className="flex items-start gap-2 text-sm">
+                        <div className="w-32 flex-shrink-0">{formatDate(statusEntry.timestamp)}</div>
+                        <div className="flex-grow flex items-center gap-1.5">
+                          {getStatusIcon(statusEntry.status)}
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadgeClass(statusEntry.status)}`}>
+                            {statusEntry.status}
+                          </span>
+                        </div>
+                        {statusEntry.note && (
+                          <div className="text-gray-600">{statusEntry.note}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-gray-500">No status history available</p>
+                )}
+              </div>
+              
+              <div className="mt-6 pt-4 border-t flex justify-end">
+                <Button variant="outline" onClick={() => setOrderDetailOpen(false)}>Close</Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <Footer />
     </>

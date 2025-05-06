@@ -95,7 +95,12 @@ const AdminCategories = () => {
       <main className="flex-grow py-10">
         <div className="container mx-auto px-4">
           <div className="flex justify-between items-center mb-8">
-            <h1 className="text-3xl font-bold">Category Management</h1>
+            <div>
+              <h1 className="text-3xl font-bold">Category Management</h1>
+              <p className="text-gray-600 mt-1">
+                You are viewing categories created by your account. Each admin manages their own categories.
+              </p>
+            </div>
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
                 <Button className="bg-joy-red hover:bg-joy-red/90">
@@ -207,61 +212,86 @@ const AdminCategories = () => {
           
           <Card>
             <CardHeader>
-              <CardTitle>Categories</CardTitle>
+              <CardTitle>Your Categories</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Icon</TableHead>
-                    <TableHead>Banner</TableHead>
-                    <TableHead className="w-[100px]">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {categories.map((category) => (
-                    <TableRow key={category.id}>
-                      <TableCell className="font-medium">{category.name}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <div className="w-10 h-10 overflow-hidden rounded">
-                            <img src={category.image} alt={`${category.name} icon`} className="w-full h-full object-cover" />
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <div className="w-20 h-10 overflow-hidden rounded">
-                            <img src={category.bannerImage} alt={`${category.name} banner`} className="w-full h-full object-cover" />
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex space-x-2">
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() => handleEditClick(category)}
-                            title="Edit category"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            className="text-red-500 hover:text-white hover:bg-red-500"
-                            onClick={() => handleDeleteCategory(category.id, category.name)}
-                            title="Delete category"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+              {categories.length === 0 ? (
+                <div className="text-center py-10">
+                  <p className="text-gray-500 mb-4">You haven't created any categories yet.</p>
+                  <Button 
+                    className="bg-joy-red hover:bg-joy-red/90"
+                    onClick={() => setOpen(true)}
+                  >
+                    <PlusCircle className="mr-2 h-4 w-4" /> Create Your First Category
+                  </Button>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Icon</TableHead>
+                      <TableHead>Banner</TableHead>
+                      <TableHead className="w-[100px]">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {categories.map((category) => (
+                      <TableRow key={category.id}>
+                        <TableCell className="font-medium">{category.name}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center space-x-2">
+                            <div className="w-10 h-10 overflow-hidden rounded">
+                              <img 
+                                src={category.image} 
+                                alt={`${category.name} icon`} 
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = "/placeholder.svg";
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center space-x-2">
+                            <div className="w-20 h-10 overflow-hidden rounded">
+                              <img 
+                                src={category.bannerImage} 
+                                alt={`${category.name} banner`} 
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = "/placeholder.svg";
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex space-x-2">
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleEditClick(category)}
+                              title="Edit category"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleDeleteCategory(category.id, category.name)}
+                              title="Delete category"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </div>

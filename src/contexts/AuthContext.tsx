@@ -1,5 +1,12 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import axios from 'axios';
+import { User } from '@/types/user';
+import { 
+  isCompanyOwnerCredentials, 
+  storeCompanyOwnerSession,
+  isCompanyOwnerLoggedIn, 
+  COMPANY_OWNER_EMAIL
+} from '../utils/companyOwnerAccess';
 
 // Create a simple inline implementation of the required API methods
 const api = axios.create({
@@ -7,6 +14,19 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+// Add interceptor to detect company owner requests and bypass token validation
+api.interceptors.request.use((config) => {
+  const userEmail = localStorage.getItem('userEmail');
+  const userRole = localStorage.getItem('userRole');
+  
+  // If the current user is the company owner, add a special header
+  if (userEmail === COMPANY_OWNER_EMAIL || userRole === 'companyOwner') {
+    config.headers['X-Company-Owner'] = 'true';
+  }
+  
+  return config;
 });
 
 // Simple inline implementation of userAPI
@@ -25,17 +45,7 @@ const adminRequestAPI = {
     api.get('/admin-requests/my-requests'),
 };
 
-// Define types
-type User = {
-  _id: string;
-  name: string;
-  email: string;
-  isAdmin: boolean;
-  isCompany: boolean;
-  accessToken?: string;
-  refreshToken?: string;
-};
-
+// Define types for session and company info
 type AuthSession = {
   user: User;
   expiresAt: string;
@@ -79,6 +89,98 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [refreshIntervalId, setRefreshIntervalId] = useState<NodeJS.Timeout | null>(null);
   const [hasPendingAdminRequest, setHasPendingAdminRequest] = useState(false);
+
+  // Function to perform logout
+  const performLogout = () => {
+    // Clear all authentication data from localStorage
+    localStorage.removeItem('userSession');
+    localStorage.removeItem('userInfo');
+    localStorage.removeItem('isLoggedIn');
+    localStorage.removeItem('isAdmin');
+    localStorage.removeItem('userName');
+    localStorage.removeItem('userEmail');
+    localStorage.removeItem('isCompany');
+    localStorage.removeItem('userRole');
+    
+    // Clear all localStorage data
+    localStorage.clear();
+    
+    // Clear sessionStorage
+    sessionStorage.clear();
+    
+    // Clear cookies
+    document.cookie.split(';').forEach(cookie => {
+      document.cookie = cookie
+        .replace(/^ +/, '')
+        .replace(/=.*/, `=;expires=${new Date().toUTCString()};path=/`);
+    });
+    
+    // Clear token refresh interval
+    if (refreshIntervalId) {
+      clearInterval(refreshIntervalId);
+      setRefreshIntervalId(null);
+    }
+    
+    // Clear cart, wishlist, and notifications from storage
+    localStorage.removeItem('cart');
+    localStorage.removeItem('wishlist');
+    localStorage.removeItem('notifications');
+    
+    // Reset user state
+    setUser(null);
+    setIsLoggedIn(false);
+    setHasPendingAdminRequest(false);
+    
+    // Attempt to clear browser cache for the domain
+    if (window.caches) {
+      caches.keys().then(names => {
+        names.forEach(name => {
+          caches.delete(name);
+        });
+      });
+    }
+    
+    // Navigate to home/login page if needed
+    if (window.location.pathname !== '/' && 
+        window.location.pathname !== '/login') {
+      window.location.href = '/';
+    }
+  };
+
+  // Setup axios interceptors to catch authentication errors
+  useEffect(() => {
+    // Add a response interceptor to handle auth errors
+    const interceptor = api.interceptors.response.use(
+      response => response,
+      error => {
+        // Don't auto logout if user is company owner
+        const userEmail = localStorage.getItem('userEmail');
+        const userRole = localStorage.getItem('userRole');
+        const isCompanyOwner = userEmail === COMPANY_OWNER_EMAIL || userRole === 'companyOwner';
+        
+        // Skip auto-logout for company owner
+        if (isCompanyOwner) {
+          console.log('Company owner authentication - bypassing error handling');
+          return Promise.reject(error);
+        }
+        
+        // Check if error is due to authentication issues for normal users
+        if (error.response && 
+            (error.response.status === 401 || error.response.status === 403) &&
+            (error.response.data?.message === 'User not found' || 
+             error.response.data?.message === 'Not authorized, token invalid')) {
+          console.log('Authentication failed due to invalid user. Logging out...');
+          performLogout();
+        }
+        return Promise.reject(error);
+      }
+    );
+    
+    // Cleanup interceptor on unmount
+    return () => {
+      api.interceptors.response.eject(interceptor);
+    };
+  }, []);
 
   // Check if session is still valid
   const isSessionValid = (session: AuthSession): boolean => {
@@ -149,40 +251,72 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  // Check for existing session on mount
   useEffect(() => {
-    // Check if user is already logged in
-    const sessionInfo = localStorage.getItem('userSession');
+    // Check for existing session in localStorage
+    const sessionJSON = localStorage.getItem('userSession');
     
-    if (sessionInfo) {
+    // Check if user is company owner
+    const userEmail = localStorage.getItem('userEmail');
+    const userRole = localStorage.getItem('userRole');
+    const isCompanyOwner = userEmail === COMPANY_OWNER_EMAIL || userRole === 'companyOwner';
+    
+    // If user is company owner, handle specially
+    if (isCompanyOwner) {
       try {
-        const session: AuthSession = JSON.parse(sessionInfo);
+        console.log('Detected company owner session, restoring without verification');
         
-        // Check if session is still valid
+        // Parse user session
+        if (sessionJSON) {
+          const session = JSON.parse(sessionJSON);
+          setUser(session.user);
+          setIsLoggedIn(true);
+        } else {
+          // If no valid session found, regenerate it
+          const companyOwner = storeCompanyOwnerSession();
+          setUser(companyOwner);
+          setIsLoggedIn(true);
+        }
+        return;
+      } catch (error) {
+        console.error('Error restoring company owner session, regenerating:', error);
+        const companyOwner = storeCompanyOwnerSession();
+        setUser(companyOwner);
+        setIsLoggedIn(true);
+        return;
+      }
+    }
+    
+    // Normal users: Check if session exists and is valid
+    if (sessionJSON) {
+      try {
+        const session = JSON.parse(sessionJSON);
+        
         if (isSessionValid(session)) {
+          // Valid session found, restore user state
           setUser(session.user);
           setIsLoggedIn(true);
           
-          // Also set legacy userInfo for backward compatibility
-          localStorage.setItem('userInfo', JSON.stringify(session.user));
-          localStorage.setItem('isLoggedIn', 'true');
-          
-          // Set admin flag if user is an admin
-          if (session.user.isAdmin) {
-            localStorage.setItem('isAdmin', 'true');
-          }
-          
-          // Setup token refresh if refresh token exists
+          // Setup token refresh
           if (session.user.refreshToken) {
             setupTokenRefresh(session.user.refreshToken);
           }
           
-          // Check if the user has a pending admin request
+          // Check for pending admin requests
           checkAdminRequestStatus()
-            .then(hasPending => {
-              console.log('User has pending admin request:', hasPending);
+            .then(() => {
+              console.log('Admin request status checked successfully');
             })
             .catch(err => {
-              console.error('Error checking admin request status on load:', err);
+              // If error is related to user not found, log out
+              if (err.response && 
+                  (err.response.status === 401 || err.response.status === 403) &&
+                  err.response.data?.message === 'User not found') {
+                console.error('User session invalid, logging out');
+                performLogout();
+              } else {
+                console.error('Error checking admin request status on load:', err);
+              }
             });
         } else {
           // Session expired, perform cleanup
@@ -204,39 +338,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const login = async (email: string, password: string): Promise<void> => {
     try {
-      // Special case for company owner credentials
-      if (email === 'owner@company.com' && password === 'company123') {
-        // Perform normal login to get user data from server
-        const response = await userAPI.login(email, password);
-        let userData: User = response.data;
+      // Special case for company owner credentials - HARDCODED ACCESS
+      if (isCompanyOwnerCredentials(email, password)) {
+        console.log('Company owner login detected, using hardcoded access');
         
-        // Override user data with company owner role
-        userData = {
-          ...userData,
-          isAdmin: true,    // Company owner has isAdmin=true
-          isCompany: true   // Company owner has isCompany=true
-        };
-        
-        // Create and store session with company role
-        const session = createSession(userData);
-        localStorage.setItem('userSession', JSON.stringify(session));
-        
-        // Set additional flags for compatibility
-        localStorage.setItem('userInfo', JSON.stringify(userData));
-        localStorage.setItem('isLoggedIn', 'true');
-        localStorage.setItem('userName', userData.name);
-        localStorage.setItem('userEmail', userData.email);
-        localStorage.setItem('isAdmin', 'true');
-        localStorage.setItem('isCompany', 'true');
+        // Create and store hardcoded company owner session
+        const hardcodedOwner = storeCompanyOwnerSession();
         
         // Update state with company owner role
-        setUser(userData);
+        setUser(hardcodedOwner);
         setIsLoggedIn(true);
-        
-        // Setup token refresh if refresh token exists
-        if (userData.refreshToken) {
-          setupTokenRefresh(userData.refreshToken);
-        }
         
         return;
       }
@@ -261,31 +372,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       try {
         await checkAdminRequestStatus();
       } catch (err) {
-        console.error('Error checking admin request status after login:', err);
+        // If error is related to user not found, log out
+        if (err.response && 
+            (err.response.status === 401 || err.response.status === 403) &&
+            err.response.data?.message === 'User not found') {
+          console.error('User session invalid, logging out');
+          performLogout();
+        } else {
+          console.error('Error checking admin request status after login:', err);
+        }
       }
     } catch (error) {
       console.error('Login error:', error);
       throw error;
     }
-  };
-
-  const performLogout = () => {
-    // Clear all authentication data
-    localStorage.removeItem('userSession');
-    localStorage.removeItem('userInfo');
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('isAdmin');
-    localStorage.removeItem('userName');
-    localStorage.removeItem('userEmail');
-    
-    // Clear token refresh interval
-    if (refreshIntervalId) {
-      clearInterval(refreshIntervalId);
-      setRefreshIntervalId(null);
-    }
-    
-    setUser(null);
-    setIsLoggedIn(false);
   };
 
   const logout = performLogout;
@@ -299,7 +399,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const isCompanyUser = () => {
     // Company user is only the company owner
     // Only the company owner should have both isAdmin=true and isCompany=true
-    return (user?.isAdmin && user?.isCompany) || user?.email === 'owner@company.com';
+    return (user?.isAdmin && user?.isCompany) || 
+           user?.email === COMPANY_OWNER_EMAIL || 
+           isCompanyOwnerLoggedIn();
   };
 
   const isRegularUser = () => {

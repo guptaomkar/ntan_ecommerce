@@ -8,6 +8,7 @@ import { CategoryProvider } from "./contexts/CategoryContext";
 import { WishlistProvider } from "./hooks/use-wishlist";
 import { NotificationsProvider } from "./hooks/use-notifications";
 import { AuthProvider } from "./contexts/AuthContext";
+import { PaymentProvider } from "./contexts/PaymentContext";
 import { useAuth } from "./contexts/AuthContext";
 import { AdminRoute, UserRoute, ProtectedRoute, CompanyRoute, AdminPendingRoute } from "./components/ProtectedRoutes";
 import Index from "./pages/Index";
@@ -49,62 +50,64 @@ const App = () => (
         <WishlistProvider>
           <NotificationsProvider>
             <CategoryProvider>
-              <Toaster />
-              <Sonner />
-              <BrowserRouter>
-                <Routes>
-                    {/* Public routes (accessible to non-logged in users) */}
-                    <Route path="/login" element={<LoginRedirect />} />
-                    <Route path="/signup" element={<SignupRedirect />} />
-                    
-                    {/* Conditional routes - accessible only to non-admin and non-company users */}
-                    <Route path="/" element={<UserTypeRedirect fallback={<Index />} />} />
-                    <Route path="/product/:id" element={<UserTypeRedirect fallback={<ProductDetail />} />} />
-                    <Route path="/category/:categoryId" element={<UserTypeRedirect fallback={<CategoryPage />} />} />
-                    <Route path="/search" element={<UserTypeRedirect fallback={<SearchResults />} />} />
-                    
-                    {/* Admin pending route - only for users with pending admin requests */}
-                    <Route element={<AdminPendingRoute />}>
-                      <Route path="/admin-pending" element={<AdminPendingPage />} />
-                    </Route>
-                    
-                    {/* Admin-only routes */}
-                    <Route element={<AdminRoute />}>
-                      <Route path="/admin" element={<AdminDashboard />} />
-                      <Route path="/admin/products" element={<AdminProducts />} />
-                      <Route path="/admin/add-product" element={<AdminAddProduct />} />
-                      <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
-                      <Route path="/admin/orders" element={<AdminOrders />} />
-                      <Route path="/admin/payments" element={<AdminPayments />} />
-                      <Route path="/admin/profile" element={<ProfileInfo />} />
-                    </Route>
-                    
-                    {/* Company-only routes */}
-                    <Route element={<CompanyRoute />}>
-                      <Route path="/company" element={<CompanyDashboard />} />
-                      <Route path="/company/profile" element={<ProfileInfo />} />
-                    </Route>
+              <PaymentProvider>
+                <Toaster />
+                <Sonner />
+                <BrowserRouter>
+                  <Routes>
+                      {/* Public routes (accessible to non-logged in users) */}
+                      <Route path="/login" element={<LoginRedirect />} />
+                      <Route path="/signup" element={<SignupRedirect />} />
+                      
+                      {/* Conditional routes - accessible only to non-admin and non-company users */}
+                      <Route path="/" element={<UserTypeRedirect fallback={<Index />} />} />
+                      <Route path="/product/:id" element={<UserTypeRedirect fallback={<ProductDetail />} />} />
+                      <Route path="/category/:categoryId" element={<UserTypeRedirect fallback={<CategoryPage />} />} />
+                      <Route path="/search" element={<UserTypeRedirect fallback={<SearchResults />} />} />
+                      
+                      {/* Admin pending route - only for users with pending admin requests */}
+                      <Route element={<AdminPendingRoute />}>
+                        <Route path="/admin-pending" element={<AdminPendingPage />} />
+                      </Route>
+                      
+                      {/* Admin-only routes */}
+                      <Route element={<AdminRoute />}>
+                        <Route path="/admin" element={<AdminDashboard />} />
+                        <Route path="/admin/products" element={<AdminProducts />} />
+                        <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                        <Route path="/admin/edit-product/:id" element={<AdminEditProduct />} />
+                        <Route path="/admin/orders" element={<AdminOrders />} />
+                        <Route path="/admin/payments" element={<AdminPayments />} />
+                        <Route path="/admin/profile" element={<ProfileInfo />} />
+                      </Route>
+                      
+                      {/* Company-only routes */}
+                      <Route element={<CompanyRoute />}>
+                        <Route path="/company" element={<CompanyDashboard />} />
+                        <Route path="/company/profile" element={<ProfileInfo />} />
+                      </Route>
 
-                    {/* User-only routes (regular users, not admins or company) */}
-                    <Route element={<UserRoute />}>
-                      <Route path="/cart" element={<Cart />} />
-                      <Route path="/checkout" element={<Checkout />} />
-                      <Route path="/account" element={<UserDashboard />} />
-                      <Route path="/account/wishlist" element={<Wishlist />} />
-                      <Route path="/account/profile" element={<ProfileInfo />} />
-                      <Route path="/account/addresses" element={<Addresses />} />
-                      <Route path="/account/pan" element={<PanCard />} />
-                      <Route path="/account/notifications" element={<Notifications />} />
-                      <Route path="/account/reviews" element={<WriteReview />} />
-                      <Route path="/account/track-order" element={<TrackOrder />} />
-                      <Route path="/account/transactions" element={<TransactionHistory />} />
-                      <Route path="/help" element={<HelpCenter />} />
-                    </Route>
-                    
-                    {/* Catch-all route */}
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </BrowserRouter>
+                      {/* User-only routes (regular users, not admins or company) */}
+                      <Route element={<UserRoute />}>
+                        <Route path="/cart" element={<Cart />} />
+                        <Route path="/checkout" element={<Checkout />} />
+                        <Route path="/account" element={<UserDashboard />} />
+                        <Route path="/account/wishlist" element={<Wishlist />} />
+                        <Route path="/account/profile" element={<ProfileInfo />} />
+                        <Route path="/account/addresses" element={<Addresses />} />
+                        <Route path="/account/pan" element={<PanCard />} />
+                        <Route path="/account/notifications" element={<Notifications />} />
+                        <Route path="/account/reviews" element={<WriteReview />} />
+                        <Route path="/account/track-order" element={<TrackOrder />} />
+                        <Route path="/account/transactions" element={<TransactionHistory />} />
+                        <Route path="/help" element={<HelpCenter />} />
+                      </Route>
+                      
+                      {/* Catch-all route */}
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </BrowserRouter>
+              </PaymentProvider>
             </CategoryProvider>
           </NotificationsProvider>
         </WishlistProvider>

@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { ArrowLeft, Package, Truck, CheckCircle, AlertCircle, MapPin, Clock } from "lucide-react";
+import { ArrowLeft, Package, Truck, CheckCircle, AlertCircle, MapPin, Clock, Download, Printer, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,12 @@ import OrderProgressTracker from "@/components/OrderProgressTracker";
 import { toast } from "sonner";
 import apiServices from "@/lib/api/apiServices"; // Import the API services
 import { Link } from "react-router-dom";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface OrderItem {
   id: number | string;
@@ -20,6 +26,12 @@ interface OrderItem {
   image: string;
   quantity: number;
   category: string;
+}
+
+interface PaymentDetails {
+  method: string;
+  status: string;
+  id?: string;
 }
 
 interface Order {
@@ -32,11 +44,22 @@ interface Order {
   status: OrderStatus;
   createdAt: string;
   updatedAt: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentResult?: any;
+  shippingAddress?: any;
   statusHistory: {
     status: OrderStatus;
     timestamp: string;
   }[];
 }
+
+// Format status for display - utility function
+const formatOrderStatus = (status: OrderStatus): string => {
+  return status.replace(/_/g, ' ').split(' ').map(word => 
+    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+  ).join(' ');
+};
 
 const TrackOrder = () => {
   const navigate = useNavigate();
@@ -48,6 +71,7 @@ const TrackOrder = () => {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
 
   useEffect(() => {
     const loginStatus = localStorage.getItem("isLoggedIn") === "true";
@@ -90,6 +114,10 @@ const TrackOrder = () => {
           status: orderData.status,
           createdAt: orderData.createdAt,
           updatedAt: orderData.updatedAt,
+          paymentMethod: orderData.paymentMethod,
+          paymentStatus: orderData.paymentStatus,
+          paymentResult: orderData.paymentResult,
+          shippingAddress: orderData.shippingAddress,
           statusHistory: orderData.statusHistory || []
         });
       } else {
@@ -109,19 +137,19 @@ const TrackOrder = () => {
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
       case OrderStatus.PLACED:
-        return <Badge className="bg-blue-500">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-blue-500">{formatOrderStatus(status)}</Badge>;
       case OrderStatus.CONFIRMED:
-        return <Badge className="bg-purple-500">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-purple-500">{formatOrderStatus(status)}</Badge>;
       case OrderStatus.SHIPPED:
-        return <Badge className="bg-amber-500">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-amber-500">{formatOrderStatus(status)}</Badge>;
       case OrderStatus.OUT_FOR_DELIVERY:
-        return <Badge className="bg-green-500">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-green-500">{formatOrderStatus(status)}</Badge>;
       case OrderStatus.DELIVERED:
-        return <Badge className="bg-green-700">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-green-700">{formatOrderStatus(status)}</Badge>;
       case OrderStatus.CANCELLED:
-        return <Badge className="bg-red-500">{formatStatus(status)}</Badge>;
+        return <Badge className="bg-red-500">{formatOrderStatus(status)}</Badge>;
       default:
-        return <Badge>{formatStatus(status)}</Badge>;
+        return <Badge>{formatOrderStatus(status)}</Badge>;
     }
   };
 
@@ -167,13 +195,6 @@ const TrackOrder = () => {
     }
   };
 
-  // Format status for display
-  const formatStatus = (status: OrderStatus): string => {
-    return status.replace(/_/g, ' ').split(' ').map(word => 
-      word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-    ).join(' ');
-  };
-
   // Calculate expected delivery date (5 days from order placed)
   const getExpectedDeliveryDate = () => {
     if (!order) return '';
@@ -205,11 +226,197 @@ const TrackOrder = () => {
         estimatedDelivery: getExpectedDeliveryDate()
       });
       
-      toast.success(`Order status updated to ${formatStatus(newStatus)}`);
+      toast.success(`Order status updated to ${formatOrderStatus(newStatus)}`);
     } catch (error) {
       console.error("Error updating order status:", error);
       toast.error("Failed to update order status. Please try again.");
     }
+  };
+
+  // Receipt component for generating printable receipts
+  const OrderReceipt = ({ order }: { order: Order }) => {
+    const receiptRef = useRef<HTMLDivElement>(null);
+    
+    const formatDate = (dateString: string) => {
+      return new Date(dateString).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+    };
+    
+    // Get transaction ID or payment information
+    const getTransactionInfo = () => {
+      if (order.paymentMethod === 'Cash on Delivery') {
+        return 'Cash on Delivery (Payment pending)';
+      }
+      
+      if (order.paymentResult && order.paymentResult.id) {
+        return `Transaction ID: ${order.paymentResult.id}`;
+      }
+      
+      if (order.paymentMethod === 'Razorpay') {
+        return 'Online Payment (Razorpay)';
+      }
+      
+      return order.paymentMethod || 'N/A';
+    };
+    
+    const printReceipt = () => {
+      const printWindow = window.open('', '_blank');
+      if (printWindow && receiptRef.current) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>Order Receipt #${order.id}</title>
+              <style>
+                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f9f9f9; }
+                .receipt { max-width: 800px; margin: 0 auto; padding: 30px; background-color: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                .header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+                .logo { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #FF385C; }
+                .title { font-size: 20px; margin-bottom: 5px; }
+                .receipt-id { color: #666; font-size: 16px; }
+                .details-container { display: flex; justify-content: space-between; margin-bottom: 30px; }
+                .detail-box { padding: 15px; background-color: #f9f9f9; border-radius: 5px; flex: 1; margin: 0 10px; }
+                .detail-box:first-child { margin-left: 0; }
+                .detail-box:last-child { margin-right: 0; }
+                .detail-title { font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+                .items-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+                .items-table th, .items-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+                .items-table th { background-color: #f9f9f9; font-weight: bold; }
+                .item-total { text-align: right; }
+                .summary-box { margin-left: auto; width: 300px; background-color: #f9f9f9; padding: 15px; border-radius: 5px; }
+                .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+                .summary-row.total { font-weight: bold; border-top: 1px solid #ddd; padding-top: 12px; margin-top: 5px; font-size: 18px; }
+                .footer { text-align: center; margin-top: 40px; font-size: 14px; color: #777; padding-top: 20px; border-top: 1px solid #eee; }
+                .transaction-info { background-color: #f0f9ff; padding: 10px; border-radius: 5px; margin-top: 15px; border-left: 3px solid #0ea5e9; }
+                @media print {
+                  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                  .receipt { box-shadow: none; }
+                  button { display: none; }
+                }
+              </style>
+            </head>
+            <body>
+              <div class="receipt">
+                ${receiptRef.current.innerHTML}
+                <div class="footer">
+                  <p>Thank you for shopping with us!</p>
+                  <p>For any questions or concerns, please contact our customer service.</p>
+                </div>
+              </div>
+              <script>
+                window.onload = function() { window.print(); }
+              </script>
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+      }
+    };
+    
+    const downloadAsPDF = () => {
+      // Use print method for now
+      printReceipt();
+      
+      // For a true PDF download, we would need to integrate a library like jsPDF
+      // but that requires adding dependencies and is beyond the scope of this example
+      toast.info("Using print dialog for PDF. Save as PDF from the print options.");
+    };
+    
+    return (
+      <div>
+        <div className="mb-4 flex gap-2">
+          <Button variant="outline" size="sm" onClick={printReceipt}>
+            <Printer className="h-4 w-4 mr-2" />
+            Print Receipt
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadAsPDF}>
+            <Download className="h-4 w-4 mr-2" />
+            Download as PDF
+          </Button>
+        </div>
+        
+        <div ref={receiptRef} className="bg-white p-6 border rounded-md">
+          <div className="header text-center mb-6">
+            <div className="text-2xl font-bold text-joy-red mb-2">Your Store</div>
+            <h1 className="text-xl font-semibold">Order Receipt</h1>
+            <p className="text-gray-500">Order #{order.id}</p>
+            <p className="text-gray-400 text-sm">Date: {formatDate(order.createdAt)}</p>
+          </div>
+          
+          <div className="flex justify-between mb-6 flex-col md:flex-row gap-4">
+            <div className="bg-gray-50 p-4 rounded-md flex-1">
+              <h2 className="font-semibold mb-2 pb-2 border-b">Order Details</h2>
+              <p><strong>Date:</strong> {formatDate(order.createdAt)}</p>
+              <p><strong>Status:</strong> {formatOrderStatus(order.status)}</p>
+              <p><strong>Payment Method:</strong> {order.paymentMethod || "N/A"}</p>
+              <p><strong>Payment Status:</strong> {order.paymentStatus || "N/A"}</p>
+              
+              {/* Transaction information */}
+              <div className="mt-3 bg-blue-50 p-2 rounded border-l-2 border-blue-500">
+                <p><strong>Payment Info:</strong> {getTransactionInfo()}</p>
+              </div>
+            </div>
+            
+            {order.shippingAddress && (
+              <div className="bg-gray-50 p-4 rounded-md flex-1">
+                <h2 className="font-semibold mb-2 pb-2 border-b">Shipping Address</h2>
+                <p>{order.shippingAddress.fullName}</p>
+                <p>{order.shippingAddress.address}</p>
+                <p>{order.shippingAddress.city}, {order.shippingAddress.postalCode}</p>
+                <p>{order.shippingAddress.country}</p>
+                <p>{order.shippingAddress.phoneNumber}</p>
+              </div>
+            )}
+          </div>
+          
+          <div className="mb-6">
+            <h2 className="font-semibold mb-2 pb-2 border-b">Items Purchased</h2>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b bg-gray-50">
+                  <th className="text-left py-2 px-3">Item</th>
+                  <th className="text-center py-2 px-3">Quantity</th>
+                  <th className="text-right py-2 px-3">Price</th>
+                  <th className="text-right py-2 px-3">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.items.map((item) => (
+                  <tr key={item.id} className="border-b">
+                    <td className="py-3 px-3">{item.name}</td>
+                    <td className="text-center py-3 px-3">{item.quantity}</td>
+                    <td className="text-right py-3 px-3">₹{item.price.toFixed(2)}</td>
+                    <td className="text-right py-3 px-3">₹{(item.price * item.quantity).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          
+          <div className="ml-auto w-64 bg-gray-50 p-4 rounded-md">
+            <h2 className="font-semibold mb-2 pb-2 border-b">Order Summary</h2>
+            <div className="flex justify-between mb-2">
+              <span>Subtotal:</span>
+              <span>₹{order.subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between mb-2">
+              <span>Shipping:</span>
+              <span>₹{order.shipping.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between mb-2">
+              <span>Tax:</span>
+              <span>₹{order.tax.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between font-bold pt-2 mt-2 border-t">
+              <span>Total:</span>
+              <span>₹{order.total.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   if (!isLoggedIn) {
@@ -333,6 +540,15 @@ const TrackOrder = () => {
                 </div>
                 <div>
                   {getStatusBadge(order.status)}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-2"
+                    onClick={() => setIsReceiptOpen(true)}
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    View Receipt
+                  </Button>
                 </div>
               </div>
             </CardHeader>
@@ -374,7 +590,7 @@ const TrackOrder = () => {
                             {getStatusIcon(statusEntry.status)}
                           </div>
                           <div>
-                            <h4 className="font-medium">{formatStatus(statusEntry.status)}</h4>
+                            <h4 className="font-medium">{formatOrderStatus(statusEntry.status)}</h4>
                             <p className="text-sm text-gray-500">
                               {new Date(statusEntry.timestamp).toLocaleString('en-US', {
                                 month: 'long',
@@ -507,6 +723,235 @@ const TrackOrder = () => {
         )}
       </main>
       <Footer />
+
+      {/* Receipt Dialog */}
+      <Dialog open={isReceiptOpen} onOpenChange={setIsReceiptOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="bg-white pb-4">
+            <DialogTitle>Order Receipt</DialogTitle>
+            {order && (
+              <div className="flex gap-2 mt-4">
+                <Button variant="outline" size="sm" onClick={() => {
+                  if (order) {
+                    const receiptComponent = document.getElementById('receipt-content');
+                    if (receiptComponent) {
+                      const printWindow = window.open('', '_blank');
+                      if (printWindow) {
+                        printWindow.document.write(`
+                          <html>
+                            <head>
+                              <title>Order Receipt #${order.id}</title>
+                              <style>
+                                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f9f9f9; }
+                                .receipt { max-width: 800px; margin: 0 auto; padding: 30px; background-color: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                                .header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+                                .logo { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #FF385C; }
+                                .title { font-size: 20px; margin-bottom: 5px; }
+                                .receipt-id { color: #666; font-size: 16px; }
+                                .details-container { display: flex; justify-content: space-between; margin-bottom: 30px; }
+                                .detail-box { padding: 15px; background-color: #f9f9f9; border-radius: 5px; flex: 1; margin: 0 10px; }
+                                .detail-box:first-child { margin-left: 0; }
+                                .detail-box:last-child { margin-right: 0; }
+                                .detail-title { font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+                                .items-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+                                .items-table th, .items-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+                                .items-table th { background-color: #f9f9f9; font-weight: bold; }
+                                .item-total { text-align: right; }
+                                .summary-box { margin-left: auto; width: 300px; background-color: #f9f9f9; padding: 15px; border-radius: 5px; }
+                                .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+                                .summary-row.total { font-weight: bold; border-top: 1px solid #ddd; padding-top: 12px; margin-top: 5px; font-size: 18px; }
+                                .footer { text-align: center; margin-top: 40px; font-size: 14px; color: #777; padding-top: 20px; border-top: 1px solid #eee; }
+                                .transaction-info { background-color: #f0f9ff; padding: 10px; border-radius: 5px; margin-top: 15px; border-left: 3px solid #0ea5e9; }
+                                @media print {
+                                  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                                  .receipt { box-shadow: none; }
+                                  button { display: none; }
+                                }
+                              </style>
+                            </head>
+                            <body>
+                              <div class="receipt">
+                                ${receiptComponent.innerHTML}
+                                <div class="footer">
+                                  <p>Thank you for shopping with us!</p>
+                                  <p>For any questions or concerns, please contact our customer service.</p>
+                                </div>
+                              </div>
+                              <script>
+                                window.onload = function() { window.print(); }
+                              </script>
+                            </body>
+                          </html>
+                        `);
+                        printWindow.document.close();
+                      }
+                    }
+                  }
+                }}>
+                  <Printer className="h-4 w-4 mr-2" />
+                  Print Receipt
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => {
+                  toast.info("Using print dialog for PDF. Save as PDF from the print options.");
+                  if (order) {
+                    const receiptComponent = document.getElementById('receipt-content');
+                    if (receiptComponent) {
+                      const printWindow = window.open('', '_blank');
+                      if (printWindow) {
+                        printWindow.document.write(`
+                          <html>
+                            <head>
+                              <title>Order Receipt #${order.id}</title>
+                              <style>
+                                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f9f9f9; }
+                                .receipt { max-width: 800px; margin: 0 auto; padding: 30px; background-color: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                                .header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+                                .logo { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #FF385C; }
+                                .title { font-size: 20px; margin-bottom: 5px; }
+                                .receipt-id { color: #666; font-size: 16px; }
+                                .details-container { display: flex; justify-content: space-between; margin-bottom: 30px; }
+                                .detail-box { padding: 15px; background-color: #f9f9f9; border-radius: 5px; flex: 1; margin: 0 10px; }
+                                .detail-box:first-child { margin-left: 0; }
+                                .detail-box:last-child { margin-right: 0; }
+                                .detail-title { font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+                                .items-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+                                .items-table th, .items-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+                                .items-table th { background-color: #f9f9f9; font-weight: bold; }
+                                .item-total { text-align: right; }
+                                .summary-box { margin-left: auto; width: 300px; background-color: #f9f9f9; padding: 15px; border-radius: 5px; }
+                                .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+                                .summary-row.total { font-weight: bold; border-top: 1px solid #ddd; padding-top: 12px; margin-top: 5px; font-size: 18px; }
+                                .footer { text-align: center; margin-top: 40px; font-size: 14px; color: #777; padding-top: 20px; border-top: 1px solid #eee; }
+                                .transaction-info { background-color: #f0f9ff; padding: 10px; border-radius: 5px; margin-top: 15px; border-left: 3px solid #0ea5e9; }
+                                @media print {
+                                  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                                  .receipt { box-shadow: none; }
+                                  button { display: none; }
+                                }
+                              </style>
+                            </head>
+                            <body>
+                              <div class="receipt">
+                                ${receiptComponent.innerHTML}
+                                <div class="footer">
+                                  <p>Thank you for shopping with us!</p>
+                                  <p>For any questions or concerns, please contact our customer service.</p>
+                                </div>
+                              </div>
+                              <script>
+                                window.onload = function() { window.print(); }
+                              </script>
+                            </body>
+                          </html>
+                        `);
+                        printWindow.document.close();
+                      }
+                    }
+                  }
+                }}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Download as PDF
+                </Button>
+              </div>
+            )}
+          </DialogHeader>
+          {order && (
+            <div id="receipt-content" className="bg-white p-6 border rounded-md">
+              <div className="header text-center mb-6">
+                <div className="text-2xl font-bold text-joy-red mb-2">Your Store</div>
+                <h1 className="text-xl font-semibold">Order Receipt</h1>
+                <p className="text-gray-500">Order #{order.id}</p>
+                <p className="text-gray-400 text-sm">Date: {new Date(order.createdAt).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric'
+                })}</p>
+              </div>
+              
+              <div className="flex justify-between mb-6 flex-col md:flex-row gap-4">
+                <div className="bg-gray-50 p-4 rounded-md flex-1">
+                  <h2 className="font-semibold mb-2 pb-2 border-b">Order Details</h2>
+                  <p><strong>Date:</strong> {new Date(order.createdAt).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric'
+                  })}</p>
+                  <p><strong>Status:</strong> {formatOrderStatus(order.status)}</p>
+                  <p><strong>Payment Method:</strong> {order.paymentMethod || "N/A"}</p>
+                  <p><strong>Payment Status:</strong> {order.paymentStatus || "N/A"}</p>
+                  
+                  {/* Transaction information */}
+                  <div className="mt-3 bg-blue-50 p-2 rounded border-l-2 border-blue-500">
+                    <p><strong>Payment Info:</strong> {order.paymentMethod === 'Cash on Delivery' 
+                      ? 'Cash on Delivery (Payment pending)'
+                      : order.paymentResult && order.paymentResult.id
+                        ? `Transaction ID: ${order.paymentResult.id}`
+                        : order.paymentMethod === 'Razorpay'
+                          ? 'Online Payment (Razorpay)'
+                          : order.paymentMethod || 'N/A'
+                    }</p>
+                  </div>
+                </div>
+                
+                {order.shippingAddress && (
+                  <div className="bg-gray-50 p-4 rounded-md flex-1">
+                    <h2 className="font-semibold mb-2 pb-2 border-b">Shipping Address</h2>
+                    <p>{order.shippingAddress.fullName}</p>
+                    <p>{order.shippingAddress.address}</p>
+                    <p>{order.shippingAddress.city}, {order.shippingAddress.postalCode}</p>
+                    <p>{order.shippingAddress.country}</p>
+                    <p>{order.shippingAddress.phoneNumber}</p>
+                  </div>
+                )}
+              </div>
+              
+              <div className="mb-6">
+                <h2 className="font-semibold mb-2 pb-2 border-b">Items Purchased</h2>
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b bg-gray-50">
+                      <th className="text-left py-2 px-3">Item</th>
+                      <th className="text-center py-2 px-3">Quantity</th>
+                      <th className="text-right py-2 px-3">Price</th>
+                      <th className="text-right py-2 px-3">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {order.items.map((item) => (
+                      <tr key={item.id} className="border-b">
+                        <td className="py-3 px-3">{item.name}</td>
+                        <td className="text-center py-3 px-3">{item.quantity}</td>
+                        <td className="text-right py-3 px-3">₹{item.price.toFixed(2)}</td>
+                        <td className="text-right py-3 px-3">₹{(item.price * item.quantity).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              
+              <div className="ml-auto w-64 bg-gray-50 p-4 rounded-md">
+                <h2 className="font-semibold mb-2 pb-2 border-b">Order Summary</h2>
+                <div className="flex justify-between mb-2">
+                  <span>Subtotal:</span>
+                  <span>₹{order.subtotal.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span>Shipping:</span>
+                  <span>₹{order.shipping.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span>Tax:</span>
+                  <span>₹{order.tax.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between font-bold pt-2 mt-2 border-t">
+                  <span>Total:</span>
+                  <span>₹{order.total.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

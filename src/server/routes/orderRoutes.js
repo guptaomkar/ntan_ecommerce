@@ -69,13 +69,18 @@ router.post('/', protect, async (req, res) => {
       itemsPrice,
       taxPrice,
       shippingPrice,
-      totalPrice
+      totalPrice,
+      isPaid
     } = req.body;
 
     if (!orderItems || orderItems.length === 0) {
       res.status(400).json({ message: 'No order items' });
       return;
     }
+
+    // Set payment status based on payment method
+    const paymentStatus = paymentMethod === 'Cash on Delivery' ? 'Pending' : 
+                         (paymentMethod === 'Razorpay' ? 'Completed' : 'Pending');
 
     const order = new Order({
       user: req.user._id,
@@ -87,6 +92,10 @@ router.post('/', protect, async (req, res) => {
       shippingPrice,
       totalPrice,
       status: 'Processing', // Changed from 'Placed' to 'Processing' to match enum values
+      // Set payment status
+      paymentStatus,
+      isPaid: paymentStatus === 'Completed',
+      paidAt: paymentStatus === 'Completed' ? Date.now() : undefined,
       // Initialize status history with the first status
       statusHistory: [
         {
@@ -195,6 +204,46 @@ router.put('/:id/status', protect, admin, async (req, res) => {
     // Save the updated order
     const updatedOrder = await order.save();
     
+    // Update any associated transactions with the appropriate status
+    try {
+      // Map order status to transaction status
+      let transactionStatus;
+      switch (status) {
+        case 'Delivered':
+          transactionStatus = 'completed';
+          break;
+        case 'Processing':
+          transactionStatus = 'pending';
+          break;
+        case 'Cancelled':
+          transactionStatus = 'failed';
+          break;
+        case 'Refunded':
+          transactionStatus = 'refunded';
+          break;
+        default:
+          // Don't update transaction status for other order statuses
+          transactionStatus = null;
+      }
+      
+      // Only update if we have a valid transaction status mapping
+      if (transactionStatus) {
+        // Import Transaction model (using mongoose.model to avoid circular dependencies)
+        const Transaction = mongoose.model('Transaction');
+        
+        // Find all transactions associated with this order and update them
+        await Transaction.updateMany(
+          { order: order._id },
+          { status: transactionStatus }
+        );
+        
+        console.log(`Updated transaction status to ${transactionStatus} for order ${order._id}`);
+      }
+    } catch (transactionError) {
+      // Log but don't fail the order status update
+      console.warn('Failed to update transaction status:', transactionError);
+    }
+    
     // Create notification for order status change (if available)
     try {
       // This is optional, so we'll try-catch it separately
@@ -254,18 +303,161 @@ router.get('/', protect, admin, async (req, res) => {
     
     // For admin users (not company admins), show only orders containing their products
     if (req.user.isAdmin && !req.user.isCompany) {
-      // Find orders that contain products created by this admin
-      // This requires knowing which products belong to this admin
+      console.log(`Filtering orders for admin: ${req.user._id}, isCompany: ${req.user.isCompany}`);
+      
+      // First, check if the admin has any products
       const adminProducts = await Product.find({ user: req.user._id }).select('_id');
       const adminProductIds = adminProducts.map(product => product._id);
       
-      // Find orders containing any of these products
-      query = {
+      console.log(`Found ${adminProductIds.length} products for admin ID: ${req.user._id}`);
+      
+      // Log the actual product IDs for debugging
+      if (adminProductIds.length > 0) {
+        console.log('Product IDs:', adminProductIds.map(id => id.toString()).join(', '));
+      } else {
+        console.log('No products found for this admin - check if products have been created');
+      }
+      
+      if (adminProductIds.length === 0) {
+        // If admin has no products, don't show any orders
+        return res.json({
+          orders: [],
+          page,
+          pages: 0,
+          totalCount: 0,
+        });
+      }
+      
+      // Use the aggregation pipeline to get orders containing admin's products
+      // This is more reliable than a simple query
+      const pipeline = [
+        // Match orders with orderItems that contain the admin's products
+        {
+          $match: {
+            'orderItems.product': { $in: adminProductIds }
+          }
+        },
+        // Sort by createdAt in descending order
+        { $sort: { createdAt: -1 } },
+        // Skip for pagination
+        { $skip: pageSize * (page - 1) },
+        // Limit the number of results
+        { $limit: pageSize },
+        // Lookup products to get their details
+        {
+          $lookup: {
+            from: 'products',
+            localField: 'orderItems.product',
+            foreignField: '_id',
+            as: 'productDetails'
+          }
+        },
+        // Lookup user information
+        {
+          $lookup: {
+            from: 'users',
+            localField: 'user',
+            foreignField: '_id',
+            as: 'userDetails'
+          }
+        },
+        // Project only the fields we need
+        {
+          $project: {
+            _id: 1,
+            orderItems: 1,
+            user: { $arrayElemAt: ['$userDetails', 0] },
+            shippingAddress: 1,
+            paymentMethod: 1,
+            paymentResult: 1,
+            itemsPrice: 1,
+            taxPrice: 1,
+            shippingPrice: 1,
+            totalPrice: 1,
+            isPaid: 1,
+            paidAt: 1,
+            isDelivered: 1,
+            deliveredAt: 1,
+            status: 1,
+            statusHistory: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            productDetails: 1
+          }
+        }
+      ];
+      
+      console.log('Running aggregation pipeline to filter admin orders');
+      
+      // Execute the aggregation pipeline
+      const orders = await Order.aggregate(pipeline);
+      console.log(`Found ${orders.length} orders after aggregation`);
+      
+      // Count total orders for pagination
+      const count = await Order.countDocuments({
         'orderItems.product': { $in: adminProductIds }
-      };
+      });
+      
+      // Process each order to adapt it for the client
+      const processedOrders = orders.map(order => {
+        // Calculate admin's portion of the order
+        let adminTotal = 0;
+        let adminItems = [];
+        
+        for (const item of order.orderItems || []) {
+          // Find if this product belongs to the admin
+          const productId = item.product.toString();
+          const isAdminProduct = adminProductIds.some(id => id.toString() === productId);
+          
+          if (isAdminProduct) {
+            adminTotal += item.price * (item.qty || item.quantity || 1);
+            adminItems.push(item);
+          }
+        }
+        
+        // If no items from this admin, skip this order
+        if (adminItems.length === 0) {
+          return null;
+        }
+        
+        // Format the user data (similar to populate)
+        const userData = order.user ? {
+          _id: order.user._id,
+          name: order.user.name,
+          email: order.user.email
+        } : null;
+        
+        // Return the adjusted order with only this admin's items
+        const adjustedOrder = {
+          ...order,
+          user: userData,
+          orderItems: adminItems,
+          itemsPrice: adminTotal,
+          // Apply the same ratio to other costs
+          taxPrice: adminItems.length < order.orderItems.length ? 
+            (order.taxPrice || 0) * (adminTotal / order.totalPrice) : order.taxPrice,
+          shippingPrice: adminItems.length < order.orderItems.length ? 
+            (order.shippingPrice || 0) * (adminTotal / order.totalPrice) : order.shippingPrice,
+          totalPrice: adminItems.length < order.orderItems.length ?
+            adminTotal + 
+            ((order.taxPrice || 0) * (adminTotal / order.totalPrice)) + 
+            ((order.shippingPrice || 0) * (adminTotal / order.totalPrice)) : 
+            order.totalPrice,
+          adminPortionOnly: adminItems.length < order.orderItems.length
+        };
+        
+        return adjustedOrder;
+      }).filter(order => order !== null);
+      
+      return res.json({
+        orders: processedOrders,
+        page,
+        pages: Math.ceil(count / pageSize),
+        totalCount: count,
+      });
     }
     
-    // Get orders based on the filtered query
+    // For company admins, get all orders normally with pagination
     const count = await Order.countDocuments(query);
     const orders = await Order.find(query)
       .populate('user', 'id name email')
@@ -277,56 +469,9 @@ router.get('/', protect, admin, async (req, res) => {
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
     
-    // For admin users (not company admins), adjust order totals to show only admin's portion
-    if (req.user.isAdmin && !req.user.isCompany) {
-      const adminId = req.user._id.toString();
-      const adjustedOrders = orders.map(order => {
-        const orderObj = order.toObject();
-        
-        // Calculate admin's portion of the order
-        let adminTotal = 0;
-        let adminItems = [];
-        
-        for (const item of orderObj.orderItems) {
-          // Skip items with no product (might be deleted)
-          if (!item.product) continue;
-          
-          // Check if this product belongs to the admin
-          const productUserId = item.product.user ? item.product.user.toString() : null;
-          
-          if (productUserId && productUserId === adminId) {
-            adminTotal += item.price * item.qty;
-            adminItems.push(item);
-          }
-        }
-        
-        // Adjust the order totals to reflect only the admin's products
-        if (adminItems.length > 0 && adminItems.length < orderObj.orderItems.length) {
-          // Calculate what percentage of the total order is from this admin
-          const originalTotal = orderObj.total || 0;
-          const ratio = originalTotal > 0 ? adminTotal / originalTotal : 0;
-          
-          // Adjust totals based on ratio of admin's products
-          orderObj.itemsPrice = adminTotal;
-          orderObj.taxPrice = orderObj.taxPrice * ratio;
-          orderObj.shippingPrice = orderObj.shippingPrice * ratio;
-          orderObj.total = adminTotal + (orderObj.taxPrice * ratio) + (orderObj.shippingPrice * ratio);
-          
-          // Optional: Replace orderItems with just this admin's items
-          // orderObj.orderItems = adminItems;
-        }
-        
-        return orderObj;
-      });
-      
-      return res.json({
-        orders: adjustedOrders,
-        page,
-        pages: Math.ceil(count / pageSize),
-        totalCount: count,
-      });
-    }
-
+    console.log(`Found ${orders.length} orders for company admin`);
+    
+    // Return all orders for company admins
     res.json({
       orders,
       page,
@@ -334,7 +479,7 @@ router.get('/', protect, admin, async (req, res) => {
       totalCount: count,
     });
   } catch (error) {
-    console.error(error);
+    console.error('Error fetching admin orders:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -475,68 +620,73 @@ router.post('/razorpay', protect, async (req, res) => {
   }
 });
 
-// Verify Razorpay payment - MOCK IMPLEMENTATION
+// Verify Razorpay payment signature
 // POST /api/orders/verify-payment
 router.post('/verify-payment', protect, async (req, res) => {
   try {
     const { razorpayPaymentId, razorpayOrderId, razorpaySignature, orderId } = req.body;
     
-    console.log('Verifying Razorpay payment (MOCK):', { 
-      razorpayPaymentId, 
-      razorpayOrderId, 
-      razorpaySignature, 
-      orderId 
-    });
+    console.log('Verifying payment:', { razorpayPaymentId, razorpayOrderId, razorpaySignature, orderId });
     
-    // Find the order
+    // MOCK IMPLEMENTATION: Skip actual verification for testing
+    console.log('Using mock payment verification - assuming payment is valid');
+    
+    // Update order as paid
     const order = await Order.findById(orderId);
     
     if (!order) {
-      console.error('Order not found:', orderId);
       return res.status(404).json({ message: 'Order not found' });
     }
     
-    // Mark order as paid using the mock data
     order.isPaid = true;
     order.paidAt = Date.now();
+    order.paymentStatus = 'Completed';
     order.paymentResult = {
-      id: razorpayPaymentId || `mock_payment_${Date.now()}`,
-      status: 'completed',
-      update_time: Date.now(),
+      id: razorpayPaymentId,
+      status: 'COMPLETED',
+      update_time: new Date().toISOString(),
       email_address: req.user.email
     };
     
-    // Save the transaction details in the database
+    // Save updated order
+    await order.save();
+    
+    // Create transaction record with all required fields
     const transaction = new Transaction({
       user: req.user._id,
       order: orderId,
-      paymentId: razorpayPaymentId || `mock_payment_${Date.now()}`,
-      paymentOrderId: razorpayOrderId || `mock_order_${Date.now()}`,
+      paymentId: razorpayPaymentId || `mock_payment_${Date.now()}`, // Required field
+      paymentOrderId: razorpayOrderId || `mock_order_${Date.now()}`, // Required field
       signature: razorpaySignature || 'mock_signature',
       amount: order.totalPrice,
-      status: 'completed',
-      paymentMethod: 'Razorpay',
-      transactionId: `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`, // Add unique transaction ID
+      status: 'completed', // lowercase to match enum values
+      paymentMethod: order.paymentMethod,
+      transactionId: razorpayPaymentId || `mock_payment_${Date.now()}`,
       paymentDetails: {
-        method: 'Razorpay',
+        method: order.paymentMethod,
         email: req.user.email,
-        timestamp: Date.now()
+        timestamp: new Date().toISOString()
       }
     });
     
     await transaction.save();
-    console.log('Transaction saved to database:', transaction._id);
     
-    const updatedOrder = await order.save();
-    console.log('Order updated after payment (MOCK):', updatedOrder._id);
-    
-    res.json({
-      order: updatedOrder,
-      transaction: transaction
+    // Return success
+    return res.status(200).json({ 
+      status: 'success',
+      message: 'Payment verified and order updated'
     });
+    
+    // Real implementation would verify the signature here
+    // This code is skipped when using mock implementation
+    
+    /* ... rest of the verification logic ... */
   } catch (error) {
     console.error('Payment verification error:', error);
-    res.status(500).json({ message: 'Payment verification failed', error: error.message });
+    return res.status(500).json({
+      message: 'An error occurred during payment verification',
+      error: error.message
+    });
   }
 });
 

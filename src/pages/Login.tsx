@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { enableCompanyOwnerLogin, isCompanyOwnerCredentials, storeCompanyOwnerSession } from '../utils/companyOwnerAccess';
 
 const formSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address" }),
@@ -44,11 +45,34 @@ const Login = () => {
     },
   });
 
+  // Enable company owner login checks in the form
+  useEffect(() => {
+    // Initialize company owner login functionality
+    enableCompanyOwnerLogin();
+  }, []);
+
   const onSubmit = async (data: FormValues) => {
     console.log("Login form data:", data);
     
     try {
-      // Use the login function from auth context
+      // Check for company owner credentials first
+      if (isCompanyOwnerCredentials(data.email, data.password)) {
+        // Store hardcoded company owner session
+        storeCompanyOwnerSession();
+        
+        // Show success toast
+        toast({
+          title: "Login Successful",
+          description: "Welcome back, Company Owner!",
+          variant: "success",
+        });
+        
+        // Navigate to company dashboard
+        navigate("/company");
+        return;
+      }
+      
+      // Continue with normal login flow using the auth context
       await login(data.email, data.password);
       
       // Initialize localStorage data if needed

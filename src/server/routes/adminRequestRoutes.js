@@ -1,44 +1,23 @@
 import express from 'express';
 import AdminRequest from '../models/adminRequestModel.js';
 import User from '../models/userModel.js';
-import jwt from 'jsonwebtoken';
+import { protect, admin } from '../middleware/authMiddleware.js';
+import mongoose from 'mongoose';
 
 const router = express.Router();
 
-// Authentication middleware
-const protect = async (req, res, next) => {
-  let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findById(decoded.id).select('-password');
-      next();
-    } catch (error) {
-      console.error(error);
-      res.status(401).json({ message: 'Not authorized, token failed' });
-    }
-  }
-
-  if (!token) {
-    res.status(401).json({ message: 'Not authorized, no token' });
-  }
-};
-
-// Admin middleware
-const admin = (req, res, next) => {
-  if (req.user && req.user.isAdmin) {
-    next();
-  } else {
-    res.status(401).json({ message: 'Not authorized as an admin' });
-  }
-};
+// Company owner constants - should match middleware
+const COMPANY_OWNER_ID = 'company-owner-id-12345';
 
 // Create new admin request
 // POST /api/admin-requests
 router.post('/', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
     // Check if user already has a pending request
     const existingRequest = await AdminRequest.findOne({
       user: req.user._id,
@@ -98,6 +77,17 @@ router.get('/', protect, admin, async (req, res) => {
 // GET /api/admin-requests/my-requests
 router.get('/my-requests', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
+    // Special handling for company owner ID
+    if (req.user._id === COMPANY_OWNER_ID) {
+      // Return empty array for company owner - they don't need admin requests
+      return res.json([]);
+    }
+    
     const requests = await AdminRequest.find({ user: req.user._id }).sort({
       createdAt: -1,
     });

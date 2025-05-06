@@ -1,35 +1,19 @@
 import express from 'express';
 import Wishlist from '../models/wishlistModel.js';
 import User from '../models/userModel.js';
-import jwt from 'jsonwebtoken';
+import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
-
-// Authentication middleware
-const protect = async (req, res, next) => {
-  let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findById(decoded.id).select('-password');
-      next();
-    } catch (error) {
-      console.error(error);
-      res.status(401).json({ message: 'Not authorized, token failed' });
-    }
-  }
-
-  if (!token) {
-    res.status(401).json({ message: 'Not authorized, no token' });
-  }
-};
 
 // Get user's wishlist
 // GET /api/wishlist
 router.get('/', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
     let wishlist = await Wishlist.findOne({ user: req.user._id }).populate('products');
 
     if (!wishlist) {
@@ -51,6 +35,11 @@ router.get('/', protect, async (req, res) => {
 // POST /api/wishlist
 router.post('/', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
     const { productId } = req.body;
 
     let wishlist = await Wishlist.findOne({ user: req.user._id });
@@ -85,6 +74,11 @@ router.post('/', protect, async (req, res) => {
 // DELETE /api/wishlist/:productId
 router.delete('/:productId', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
     const wishlist = await Wishlist.findOne({ user: req.user._id });
 
     if (!wishlist) {
@@ -110,6 +104,11 @@ router.delete('/:productId', protect, async (req, res) => {
 // DELETE /api/wishlist
 router.delete('/', protect, async (req, res) => {
   try {
+    // Safety check for req.user 
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'User not found or unauthorized' });
+    }
+    
     const wishlist = await Wishlist.findOne({ user: req.user._id });
 
     if (!wishlist) {

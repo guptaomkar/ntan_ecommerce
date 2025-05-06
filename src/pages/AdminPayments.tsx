@@ -34,133 +34,47 @@ const ORDER_STATUSES = {
 // Fix import for transactionAPI
 import apiServices from "@/lib/api/apiServices";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePayments } from "@/contexts/PaymentContext";
 import { toast } from "sonner";
 
 // Function to convert transaction data from API to the format expected by the UI
-const formatTransactionData = (transactions) => {
-  return transactions.map((transaction) => {
-    const order = transaction.orderId || {};
-    const user = transaction.user || {};
-    
-    // Determine payment status based on transaction status
-    let paymentStatus = transaction.status;
-    if (paymentStatus === "COMPLETED") paymentStatus = "Successful";
-    else if (paymentStatus === "PENDING") paymentStatus = "Pending";
-    else if (paymentStatus === "FAILED") paymentStatus = "Failed";
-    else if (paymentStatus === "REFUNDED") paymentStatus = "Refunded";
-    
-    // Format payment method details
-    const methodType = transaction.method?.type || "card";
-    let methodDetails = "";
-    
-    if (methodType === "card" && transaction.method?.details) {
-      const details = transaction.method.details;
-      methodDetails = `${details.cardType || "Card"} ending in ${details.last4 || "****"}`;
-    } else if (methodType === "upi" && transaction.method?.details) {
-      methodDetails = transaction.method.details.upiId || "";
-    } else if (methodType === "netbanking" && transaction.method?.details) {
-      methodDetails = transaction.method.details.bankName || "";
-    } else if (methodType === "cod") {
-      methodDetails = "Cash payment on delivery";
-    }
-    
-    // Extract product information from order items
-    const productInfo = {
-      name: "Product",
-      image: "",
-      price: 0,
-      quantity: 0
-    };
-    
-    if (order.orderItems && order.orderItems.length > 0) {
-      const firstItem = order.orderItems[0];
-      if (firstItem.product) {
-        // Get the product name
-        productInfo.name = firstItem.product.name || "Product";
-        
-        // Get the product image if available
-        productInfo.image = firstItem.product.images?.[0] || 
-                           firstItem.product.image || 
-                           "https://via.placeholder.com/50";
-        
-        // Get product price and quantity
-        productInfo.price = firstItem.price || 0;
-        productInfo.quantity = firstItem.qty || 1;
-      }
-    }
+// This is now in the PaymentContext
 
-    return {
-      id: transaction._id,
-      orderId: order._id || "Unknown",
-      customer: {
-        name: user.name || "Unknown",
-        email: user.email || "No email"
-      },
-      amount: transaction.amount,
-      status: paymentStatus,
-      method: methodType.charAt(0).toUpperCase() + methodType.slice(1),
-      cardDetails: methodDetails,
-      date: transaction.createdAt,
-      transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
-      orderStatus: order.status || "Unknown",
-      platformFee: transaction.platformFee,
-      sellerAmount: transaction.sellerAmount,
-      product: productInfo
-    };
-  });
+// Simple placeholder component for product images
+const ProductImage = ({ src, alt, className }) => {
+  const [imgError, setImgError] = useState(false);
+  
+  return imgError ? (
+    <div className={`bg-gray-100 flex items-center justify-center ${className}`}>
+      <span className="text-xs text-gray-500">No Image</span>
+    </div>
+  ) : (
+    <img 
+      src={src} 
+      alt={alt}
+      className={className}
+      onError={() => setImgError(true)}
+    />
+  );
 };
 
 const AdminPayments = () => {
-  const [payments, setPayments] = useState([]);
+  // No longer need to manage payments state directly - get it from context
   const [filteredPayments, setFilteredPayments] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentTab, setCurrentTab] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const { user } = useAuth();
   
-  useEffect(() => {
-    const fetchTransactions = async () => {
-      try {
-        setLoading(true);
-        console.log("Fetching transactions for admin...");
-        
-        // Get transactions for current admin only (passing empty string to use current admin)
-        const response = await apiServices.transactionAPI.getSellerTransactions("");
-        
-        if (response.data) {
-          console.log(`Retrieved ${response.data.length} transactions`);
-          // Format the transaction data
-          const formattedTransactions = formatTransactionData(response.data);
-          
-          // Sort transactions by date (newest first)
-          const sortedTransactions = formattedTransactions.sort((a, b) => {
-            return new Date(b.date).getTime() - new Date(a.date).getTime();
-          });
-          
-          setPayments(sortedTransactions);
-          setFilteredPayments(sortedTransactions);
-        } else {
-          console.log("No transaction data returned from API");
-          setPayments([]);
-          setFilteredPayments([]);
-        }
-      } catch (err) {
-        console.error("Error fetching transactions:", err);
-        setError("Failed to load payment data. Please try again.");
-        toast.error("Failed to load payment data");
-        setPayments([]);
-        setFilteredPayments([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    if (user?._id) {
-      fetchTransactions();
-    }
-  }, [user]);
+  // Get payment data from the shared context
+  const { 
+    payments, 
+    paymentSummary, 
+    loading, 
+    error, 
+    refreshPayments 
+  } = usePayments();
   
+  // Filter payments based on tab and search term
   useEffect(() => {
     // Apply filters when tab or search term changes
     let filtered = [...payments];
@@ -230,13 +144,8 @@ const AdminPayments = () => {
       // Update payment status
       await apiServices.transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
       
-      // Update local state
-      const updatedPayments = payments.map(payment => 
-        payment.id === paymentId 
-          ? { ...payment, status: "Refunded" }
-          : payment
-      );
-      setPayments(updatedPayments);
+      // Refresh payments data after refund
+      await refreshPayments();
       
       // Show a toast notification
       toast.success(`Refund processed for payment ${paymentId}`);
@@ -266,11 +175,11 @@ const AdminPayments = () => {
           <div className="flex items-center gap-4">
             <div className="text-right">
               <p className="text-sm text-gray-500">Total Orders</p>
-              <p className="text-lg font-bold">{payments.filter(p => p.status === "Successful").length}</p>
+              <p className="text-lg font-bold">{paymentSummary.total.count}</p>
             </div>
             <div className="text-right">
               <p className="text-sm text-gray-500">Total Sales</p>
-              <p className="text-lg font-bold">₹{payments.filter(p => p.status === "Successful").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}</p>
+              <p className="text-lg font-bold">₹{paymentSummary.total.amount.toFixed(2)}</p>
             </div>
             <Button 
               variant="outline" 
@@ -281,222 +190,217 @@ const AdminPayments = () => {
               <Download className="h-4 w-4" />
               Export
             </Button>
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={refreshPayments}
+              disabled={loading}
+              className="flex items-center gap-2"
+            >
+              {loading ? 
+                <span className="animate-spin h-4 w-4 border-2 border-current border-t-transparent rounded-full mr-2"></span> :
+                <svg className="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              }
+              Refresh
+            </Button>
           </div>
         </div>
         
         <Card className="mb-6">
           <CardContent className="pt-6">
-            <div className="flex flex-col sm:flex-row justify-between gap-4 mb-6">
-              <Tabs 
-                defaultValue="all" 
-                className="w-full" 
-                onValueChange={setCurrentTab}
-              >
-                <TabsList>
-                  <TabsTrigger value="all">All Payments</TabsTrigger>
-                  <TabsTrigger value="successful">Successful</TabsTrigger>
-                  <TabsTrigger value="pending">Pending</TabsTrigger>
-                  <TabsTrigger value="failed">Failed</TabsTrigger>
-                  <TabsTrigger value="refunded">Refunded</TabsTrigger>
-                </TabsList>
-              </Tabs>
-              
-              <div className="relative w-full sm:w-64">
-                <Input
-                  type="text"
-                  placeholder="Search payments..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full"
-                />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-green-50 p-4 rounded-lg">
+                <h3 className="font-semibold text-green-700">Successful Payments</h3>
+                <p className="text-2xl font-bold">{paymentSummary.successful.count}</p>
+                <p className="text-gray-500">₹{paymentSummary.successful.amount.toFixed(2)}</p>
+              </div>
+              <div className="bg-yellow-50 p-4 rounded-lg">
+                <h3 className="font-semibold text-yellow-700">Pending Payments</h3>
+                <p className="text-2xl font-bold">{paymentSummary.pending.count}</p>
+                <p className="text-gray-500">₹{paymentSummary.pending.amount.toFixed(2)}</p>
+              </div>
+              <div className="bg-red-50 p-4 rounded-lg">
+                <h3 className="font-semibold text-red-700">Failed Payments</h3>
+                <p className="text-2xl font-bold">{paymentSummary.failed.count}</p>
+                <p className="text-gray-500">₹{paymentSummary.failed.amount.toFixed(2)}</p>
+              </div>
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <h3 className="font-semibold text-blue-700">Refunded Payments</h3>
+                <p className="text-2xl font-bold">{paymentSummary.refunded.count}</p>
+                <p className="text-gray-500">₹{paymentSummary.refunded.amount.toFixed(2)}</p>
               </div>
             </div>
             
-            {loading ? (
-              <div className="text-center py-12">
-                <p className="text-gray-500">Loading payments...</p>
+            <div className="mt-4 pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-3 bg-gray-50 rounded-lg">
+                <h3 className="font-semibold text-gray-700">Platform Fees</h3>
+                <p className="text-lg font-medium">₹{paymentSummary.platformFees.toFixed(2)}</p>
               </div>
-            ) : error ? (
-              <div className="text-center py-12">
-                <p className="text-red-500">{error}</p>
+              <div className="p-3 bg-gray-50 rounded-lg">
+                <h3 className="font-semibold text-gray-700">Your Earnings</h3>
+                <p className="text-lg font-medium text-green-600">₹{paymentSummary.sellerEarnings.toFixed(2)}</p>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Payment ID</TableHead>
-                      <TableHead>Order</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Method</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Order Status</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredPayments.length > 0 ? (
-                      filteredPayments.map(payment => (
-                        <TableRow key={payment.id}>
-                          <TableCell className="font-medium">{payment.id}</TableCell>
-                          <TableCell>#{payment.orderId}</TableCell>
-                          <TableCell>
-                            {payment.customer.name}
-                            <div className="text-xs text-gray-500">
-                              {payment.customer.email}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <img 
-                                src={payment.product.image} 
-                                alt={payment.product.name}
-                                className="w-10 h-10 object-cover rounded-md"
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).src = "https://via.placeholder.com/50";
-                                }}
-                              />
-                              <div>
-                                <div className="font-medium">{payment.product.name}</div>
-                                {payment.product.quantity > 1 && (
-                                  <div className="text-xs text-gray-500">
-                                    Qty: {payment.product.quantity}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
-                          <TableCell>
-                            {payment.method}
-                            <div className="text-xs text-gray-500">
-                              {payment.cardDetails}
-                            </div>
-                          </TableCell>
-                          <TableCell>{formatDate(payment.date)}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className={getPaymentStatusClass(payment.status)}>
-                              <div className="flex items-center gap-1">
-                                {getPaymentStatusIcon(payment.status)}
-                                <span>{payment.status}</span>
-                              </div>
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <span className={`${payment.orderStatus === "Delivered" ? "text-green-600" : 
-                              payment.orderStatus === "Cancelled" ? "text-red-600" : 
-                              payment.orderStatus === "Shipped" ? "text-blue-600" : 
-                              "text-amber-600"}`}
-                            >
-                              {payment.orderStatus}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Open menu">
-                                  <span className="sr-only">Open menu</span>
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    className="h-4 w-4"
-                                  >
-                                    <circle cx="12" cy="12" r="1" />
-                                    <circle cx="12" cy="5" r="1" />
-                                    <circle cx="12" cy="19" r="1" />
-                                  </svg>
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => alert(`View receipt for ${payment.id}`)}>
-                                  View Receipt
-                                </DropdownMenuItem>
-                                {payment.status === "Successful" && (
-                                  <DropdownMenuItem onClick={() => processRefund(payment.id, payment.orderId)}>
-                                    Process Refund
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem onClick={() => alert(`View transaction details for ${payment.transactionId}`)}>
-                                  Transaction Details
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                  <Link to={`/admin/orders?highlight=${payment.orderId}`}>
-                                    View Order Details
-                                  </Link>
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={10} className="text-center py-10 text-gray-500">
-                          No payments found
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+            </div>
           </CardContent>
         </Card>
         
         <Card>
           <CardHeader>
-            <CardTitle>Payment Summary</CardTitle>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <CardTitle>Transactions</CardTitle>
+              <Input 
+                placeholder="Search payments..." 
+                className="max-w-xs"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-green-50 p-4 rounded-lg">
-                <div className="text-sm text-green-600 font-medium">Successful Payments</div>
-                <div className="text-2xl font-bold mt-1">
-                  {payments.filter(p => p.status === "Successful").length}
+            <Tabs value={currentTab} onValueChange={setCurrentTab}>
+              <TabsList className="mb-4">
+                <TabsTrigger value="all">All Payments</TabsTrigger>
+                <TabsTrigger value="successful">Successful</TabsTrigger>
+                <TabsTrigger value="pending">Pending</TabsTrigger>
+                <TabsTrigger value="failed">Failed</TabsTrigger>
+                <TabsTrigger value="refunded">Refunded</TabsTrigger>
+              </TabsList>
+              {loading ? (
+                <div className="text-center py-12">
+                  <p className="text-gray-500">Loading payments...</p>
                 </div>
-                <div className="text-green-600 font-medium mt-1">
-                  ₹{payments.filter(p => p.status === "Successful").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
+              ) : error ? (
+                <div className="text-center py-12">
+                  <p className="text-red-500">{error}</p>
                 </div>
-              </div>
-              
-              <div className="bg-yellow-50 p-4 rounded-lg">
-                <div className="text-sm text-yellow-600 font-medium">Pending Payments</div>
-                <div className="text-2xl font-bold mt-1">
-                  {payments.filter(p => p.status === "Pending").length}
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Payment ID</TableHead>
+                        <TableHead>Order</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Product</TableHead>
+                        <TableHead>Amount</TableHead>
+                        <TableHead>Method</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Order Status</TableHead>
+                        <TableHead>Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredPayments.length > 0 ? (
+                        filteredPayments.map(payment => (
+                          <TableRow key={payment.id}>
+                            <TableCell className="font-medium">{payment.id}</TableCell>
+                            <TableCell>#{payment.orderId}</TableCell>
+                            <TableCell>
+                              {payment.customer.name}
+                              <div className="text-xs text-gray-500">
+                                {payment.customer.email}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <ProductImage 
+                                  src={payment.product.image} 
+                                  alt={payment.product.name}
+                                  className="w-10 h-10 object-cover rounded-md"
+                                />
+                                <div>
+                                  <div className="font-medium">{payment.product.name}</div>
+                                  {payment.product.quantity > 1 && (
+                                    <div className="text-xs text-gray-500">
+                                      Qty: {payment.product.quantity}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
+                            <TableCell>
+                              {payment.method}
+                              <div className="text-xs text-gray-500">
+                                {payment.cardDetails}
+                              </div>
+                            </TableCell>
+                            <TableCell>{formatDate(payment.date)}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={getPaymentStatusClass(payment.status)}>
+                                <div className="flex items-center gap-1">
+                                  {getPaymentStatusIcon(payment.status)}
+                                  <span>{payment.status}</span>
+                                </div>
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <span className={`${payment.orderStatus === "Delivered" ? "text-green-600" : 
+                                payment.orderStatus === "Cancelled" ? "text-red-600" : 
+                                payment.orderStatus === "Shipped" ? "text-blue-600" : 
+                                "text-amber-600"}`}
+                              >
+                                {payment.orderStatus}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Open menu">
+                                    <span className="sr-only">Open menu</span>
+                                    <svg
+                                      xmlns="http://www.w3.org/2000/svg"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      className="h-4 w-4"
+                                    >
+                                      <circle cx="12" cy="12" r="1" />
+                                      <circle cx="12" cy="5" r="1" />
+                                      <circle cx="12" cy="19" r="1" />
+                                    </svg>
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => alert(`View receipt for ${payment.id}`)}>
+                                    View Receipt
+                                  </DropdownMenuItem>
+                                  {payment.status === "Successful" && (
+                                    <DropdownMenuItem onClick={() => processRefund(payment.id, payment.orderId)}>
+                                      Process Refund
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem onClick={() => alert(`View transaction details for ${payment.transactionId}`)}>
+                                    Transaction Details
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem asChild>
+                                    <Link to={`/admin/orders?highlight=${payment.orderId}`}>
+                                      View Order Details
+                                    </Link>
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={10} className="text-center py-10 text-gray-500">
+                            No payments found
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
                 </div>
-                <div className="text-yellow-600 font-medium mt-1">
-                  ₹{payments.filter(p => p.status === "Pending").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
-                </div>
-              </div>
-              
-              <div className="bg-red-50 p-4 rounded-lg">
-                <div className="text-sm text-red-600 font-medium">Failed Payments</div>
-                <div className="text-2xl font-bold mt-1">
-                  {payments.filter(p => p.status === "Failed").length}
-                </div>
-                <div className="text-red-600 font-medium mt-1">
-                  ₹{payments.filter(p => p.status === "Failed").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
-                </div>
-              </div>
-              
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <div className="text-sm text-blue-600 font-medium">Refunded Payments</div>
-                <div className="text-2xl font-bold mt-1">
-                  {payments.filter(p => p.status === "Refunded").length}
-                </div>
-                <div className="text-blue-600 font-medium mt-1">
-                  ₹{payments.filter(p => p.status === "Refunded").reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
-                </div>
-              </div>
-            </div>
+              )}
+            </Tabs>
           </CardContent>
         </Card>
       </div>

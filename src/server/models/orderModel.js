@@ -9,6 +9,7 @@ const orderItemSchema = new mongoose.Schema({
     type: Number,
     required: true,
     min: 1,
+    alias: 'qty',
   },
   image: {
     type: String,
@@ -101,6 +102,12 @@ const orderSchema = new mongoose.Schema(
     },
     paidAt: {
       type: Date,
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'Completed', 'Failed'],
+      default: 'Pending',
+      required: true
     },
     isDelivered: {
       type: Boolean,

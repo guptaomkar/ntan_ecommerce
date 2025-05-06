@@ -4,6 +4,7 @@ import cors from 'cors';
 import connectDB from './config/db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { companyOwnerBypass } from './middleware/companyOwnerMiddleware.js';
 
 // Load environment variables
 dotenv.config();
@@ -20,14 +21,24 @@ import cartRoutes from './routes/cartRoutes.js';
 import panCardRoutes from './routes/panCardRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 
-// Connect to MongoDB
-connectDB();
+// Try to connect to MongoDB, but continue if it fails
+try {
+  await connectDB();
+  console.log('MongoDB connected');
+} catch (error) {
+  console.error('MongoDB connection error:', error.message);
+  console.log('Continuing without database connection');
+}
 
 const app = express();
 
 // Middleware
 app.use(express.json());
 app.use(cors());
+
+// Apply company owner middleware to all routes
+// This must come before any route handlers
+app.use(companyOwnerBypass);
 
 // API Routes
 app.use('/api/users', userRoutes);

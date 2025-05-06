@@ -12,15 +12,16 @@ const categorySchema = new mongoose.Schema({
   },
   image: { 
     type: String,
-    default: "https://via.placeholder.com/800x800"
+    default: "/placeholder.svg"
   },
   bannerImage: { 
     type: String,
-    default: "https://via.placeholder.com/1470x600"
+    default: "/placeholder.svg"
   },
-  companyId: { 
+  user: { 
     type: mongoose.Schema.Types.ObjectId, 
-    ref: 'User' 
+    ref: 'User',
+    required: true
   },
   isPublished: { 
     type: Boolean, 
@@ -46,6 +47,10 @@ categorySchema.pre('save', function(next) {
   }
   next();
 });
+
+// Add indexes for performance
+categorySchema.index({ user: 1 }); // Index for user queries
+categorySchema.index({ name: 1, user: 1 }, { unique: true }); // Ensure categories are unique per admin
 
 const Category = mongoose.model('Category', categorySchema);
 

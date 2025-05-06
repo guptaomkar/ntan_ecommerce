@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const adminRequestSchema = new mongoose.Schema(
   {
     user: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: mongoose.Schema.Types.Mixed,
       ref: 'User',
       required: true,
     },

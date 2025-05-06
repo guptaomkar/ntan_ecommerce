@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // MongoDB connection string - using the same one from the application
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/ecommerce';
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/ntan';
 
 const updateUserToCompany = async () => {
   try {

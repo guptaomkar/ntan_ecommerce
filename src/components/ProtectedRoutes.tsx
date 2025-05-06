@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffect, useState } from 'react';
+import { isCompanyOwnerLoggedIn } from '../utils/companyOwnerAccess';
 
 // AdminRoute: Only accessible by admin users
 export const AdminRoute = () => {
@@ -85,9 +86,8 @@ export const CompanyRoute = () => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Check for hardcoded company owner email
-  const userEmail = localStorage.getItem('userEmail');
-  if (userEmail === 'owner@company.com') {
+  // Check for hardcoded company owner - use utility function
+  if (isCompanyOwnerLoggedIn()) {
     // Allow direct access for company owner
     return <Outlet />;
   }

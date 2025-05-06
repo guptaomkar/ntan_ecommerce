@@ -61,6 +61,7 @@ const Checkout = () => {
   const [isBuyNowMode, setIsBuyNowMode] = useState(false);
   const [buyNowItem, setBuyNowItem] = useState<CheckoutItem | null>(null);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "razorpay">("razorpay");
   const [shippingAddress, setShippingAddress] = useState({
     fullName: user?.name || "",
     address: "123 Main St",
@@ -211,11 +212,12 @@ const Checkout = () => {
           product: item.productId
         })),
         shippingAddress: shippingAddress,
-        paymentMethod: "Razorpay",
+        paymentMethod: paymentMethod === "cod" ? "Cash on Delivery" : "Razorpay",
         itemsPrice: subtotal,
         taxPrice: tax,
         shippingPrice: shipping,
-        totalPrice: total
+        totalPrice: total,
+        isPaid: paymentMethod === "razorpay" // Set isPaid based on payment method
       };
       
       console.log('Creating order with data:', orderData);
@@ -225,7 +227,54 @@ const Checkout = () => {
       const orderId = response.data._id || response.data.id;
       console.log('Order created:', orderId);
       
-      // Create Razorpay order
+      // Handle Cash on Delivery flow
+      if (paymentMethod === "cod") {
+        console.log('Processing Cash on Delivery order');
+        
+        // Handle cart cleanup
+        if (isBuyNowMode) {
+          sessionStorage.removeItem('buyNowProduct');
+          console.log('Buy Now session data cleared');
+        } else {
+          await clearCart();
+          console.log('Cart cleared after checkout');
+        }
+        
+        // Create order notification with pending payment status
+        createOrderNotification(orderId, OrderStatus.PROCESSING, {
+          items: checkoutItems,
+          total: total,
+          paymentMethod: "Cash on Delivery"
+        });
+        
+        // Create admin notification
+        try {
+          await api.post('/notifications', {
+            type: NotificationType.ADMIN_ORDER,
+            title: "New Order Request (COD)",
+            message: `New Cash on Delivery order #${orderId} has been placed`,
+            meta: {
+              orderId: orderId,
+              orderStatus: OrderStatus.PROCESSING,
+              paymentMethod: "Cash on Delivery",
+              paymentStatus: "Pending"
+            }
+          });
+        } catch (notificationError) {
+          console.error('Failed to create admin notification:', notificationError);
+        }
+        
+        // Navigate to order confirmation
+        toast.success("Order placed successfully! Payment will be collected upon delivery.");
+        setTimeout(() => {
+          navigate(`/account/track-order?id=${orderId}`);
+        }, 1500);
+        
+        setIsProcessing(false);
+        return;
+      }
+      
+      // Continue with Razorpay payment for "Pay Now" option
       console.log('Creating Razorpay order for amount:', Math.round(total * 100));
       const razorpayResponse = await api.post('/orders/razorpay', {
         amount: Math.round(total * 100),
@@ -253,45 +302,70 @@ const Checkout = () => {
               razorpaySignature: response.razorpay_signature
             };
             
-            await api.post('/orders/verify-payment', paymentData);
-            
-            // Handle cart cleanup after successful payment
-            if (isBuyNowMode) {
-              // In Buy Now mode, just clear the session storage item
-              sessionStorage.removeItem('buyNowProduct');
-              console.log('Buy Now session data cleared');
-            } else {
-              // In regular mode, clear the entire cart
-              await clearCart();
-              console.log('Cart cleared after checkout');
-            }
-            
-            // Create order notification
-            createOrderNotification(orderId, OrderStatus.PROCESSING, {
-              items: checkoutItems,
-              total: total
-            });
-            
-            // Create admin notification
             try {
-              await api.post('/notifications', {
-                type: NotificationType.ADMIN_ORDER,
-                title: "New Order Request",
-                message: `New order #${orderId} has been placed`,
-                meta: {
-                  orderId: orderId,
-                  orderStatus: OrderStatus.PROCESSING
-                }
+              await api.post('/orders/verify-payment', paymentData);
+              
+              // Handle cart cleanup after successful payment
+              if (isBuyNowMode) {
+                // In Buy Now mode, just clear the session storage item
+                sessionStorage.removeItem('buyNowProduct');
+                console.log('Buy Now session data cleared');
+              } else {
+                // In regular mode, clear the entire cart
+                await clearCart();
+                console.log('Cart cleared after checkout');
+              }
+              
+              // Create order notification
+              createOrderNotification(orderId, OrderStatus.PROCESSING, {
+                items: checkoutItems,
+                total: total
               });
-            } catch (notificationError) {
-              console.error('Failed to create admin notification:', notificationError);
+              
+              // Create admin notification
+              try {
+                await api.post('/notifications', {
+                  type: NotificationType.ADMIN_ORDER,
+                  title: "New Order Request",
+                  message: `New order #${orderId} has been placed`,
+                  meta: {
+                    orderId: orderId,
+                    orderStatus: OrderStatus.PROCESSING,
+                    paymentMethod: "Razorpay",
+                    paymentStatus: "Completed"
+                  }
+                });
+              } catch (notificationError) {
+                console.error('Failed to create admin notification:', notificationError);
+              }
+              
+              // Navigate to order confirmation
+              toast.success("Payment successful! Order placed.");
+              setTimeout(() => {
+                navigate(`/account/track-order?id=${orderId}`);
+              }, 1500);
+            } catch (verificationError: any) {
+              console.error('Payment verification failed:', verificationError);
+              
+              // Log detailed error information for debugging
+              if (verificationError.response) {
+                console.error('Error response data:', verificationError.response.data);
+                console.error('Error response status:', verificationError.response.status);
+                console.error('Error response headers:', verificationError.response.headers);
+              } else if (verificationError.request) {
+                console.error('Error request:', verificationError.request);
+              } else {
+                console.error('Error message:', verificationError.message);
+              }
+              
+              // Show user-friendly error message
+              toast.error("There was a problem confirming your payment. Please contact customer support with order #" + orderId);
+              
+              // Navigate to order tracking page anyway so user can see their order
+              setTimeout(() => {
+                navigate(`/account/track-order?id=${orderId}`);
+              }, 2000);
             }
-            
-            // Navigate to order confirmation
-            toast.success("Payment successful! Order placed.");
-            setTimeout(() => {
-              navigate(`/account/track-order?id=${orderId}`);
-            }, 1500);
           } catch (error: any) {
             console.error('Payment verification failed:', error);
             toast.error(error.response?.data?.message || 'Payment verification failed');
@@ -389,9 +463,9 @@ const Checkout = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 gap-8">
               {/* Checkout Items */}
-              <div className="lg:col-span-2">
+              <div>
                 <div className="bg-white rounded-lg shadow-md p-6 mb-6">
                   <h2 className="text-xl font-semibold mb-4">
                     {isBuyNowMode ? "Your Item" : "Your Items"}
@@ -427,7 +501,7 @@ const Checkout = () => {
                 </div>
                 
                 {/* Shipping Information */}
-                <div className="bg-white rounded-lg shadow-md p-6">
+                <div className="bg-white rounded-lg shadow-md p-6 mb-6">
                   <h2 className="text-xl font-semibold mb-4">Shipping Information</h2>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="col-span-2">
@@ -497,11 +571,42 @@ const Checkout = () => {
                     </div>
                   </div>
                 </div>
-              </div>
-              
-              {/* Order Summary */}
-              <div className="lg:col-span-1">
-                <div className="bg-white rounded-lg shadow-md p-6 sticky top-6">
+                
+                {/* Payment Method */}
+                <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+                  <h2 className="text-xl font-semibold mb-4">Payment Method</h2>
+                  <div className="space-y-3">
+                    <div className="flex items-center">
+                      <input
+                        type="radio"
+                        id="pay-now"
+                        name="payment-method"
+                        className="h-4 w-4 text-joy-red focus:ring-joy-red"
+                        checked={paymentMethod === "razorpay"}
+                        onChange={() => setPaymentMethod("razorpay")}
+                      />
+                      <label htmlFor="pay-now" className="ml-3 block text-sm font-medium">
+                        Pay Now (Credit Card, Debit Card, UPI, etc.)
+                      </label>
+                    </div>
+                    <div className="flex items-center">
+                      <input
+                        type="radio"
+                        id="cod"
+                        name="payment-method"
+                        className="h-4 w-4 text-joy-red focus:ring-joy-red"
+                        checked={paymentMethod === "cod"}
+                        onChange={() => setPaymentMethod("cod")}
+                      />
+                      <label htmlFor="cod" className="ml-3 block text-sm font-medium">
+                        Cash on Delivery (Pay when you receive your order)
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Order Summary */}
+                <div className="bg-white rounded-lg shadow-md p-6 mb-6">
                   <h2 className="text-xl font-semibold mb-4">Order Summary</h2>
                   <div className="space-y-3 mb-6">
                     <div className="flex justify-between">
@@ -530,7 +635,11 @@ const Checkout = () => {
                     onClick={processCheckout}
                     disabled={isProcessing || hasStockIssues}
                   >
-                    {isProcessing ? "Processing..." : "Complete Purchase"}
+                    {isProcessing 
+                      ? "Processing..." 
+                      : paymentMethod === "cod" 
+                        ? "Place Order" 
+                        : "Pay Now"}
                   </Button>
                   
                   {hasStockIssues && (

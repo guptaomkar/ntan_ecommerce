@@ -10,7 +10,10 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "setup:owner": "node setupCompanyOwner.js",
+    "clear:db": "node clearDatabase.js",
+    "reset:db": "node clearDatabase.js && node setupCompanyOwner.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

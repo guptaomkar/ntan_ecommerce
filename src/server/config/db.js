@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const connectDB = async () => {
   try {
     // Replace with your actual MongoDB URI
-    const conn = await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/ecommerce', {
+    const conn = await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/ntan', {
       // Options are now included by default in mongoose 6+
     });
 
