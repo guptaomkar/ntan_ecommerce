@@ -303,161 +303,18 @@ router.get('/', protect, admin, async (req, res) => {
     
     // For admin users (not company admins), show only orders containing their products
     if (req.user.isAdmin && !req.user.isCompany) {
-      console.log(`Filtering orders for admin: ${req.user._id}, isCompany: ${req.user.isCompany}`);
-      
-      // First, check if the admin has any products
+      // Find orders that contain products created by this admin
+      // This requires knowing which products belong to this admin
       const adminProducts = await Product.find({ user: req.user._id }).select('_id');
       const adminProductIds = adminProducts.map(product => product._id);
       
-      console.log(`Found ${adminProductIds.length} products for admin ID: ${req.user._id}`);
-      
-      // Log the actual product IDs for debugging
-      if (adminProductIds.length > 0) {
-        console.log('Product IDs:', adminProductIds.map(id => id.toString()).join(', '));
-      } else {
-        console.log('No products found for this admin - check if products have been created');
-      }
-      
-      if (adminProductIds.length === 0) {
-        // If admin has no products, don't show any orders
-        return res.json({
-          orders: [],
-          page,
-          pages: 0,
-          totalCount: 0,
-        });
-      }
-      
-      // Use the aggregation pipeline to get orders containing admin's products
-      // This is more reliable than a simple query
-      const pipeline = [
-        // Match orders with orderItems that contain the admin's products
-        {
-          $match: {
-            'orderItems.product': { $in: adminProductIds }
-          }
-        },
-        // Sort by createdAt in descending order
-        { $sort: { createdAt: -1 } },
-        // Skip for pagination
-        { $skip: pageSize * (page - 1) },
-        // Limit the number of results
-        { $limit: pageSize },
-        // Lookup products to get their details
-        {
-          $lookup: {
-            from: 'products',
-            localField: 'orderItems.product',
-            foreignField: '_id',
-            as: 'productDetails'
-          }
-        },
-        // Lookup user information
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'user',
-            foreignField: '_id',
-            as: 'userDetails'
-          }
-        },
-        // Project only the fields we need
-        {
-          $project: {
-            _id: 1,
-            orderItems: 1,
-            user: { $arrayElemAt: ['$userDetails', 0] },
-            shippingAddress: 1,
-            paymentMethod: 1,
-            paymentResult: 1,
-            itemsPrice: 1,
-            taxPrice: 1,
-            shippingPrice: 1,
-            totalPrice: 1,
-            isPaid: 1,
-            paidAt: 1,
-            isDelivered: 1,
-            deliveredAt: 1,
-            status: 1,
-            statusHistory: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            productDetails: 1
-          }
-        }
-      ];
-      
-      console.log('Running aggregation pipeline to filter admin orders');
-      
-      // Execute the aggregation pipeline
-      const orders = await Order.aggregate(pipeline);
-      console.log(`Found ${orders.length} orders after aggregation`);
-      
-      // Count total orders for pagination
-      const count = await Order.countDocuments({
+      // Find orders containing any of these products
+      query = {
         'orderItems.product': { $in: adminProductIds }
-      });
-      
-      // Process each order to adapt it for the client
-      const processedOrders = orders.map(order => {
-        // Calculate admin's portion of the order
-        let adminTotal = 0;
-        let adminItems = [];
-        
-        for (const item of order.orderItems || []) {
-          // Find if this product belongs to the admin
-          const productId = item.product.toString();
-          const isAdminProduct = adminProductIds.some(id => id.toString() === productId);
-          
-          if (isAdminProduct) {
-            adminTotal += item.price * (item.qty || item.quantity || 1);
-            adminItems.push(item);
-          }
-        }
-        
-        // If no items from this admin, skip this order
-        if (adminItems.length === 0) {
-          return null;
-        }
-        
-        // Format the user data (similar to populate)
-        const userData = order.user ? {
-          _id: order.user._id,
-          name: order.user.name,
-          email: order.user.email
-        } : null;
-        
-        // Return the adjusted order with only this admin's items
-        const adjustedOrder = {
-          ...order,
-          user: userData,
-          orderItems: adminItems,
-          itemsPrice: adminTotal,
-          // Apply the same ratio to other costs
-          taxPrice: adminItems.length < order.orderItems.length ? 
-            (order.taxPrice || 0) * (adminTotal / order.totalPrice) : order.taxPrice,
-          shippingPrice: adminItems.length < order.orderItems.length ? 
-            (order.shippingPrice || 0) * (adminTotal / order.totalPrice) : order.shippingPrice,
-          totalPrice: adminItems.length < order.orderItems.length ?
-            adminTotal + 
-            ((order.taxPrice || 0) * (adminTotal / order.totalPrice)) + 
-            ((order.shippingPrice || 0) * (adminTotal / order.totalPrice)) : 
-            order.totalPrice,
-          adminPortionOnly: adminItems.length < order.orderItems.length
-        };
-        
-        return adjustedOrder;
-      }).filter(order => order !== null);
-      
-      return res.json({
-        orders: processedOrders,
-        page,
-        pages: Math.ceil(count / pageSize),
-        totalCount: count,
-      });
+      };
     }
     
-    // For company admins, get all orders normally with pagination
+    // Get orders based on the filtered query
     const count = await Order.countDocuments(query);
     const orders = await Order.find(query)
       .populate('user', 'id name email')
@@ -469,9 +326,56 @@ router.get('/', protect, admin, async (req, res) => {
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
     
-    console.log(`Found ${orders.length} orders for company admin`);
-    
-    // Return all orders for company admins
+    // For admin users (not company admins), adjust order totals to show only admin's portion
+    if (req.user.isAdmin && !req.user.isCompany) {
+      const adminId = req.user._id.toString();
+      const adjustedOrders = orders.map(order => {
+        const orderObj = order.toObject();
+        
+        // Calculate admin's portion of the order
+        let adminTotal = 0;
+        let adminItems = [];
+        
+        for (const item of orderObj.orderItems) {
+          // Skip items with no product (might be deleted)
+          if (!item.product) continue;
+          
+          // Check if this product belongs to the admin
+          const productUserId = item.product.user ? item.product.user.toString() : null;
+          
+          if (productUserId && productUserId === adminId) {
+            adminTotal += item.price * item.qty;
+            adminItems.push(item);
+          }
+        }
+        
+        // Adjust the order totals to reflect only the admin's products
+        if (adminItems.length > 0 && adminItems.length < orderObj.orderItems.length) {
+          // Calculate what percentage of the total order is from this admin
+          const originalTotal = orderObj.total || 0;
+          const ratio = originalTotal > 0 ? adminTotal / originalTotal : 0;
+          
+          // Adjust totals based on ratio of admin's products
+          orderObj.itemsPrice = adminTotal;
+          orderObj.taxPrice = orderObj.taxPrice * ratio;
+          orderObj.shippingPrice = orderObj.shippingPrice * ratio;
+          orderObj.total = adminTotal + (orderObj.taxPrice * ratio) + (orderObj.shippingPrice * ratio);
+          
+          // Optional: Replace orderItems with just this admin's items
+          // orderObj.orderItems = adminItems;
+        }
+        
+        return orderObj;
+      });
+      
+      return res.json({
+        orders: adjustedOrders,
+        page,
+        pages: Math.ceil(count / pageSize),
+        totalCount: count,
+      });
+    }
+
     res.json({
       orders,
       page,
@@ -479,7 +383,7 @@ router.get('/', protect, admin, async (req, res) => {
       totalCount: count,
     });
   } catch (error) {
-    console.error('Error fetching admin orders:', error);
+    console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
 });

@@ -884,7 +884,7 @@ const AdminAddProduct = () => {
                                     alt={`Product image for ${image.colorId} - ${image.variantId}`} 
                                     className="w-full h-24 object-cover"
                                     onError={(e) => {
-                                      (e.target as HTMLImageElement).src = 'https://via.placeholder.com/150?text=Error';
+                                      (e.target as HTMLImageElement).src = '/placeholder.svg';
                                     }}
                                   />
                                   <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 transition-opacity flex flex-col items-center justify-center">

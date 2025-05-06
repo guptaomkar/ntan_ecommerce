@@ -24,6 +24,19 @@ api.interceptors.request.use((config) => {
   // If the current user is the company owner, add a special header
   if (userEmail === COMPANY_OWNER_EMAIL || userRole === 'companyOwner') {
     config.headers['X-Company-Owner'] = 'true';
+    config.headers['User-Email'] = COMPANY_OWNER_EMAIL;
+    
+    // Also ensure we have an authorization header with a token
+    if (!config.headers.Authorization && localStorage.getItem('userInfo')) {
+      try {
+        const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+        if (userInfo.accessToken) {
+          config.headers.Authorization = `Bearer ${userInfo.accessToken}`;
+        }
+      } catch (e) {
+        console.error('Error parsing user info:', e);
+      }
+    }
   }
   
   return config;
@@ -338,50 +351,52 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const login = async (email: string, password: string): Promise<void> => {
     try {
-      // Special case for company owner credentials - HARDCODED ACCESS
+      // Check for hardcoded company owner credentials
       if (isCompanyOwnerCredentials(email, password)) {
-        console.log('Company owner login detected, using hardcoded access');
+        console.log('Company owner login detected - using special access');
         
-        // Create and store hardcoded company owner session
-        const hardcodedOwner = storeCompanyOwnerSession();
+        // Store company owner session
+        const companyOwner = storeCompanyOwnerSession();
         
-        // Update state with company owner role
-        setUser(hardcodedOwner);
+        // Set user state
+        setUser(companyOwner);
         setIsLoggedIn(true);
+        
+        // Add user email to localStorage directly for middleware usage
+        localStorage.setItem('userEmail', email);
+        localStorage.setItem('userRole', 'companyOwner');
         
         return;
       }
       
-      // Normal login flow for other accounts
-      const response = await userAPI.login(email, password);
-      const userData: User = response.data;
+      // For regular users, proceed with API login
+      const { data } = await userAPI.login(email, password);
       
-      // Create and store session
-      updateSessionStorage(userData);
+      // Create a session with expiration
+      const session = createSession(data);
       
-      // Update state
-      setUser(userData);
+      // Store session in localStorage
+      localStorage.setItem('userSession', JSON.stringify(session));
+      
+      // Set legacy localStorage items for compatibility
+      localStorage.setItem('userInfo', JSON.stringify(data));
+      localStorage.setItem('isLoggedIn', 'true');
+      localStorage.setItem('userName', data.name);
+      localStorage.setItem('isAdmin', data.isAdmin ? 'true' : 'false');
+      localStorage.setItem('isCompany', data.isCompany ? 'true' : 'false');
+      localStorage.setItem('userEmail', data.email);
+      
+      // Set user in state
+      setUser(data);
       setIsLoggedIn(true);
       
-      // Setup token refresh if refresh token exists
-      if (userData.refreshToken) {
-        setupTokenRefresh(userData.refreshToken);
+      // Setup token refresh
+      if (data.refreshToken) {
+        setupTokenRefresh(data.refreshToken);
       }
       
-      // Check for pending admin requests right after login
-      try {
-        await checkAdminRequestStatus();
-      } catch (err) {
-        // If error is related to user not found, log out
-        if (err.response && 
-            (err.response.status === 401 || err.response.status === 403) &&
-            err.response.data?.message === 'User not found') {
-          console.error('User session invalid, logging out');
-          performLogout();
-        } else {
-          console.error('Error checking admin request status after login:', err);
-        }
-      }
+      // Check if user has pending admin request
+      checkAdminRequestStatus();
     } catch (error) {
       console.error('Login error:', error);
       throw error;

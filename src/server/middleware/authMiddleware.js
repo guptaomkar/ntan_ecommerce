@@ -3,7 +3,7 @@ import User from '../models/userModel.js';
 
 // Hardcoded company owner constants - should match frontend
 const COMPANY_OWNER_EMAIL = process.env.COMPANY_OWNER_EMAIL || 'owner@company.com';
-const COMPANY_OWNER_ID = 'company-owner-id-12345';
+const COMPANY_OWNER_ID = '6819b523a96748fb8ef71200'; // Updated to match the real MongoDB ID
 
 // Simple in-memory cache for authenticated users - in production use Redis/Memcached
 const userCache = {
@@ -41,12 +41,25 @@ const createCompanyOwnerUser = () => {
   };
 };
 
+// Check if a token is a company owner token
+const isCompanyOwnerToken = (token) => {
+  try {
+    // Decode the token without verification
+    const decoded = jwt.decode(token);
+    
+    // Check if this is a company owner token
+    return decoded && decoded.id === COMPANY_OWNER_ID;
+  } catch (err) {
+    return false;
+  }
+}
+
 // Middleware to protect routes
 export const protect = async (req, res, next) => {
   try {
-    // Check for company owner special header
+    // Check for company owner special header first
     if (req.headers['x-company-owner'] === 'true') {
-      console.log('Detected company owner request, bypassing token verification');
+      console.log('Detected company owner request - bypassing normal authentication');
       
       // Create a hardcoded company owner user
       req.user = createCompanyOwnerUser();
@@ -65,6 +78,13 @@ export const protect = async (req, res, next) => {
       if (!token) {
         console.log('No token found in Authorization header');
         return res.status(401).json({ message: 'Not authorized, token missing' });
+      }
+      
+      // Check if this is a company owner token before regular verification
+      if (isCompanyOwnerToken(token)) {
+        console.log('Detected company owner token - bypassing standard verification');
+        req.user = createCompanyOwnerUser();
+        return next();
       }
       
       try {

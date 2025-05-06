@@ -9,7 +9,6 @@ const orderItemSchema = new mongoose.Schema({
     type: Number,
     required: true,
     min: 1,
-    alias: 'qty',
   },
   image: {
     type: String,

@@ -35,7 +35,7 @@ const Cart = () => {
     // Navigate to the dedicated checkout page
     navigate('/checkout');
   };
-
+  
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />

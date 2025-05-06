@@ -99,7 +99,7 @@ const AdminProducts = () => {
           name: product.name,
           price: product.price,
           originalPrice: product.originalPrice,
-          image: product.images?.[0] || product.image || "https://via.placeholder.com/300",
+          image: product.images?.[0] || product.image || "/placeholder.svg",
           category: product.category,
           isSale: product.isSale || (product.price < (product.originalPrice || product.price * 1.2)),
           isNew: product.isNew || (new Date(product.createdAt).getTime() > Date.now() - (30 * 24 * 60 * 60 * 1000)),

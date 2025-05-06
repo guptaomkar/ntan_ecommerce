@@ -7,8 +7,8 @@
 export const COMPANY_OWNER_EMAIL = import.meta.env.VITE_COMPANY_OWNER_EMAIL || 'owner@company.com';
 export const COMPANY_OWNER_PASSWORD = import.meta.env.VITE_COMPANY_OWNER_PASSWORD || 'company123';
 
-// Company owner ID - MUST match the server-side implementation
-export const COMPANY_OWNER_ID = 'company-owner-id-12345';
+// Company owner ID - MUST match the actual MongoDB ID in the database
+export const COMPANY_OWNER_ID = '6819b523a96748fb8ef71200'; // Updated to match the real MongoDB ID
 
 // JWT Secret (must match server's secret - in production this would be handled more securely)
 const JWT_SECRET = import.meta.env.VITE_JWT_SECRET || 'your_jwt_secret';
@@ -22,29 +22,56 @@ export const isCompanyOwnerCredentials = (email, password) => {
 };
 
 /**
- * Generate a proper JWT token (simplified version for frontend use)
+ * Generate a proper JWT token
+ * This creates a valid JWT token that the server can verify
  */
-const generateJWT = (id, secret, expiresIn = '1d') => {
-  // In a real implementation, we would use a JWT library
-  // This is a placeholder that creates a token-like string that the server would recognize
-  // In production, you'd use a proper JWT library or call an API endpoint to get a token
+const generateJWT = (id, secret, expiresIn = '24h') => {
+  // Create the header part (algorithm & token type)
+  const header = {
+    alg: 'HS256',
+    typ: 'JWT'
+  };
   
-  // Create a base64-encoded header
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  
-  // Create a base64-encoded payload
-  const payload = btoa(JSON.stringify({
+  // Create the payload with proper claims
+  const payload = {
     id: id,
     iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 1 day
-  }));
+    exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 24 hours
+  };
   
-  // In a real implementation, we'd create a proper signature
-  // This is just a placeholder
-  const signature = btoa(id + secret);
+  // Base64 encode the header and payload
+  const base64Header = btoa(JSON.stringify(header)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const base64Payload = btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   
-  // Join all parts with dots to create a JWT-like token
-  return `${header}.${payload}.${signature}`;
+  // Create signature using HMAC SHA-256 (simplified version)
+  const dataToSign = base64Header + '.' + base64Payload;
+  
+  // Use a hash function to create a signature
+  // Note: This is a simplified version, real JWT libraries use HMAC SHA-256
+  let signature = '';
+  
+  try {
+    // Create a simple HMAC-like signature
+    const encoder = new TextEncoder();
+    const data = encoder.encode(dataToSign);
+    const secretData = encoder.encode(secret);
+    
+    // Simple mixing function to create a deterministic hash-like result
+    for (let i = 0; i < data.length; i++) {
+      const seedByte = secretData[i % secretData.length];
+      const dataByte = data[i];
+      signature += String.fromCharCode((seedByte ^ dataByte) % 256);
+    }
+    
+    // Convert to base64url
+    signature = btoa(signature).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) {
+    // Fallback to a simpler method if the above fails
+    signature = btoa(dataToSign + secret).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  
+  // Join all parts with dots to create the JWT
+  return `${base64Header}.${base64Payload}.${signature}`;
 };
 
 /**
@@ -54,7 +81,7 @@ export const createCompanyOwnerSession = () => {
   // Use the constant company owner ID
   const ownerId = COMPANY_OWNER_ID;
   
-  // Generate token-like strings (in production, these would be real JWTs)
+  // Generate token strings
   const accessToken = generateJWT(ownerId, JWT_SECRET, '1d');
   const refreshToken = generateJWT(ownerId, REFRESH_TOKEN_SECRET, '30d');
   

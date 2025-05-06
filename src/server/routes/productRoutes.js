@@ -3,7 +3,6 @@ import Product from '../models/productModel.js';
 import { protect, admin, company } from '../middleware/authMiddleware.js';
 import mongoose from 'mongoose';
 import Category from '../models/Category.js';
-import jwt from 'jsonwebtoken';
 
 const router = express.Router();
 
@@ -119,175 +118,181 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Create a new product
+// Create a new product (Admin or Company only)
 // POST /api/products
 router.post('/', protect, async (req, res) => {
   try {
-    // Only company or admin can create products
-    if (!req.user.isCompany && !req.user.isAdmin) {
-      return res.status(403).json({ message: 'Not authorized to create products' });
+    // Check if user is admin or company
+    if (!req.user.isAdmin && !req.user.isCompany) {
+      return res.status(401).json({ message: 'Not authorized to create products' });
     }
 
     const {
       name,
+      price,
+      originalPrice,
+      description,
       image,
       images,
-      brand,
       category,
       categoryId,
-      description,
-      price,
-      originalPrice = 0,
       stock,
       colors,
-      variants,
       variantType,
+      variants,
       variantImages,
-      specifications,
-      specificationSections
+      specificationSections,
+      isNew,
+      isSale,
     } = req.body;
 
-    // Validation
-    if (!name || !category) {
-      return res.status(400).json({ message: 'Please provide all required fields' });
+    // Log the received data structure for debugging
+    console.log('Received product data:');
+    console.log(`- Name: ${name}`);
+    console.log(`- Category: ${category}`);
+    console.log(`- CategoryId: ${categoryId}`);
+    console.log(`- CategoryId type: ${typeof categoryId}`);
+    console.log(`- Variants count: ${variants ? variants.length : 0}`);
+    console.log(`- VariantImages count: ${variantImages ? variantImages.length : 0}`);
+
+    // Validate required fields
+    if (!name || !price || !category) {
+      return res.status(400).json({ 
+        message: 'Required fields missing', 
+        required: 'name, price, category' 
+      });
     }
 
-    // Check if category exists, or create it
+    // Find category if categoryId is not provided
     let resolvedCategoryId = categoryId;
     
-    if (category && !categoryId) {
-      console.log(`Looking for category: ${category} created by user: ${req.user._id}`);
-      
-      // Try to find an existing category by name and user
-      const foundCategory = await Category.findOne({ 
-        name: { $regex: new RegExp(`^${category}$`, 'i') },
-        user: req.user._id
-      });
-      
+    if (!categoryId) {
+      console.log(`CategoryId missing, looking up by name: ${category}`);
+      const foundCategory = await Category.findOne({ name: category });
       if (foundCategory) {
         resolvedCategoryId = foundCategory._id;
-        console.log(`Found existing category: ${resolvedCategoryId}`);
+        console.log(`Found category by name: ${resolvedCategoryId}`);
       } else {
         // Create a new category if it doesn't exist
-        console.log(`Creating new category: ${category} for user: ${req.user._id}`);
+        console.log(`Creating new category: ${category}`);
         const newCategory = new Category({
           name: category,
           slug: category.toLowerCase().replace(/\s+/g, '-'),
-          image: "/placeholder.svg",
-          bannerImage: "/placeholder.svg",
-          user: req.user._id,
+          image: "https://via.placeholder.com/800x800",
+          bannerImage: "https://via.placeholder.com/1470x600",
+          companyId: req.user._id,
           isPublished: true
         });
-        
         const savedCategory = await newCategory.save();
         resolvedCategoryId = savedCategory._id;
         console.log(`Created new category with ID: ${resolvedCategoryId}`);
       }
     }
 
-    if (!resolvedCategoryId) {
-      return res.status(400).json({ message: 'Category ID is required' });
-    }
-
-    // Create the product
+    // Create new product
     const product = new Product({
-      user: req.user._id,
+      user: req.user._id, // Associate product with the admin/company user
       name,
-      image: image || "/placeholder.svg",
+      price,
+      originalPrice: originalPrice || price,
+      description: description || '',
+      image: image || (images && images.length > 0 ? images[0] : ''),
       images: images || [],
-      brand: brand || "",
       category,
-      categoryId: resolvedCategoryId,
-      description: description || "",
-      price: price || 0,
-      originalPrice: originalPrice || 0,
+      categoryId: resolvedCategoryId, // Use the resolved category ID
       stock: stock || 0,
       colors: colors || [],
+      variantType: variantType || 'size',
       variants: variants || [],
-      variantType: variantType || "size",
       variantImages: variantImages || [],
-      specifications: specifications || {},
-      specificationSections: specificationSections || []
+      specificationSections: specificationSections || [],
+      isNew: isNew !== undefined ? isNew : true,
+      isSale: isSale !== undefined ? isSale : false,
+      rating: 0,
+      numReviews: 0,
     });
 
     const createdProduct = await product.save();
+    console.log(`Product created: ${createdProduct.name} (${createdProduct._id}) by user ${req.user._id}`);
+    
     res.status(201).json(createdProduct);
   } catch (error) {
     console.error("Error creating product:", error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ 
+      message: 'Server error', 
+      error: error.message,
+      details: error.errors ? Object.keys(error.errors).map(key => ({
+        field: key,
+        message: error.errors[key].message
+      })) : undefined
+    });
   }
 });
 
-// Update a product
+// Update a product (Admin or Product Owner only)
 // PUT /api/products/:id
 router.put('/:id', protect, async (req, res) => {
   try {
-    // Only company or admin can update products
-    if (!req.user.isCompany && !req.user.isAdmin) {
-      return res.status(403).json({ message: 'Not authorized to update products' });
-    }
-
-    const productId = req.params.id;
-    
-    if (!mongoose.Types.ObjectId.isValid(productId)) {
-      return res.status(400).json({ message: 'Invalid product ID format' });
-    }
-
-    const product = await Product.findById(productId);
+    const product = await Product.findById(req.params.id);
 
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    // Check if user is authorized to update this product
-    // Only the user who created the product or a company admin can update it
-    if (product.user.toString() !== req.user._id.toString() && !req.user.isCompany) {
-      return res.status(403).json({ message: 'Not authorized to update this product' });
+    // Check if user is admin or product owner
+    if (
+      !req.user.isAdmin &&
+      !req.user.isCompany &&
+      product.user.toString() !== req.user._id.toString()
+    ) {
+      return res.status(401).json({ message: 'Not authorized to update this product' });
     }
 
     const {
       name,
-      image,
-      images,
-      brand,
-      category,
-      categoryId,
-      description,
       price,
       originalPrice,
+      description,
+      image,
+      images,
+      category,
+      categoryId,
       stock,
       colors,
-      variants,
       variantType,
+      variants,
       variantImages,
-      specifications,
-      specificationSections
+      specificationSections,
+      isNew,
+      isSale,
     } = req.body;
 
-    // Check if category exists, or create it if needed
+    // Log the received data for debugging
+    console.log('Updating product data:');
+    console.log(`- ID: ${req.params.id}`);
+    console.log(`- Category: ${category}`);
+    console.log(`- CategoryId: ${categoryId}`);
+    console.log(`- CategoryId type: ${typeof categoryId}`);
+    console.log(`- variantImages count: ${variantImages ? variantImages.length : 0}`);
+
+    // Resolve the category ID if needed
     let resolvedCategoryId = categoryId;
     
     if (category && !categoryId) {
-      console.log(`CategoryId missing, looking up by name: ${category} for user: ${req.user._id}`);
-      
-      // Try to find an existing category by name and user
-      const foundCategory = await Category.findOne({ 
-        name: { $regex: new RegExp(`^${category}$`, 'i') },
-        user: req.user._id
-      });
-      
+      console.log(`CategoryId missing, looking up by name: ${category}`);
+      const foundCategory = await Category.findOne({ name: category });
       if (foundCategory) {
         resolvedCategoryId = foundCategory._id;
         console.log(`Found category by name: ${resolvedCategoryId}`);
       } else {
         // Create a new category if it doesn't exist
-        console.log(`Creating new category: ${category} for user: ${req.user._id}`);
+        console.log(`Creating new category: ${category}`);
         const newCategory = new Category({
           name: category,
           slug: category.toLowerCase().replace(/\s+/g, '-'),
-          image: "/placeholder.svg",
-          bannerImage: "/placeholder.svg",
-          user: req.user._id,
+          image: "https://via.placeholder.com/800x800",
+          bannerImage: "https://via.placeholder.com/1470x600",
+          companyId: req.user._id,
           isPublished: true
         });
         const savedCategory = await newCategory.save();
@@ -298,27 +303,51 @@ router.put('/:id', protect, async (req, res) => {
 
     // Update the product
     product.name = name || product.name;
+    product.price = price !== undefined ? price : product.price;
+    product.originalPrice = originalPrice !== undefined ? originalPrice : product.originalPrice;
+    product.description = description !== undefined ? description : product.description;
     product.image = image || product.image;
     product.images = images || product.images;
-    product.brand = brand || product.brand;
-    product.category = category || product.category;
-    product.categoryId = resolvedCategoryId || product.categoryId;
-    product.description = description || product.description;
-    product.price = price || product.price;
-    product.originalPrice = originalPrice || product.originalPrice;
-    product.stock = stock || product.stock;
+    
+    if (category) {
+      product.category = category;
+    }
+    
+    if (resolvedCategoryId) {
+      product.categoryId = resolvedCategoryId;
+    }
+    
+    product.stock = stock !== undefined ? stock : product.stock;
     product.colors = colors || product.colors;
-    product.variants = variants || product.variants;
     product.variantType = variantType || product.variantType;
-    product.variantImages = variantImages || product.variantImages;
-    product.specifications = specifications || product.specifications;
-    product.specificationSections = specificationSections || product.specificationSections;
+    product.variants = variants || product.variants;
+    
+    // Handle complex objects
+    if (variantImages && Array.isArray(variantImages)) {
+      product.variantImages = variantImages;
+    }
+    
+    if (specificationSections && Array.isArray(specificationSections)) {
+      product.specificationSections = specificationSections;
+    }
+    
+    product.isNew = isNew !== undefined ? isNew : product.isNew;
+    product.isSale = isSale !== undefined ? isSale : product.isSale;
 
     const updatedProduct = await product.save();
+    console.log(`Product updated: ${updatedProduct.name} (${updatedProduct._id}) by user ${req.user._id}`);
+    
     res.json(updatedProduct);
   } catch (error) {
     console.error("Error updating product:", error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ 
+      message: 'Server error', 
+      error: error.message,
+      details: error.errors ? Object.keys(error.errors).map(key => ({
+        field: key,
+        message: error.errors[key].message
+      })) : undefined  
+    });
   }
 });
 
@@ -436,31 +465,11 @@ router.get('/category/:category', async (req, res) => {
 // GET /api/products/categories/all
 router.get('/categories/all', async (req, res) => {
   try {
-    let query = {};
-    
-    // If user is authenticated, check their role
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      try {
-        const token = req.headers.authorization.split(' ')[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await mongoose.model('User').findById(decoded.id).select('-password');
-        
-        // If normal admin (not company), only show their categories
-        if (user && user.isAdmin && !user.isCompany) {
-          console.log(`[Categories API] Filtering categories for admin: ${user._id}`);
-          query.user = user._id;
-        }
-      } catch (tokenError) {
-        console.error("[Categories API] Token validation error:", tokenError);
-        // Continue without filtering if token is invalid
-      }
-    }
-    
-    // Use the Category model to get filtered categories
-    const categories = await Category.find(query).sort({ name: 1 });
+    // Use the Category model to get all categories
+    const categories = await Category.find({}).sort({ name: 1 });
     
     // Log for debugging
-    console.log(`[Categories API] Found ${categories.length} categories with filter:`, query);
+    console.log(`[Categories API] Found ${categories.length} categories`);
     
     res.json(categories);
   } catch (error) {
@@ -484,14 +493,13 @@ router.post('/categories', protect, async (req, res) => {
       return res.status(400).json({ message: 'Category name is required' });
     }
     
-    // Check if category already exists for this admin
+    // Check if category already exists
     const existingCategory = await Category.findOne({ 
-      name: { $regex: new RegExp(`^${name}$`, 'i') },
-      user: req.user._id
+      name: { $regex: new RegExp(`^${name}$`, 'i') }
     });
     
     if (existingCategory) {
-      return res.status(400).json({ message: 'You already have a category with this name' });
+      return res.status(400).json({ message: 'Category already exists' });
     }
     
     // Create slug from name
@@ -501,16 +509,16 @@ router.post('/categories', protect, async (req, res) => {
     const category = new Category({
       name,
       slug,
-      image: image || "/placeholder.svg",
-      bannerImage: bannerImage || "/placeholder.svg",
-      user: req.user._id,
+      image: image || "https://via.placeholder.com/800x800",
+      bannerImage: bannerImage || "https://via.placeholder.com/1470x600",
+      companyId: req.user._id,
       isPublished: true
     });
     
     const createdCategory = await category.save();
     
     // Log for debugging
-    console.log(`[Categories API] Created new category: ${name} (${createdCategory._id}) for user ${req.user._id}`);
+    console.log(`[Categories API] Created new category: ${name} (${createdCategory._id})`);
     
     res.status(201).json(createdCategory);
   } catch (error) {
@@ -539,26 +547,13 @@ router.put('/categories/:id', protect, async (req, res) => {
     }
     
     // Check if user is admin or category creator
-    if (!req.user.isAdmin && category.user && 
-        category.user.toString() !== req.user._id.toString()) {
+    if (!req.user.isAdmin && category.companyId && 
+        category.companyId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized to update this category' });
     }
     
     // Update category fields
     if (name) {
-      // Check if new name already exists for another category by this admin
-      if (name !== category.name) {
-        const existingCategory = await Category.findOne({
-          name: { $regex: new RegExp(`^${name}$`, 'i') },
-          user: req.user._id,
-          _id: { $ne: categoryId }
-        });
-        
-        if (existingCategory) {
-          return res.status(400).json({ message: 'You already have a category with this name' });
-        }
-      }
-      
       category.name = name;
       category.slug = name.toLowerCase().replace(/\s+/g, '-');
     }
@@ -600,8 +595,8 @@ router.delete('/categories/:id', protect, async (req, res) => {
     }
     
     // Check if user is admin or category creator
-    if (!req.user.isAdmin && category.user && 
-        category.user.toString() !== req.user._id.toString()) {
+    if (!req.user.isAdmin && category.companyId && 
+        category.companyId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized to delete this category' });
     }
     

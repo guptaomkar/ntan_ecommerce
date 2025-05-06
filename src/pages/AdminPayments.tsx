@@ -34,47 +34,170 @@ const ORDER_STATUSES = {
 // Fix import for transactionAPI
 import apiServices from "@/lib/api/apiServices";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePayments } from "@/contexts/PaymentContext";
 import { toast } from "sonner";
 
 // Function to convert transaction data from API to the format expected by the UI
-// This is now in the PaymentContext
+const formatTransactionData = (transactions) => {
+  return transactions.map((transaction) => {
+    const order = transaction.order || {};
+    const user = transaction.user || {};
+    
+    // Determine payment status based on order status first, then fall back to transaction status
+    let paymentStatus;
+    
+    // Map order status to payment status
+    if (order.status) {
+      switch (order.status.toUpperCase()) {
+        case "DELIVERED":
+          paymentStatus = "Successful";
+          break;
+        case "PROCESSING":
+          paymentStatus = "Pending";
+          break;
+        case "CANCELLED":
+          paymentStatus = "Failed";
+          break;
+        case "REFUNDED":
+          paymentStatus = "Refunded";
+          break;
+        default:
+          // Fall back to transaction status
+          paymentStatus = transaction.status;
+          if (paymentStatus === "COMPLETED" || paymentStatus === "completed") paymentStatus = "Successful";
+          else if (paymentStatus === "PENDING" || paymentStatus === "pending") paymentStatus = "Pending";
+          else if (paymentStatus === "FAILED" || paymentStatus === "failed") paymentStatus = "Failed";
+          else if (paymentStatus === "REFUNDED" || paymentStatus === "refunded") paymentStatus = "Refunded";
+      }
+    } else {
+      // Fall back to transaction status if no order status
+      paymentStatus = transaction.status;
+      if (paymentStatus === "COMPLETED" || paymentStatus === "completed") paymentStatus = "Successful";
+      else if (paymentStatus === "PENDING" || paymentStatus === "pending") paymentStatus = "Pending";
+      else if (paymentStatus === "FAILED" || paymentStatus === "failed") paymentStatus = "Failed";
+      else if (paymentStatus === "REFUNDED" || paymentStatus === "refunded") paymentStatus = "Refunded";
+    }
+    
+    // Format payment method details
+    const methodType = transaction.method?.type || "card";
+    let methodDetails = "";
+    
+    if (methodType === "card" && transaction.method?.details) {
+      const details = transaction.method.details;
+      methodDetails = `${details.cardType || "Card"} ending in ${details.last4 || "****"}`;
+    } else if (methodType === "upi" && transaction.method?.details) {
+      methodDetails = transaction.method.details.upiId || "";
+    } else if (methodType === "netbanking" && transaction.method?.details) {
+      methodDetails = transaction.method.details.bankName || "";
+    } else if (methodType === "cod") {
+      methodDetails = "Cash payment on delivery";
+    }
+    
+    // Extract product information from order items
+    const productInfo = {
+      name: "Product",
+      image: "",
+      price: 0,
+      quantity: 0
+    };
+    
+    // Use only the admin's items for this order
+    if (order.orderItems && order.orderItems.length > 0) {
+      const firstItem = order.orderItems[0];
+      if (firstItem.product) {
+        // Get the product name
+        productInfo.name = firstItem.product.name || "Product";
+        
+        // Get the product image if available
+        productInfo.image = firstItem.product.images?.[0] || 
+                           firstItem.product.image || 
+                           "/placeholder.svg"; // Use existing placeholder SVG
+        
+        // Get product price and quantity
+        productInfo.price = firstItem.price || 0;
+        productInfo.quantity = firstItem.quantity || firstItem.qty || 1;
+      }
+    }
 
-// Simple placeholder component for product images
-const ProductImage = ({ src, alt, className }) => {
-  const [imgError, setImgError] = useState(false);
-  
-  return imgError ? (
-    <div className={`bg-gray-100 flex items-center justify-center ${className}`}>
-      <span className="text-xs text-gray-500">No Image</span>
-    </div>
-  ) : (
-    <img 
-      src={src} 
-      alt={alt}
-      className={className}
-      onError={() => setImgError(true)}
-    />
-  );
+    // Use the admin's portion of the transaction amount
+    const amount = transaction.amount || 0;
+    const platformFee = transaction.platformFee || 0;
+    const sellerAmount = transaction.sellerAmount || 0;
+
+    return {
+      id: transaction._id,
+      orderId: order._id || "Unknown",
+      customer: {
+        name: user.name || "Unknown",
+        email: user.email || "No email"
+      },
+      amount: amount,
+      status: paymentStatus,
+      method: methodType.charAt(0).toUpperCase() + methodType.slice(1),
+      cardDetails: methodDetails,
+      date: transaction.createdAt,
+      transactionId: transaction.transactionId || `TXN-${Math.floor(Math.random() * 1000000000)}`,
+      orderStatus: order.status || "Unknown",
+      platformFee: platformFee,
+      sellerAmount: sellerAmount,
+      product: productInfo,
+      // Include admin's total for this order if available
+      adminTotal: order.adminTotal || amount
+    };
+  });
 };
 
 const AdminPayments = () => {
-  // No longer need to manage payments state directly - get it from context
+  const [payments, setPayments] = useState([]);
   const [filteredPayments, setFilteredPayments] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentTab, setCurrentTab] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const { user } = useAuth();
   
-  // Get payment data from the shared context
-  const { 
-    payments, 
-    paymentSummary, 
-    loading, 
-    error, 
-    refreshPayments 
-  } = usePayments();
+  const fetchTransactions = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      console.log("Fetching transactions for admin...");
+      
+      // Get transactions for current admin only (passing empty string to use current admin)
+      const response = await apiServices.transactionAPI.getSellerTransactions("");
+      
+      if (response.data) {
+        console.log(`Retrieved ${response.data.length} transactions`);
+        // Format the transaction data
+        const formattedTransactions = formatTransactionData(response.data);
+        
+        // Sort transactions by date (newest first)
+        const sortedTransactions = formattedTransactions.sort((a, b) => {
+          return new Date(b.date).getTime() - new Date(a.date).getTime();
+        });
+        
+        setPayments(sortedTransactions);
+        setFilteredPayments(sortedTransactions);
+      } else {
+        console.log("No transaction data returned from API");
+        setPayments([]);
+        setFilteredPayments([]);
+      }
+    } catch (err) {
+      console.error("Error fetching transactions:", err);
+      setError("Failed to load payment data. Please try again.");
+      toast.error("Failed to load payment data: " + (err.response?.data?.message || err.message));
+      setPayments([]);
+      setFilteredPayments([]);
+    } finally {
+      setLoading(false);
+    }
+  };
   
-  // Filter payments based on tab and search term
+  useEffect(() => {
+    if (user?._id) {
+      fetchTransactions();
+    }
+  }, [user]);
+  
   useEffect(() => {
     // Apply filters when tab or search term changes
     let filtered = [...payments];
@@ -144,8 +267,13 @@ const AdminPayments = () => {
       // Update payment status
       await apiServices.transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
       
-      // Refresh payments data after refund
-      await refreshPayments();
+      // Update local state
+      const updatedPayments = payments.map(payment => 
+        payment.id === paymentId 
+          ? { ...payment, status: "Refunded" }
+          : payment
+      );
+      setPayments(updatedPayments);
       
       // Show a toast notification
       toast.success(`Refund processed for payment ${paymentId}`);
@@ -154,6 +282,47 @@ const AdminPayments = () => {
       toast.error("Failed to process refund. Please try again.");
     }
   };
+  
+  // Calculate summary statistics for payment dashboard
+  const calculatePaymentSummary = (paymentsList) => {
+    return paymentsList.reduce((summary, payment) => {
+      // Increment count based on status
+      if (payment.status === 'Successful') {
+        summary.successful.count += 1;
+        summary.successful.amount += payment.amount;
+      } else if (payment.status === 'Pending') {
+        summary.pending.count += 1;
+        summary.pending.amount += payment.amount;
+      } else if (payment.status === 'Failed') {
+        summary.failed.count += 1;
+        summary.failed.amount += payment.amount;
+      } else if (payment.status === 'Refunded') {
+        summary.refunded.count += 1;
+        summary.refunded.amount += payment.amount;
+      }
+      
+      // Increment total count and amount
+      summary.total.count += 1;
+      summary.total.amount += payment.amount;
+      
+      // Track platform fees and seller earnings
+      summary.platformFees += payment.platformFee || 0;
+      summary.sellerEarnings += payment.sellerAmount || 0;
+      
+      return summary;
+    }, {
+      successful: { count: 0, amount: 0 },
+      pending: { count: 0, amount: 0 },
+      failed: { count: 0, amount: 0 },
+      refunded: { count: 0, amount: 0 },
+      total: { count: 0, amount: 0 },
+      platformFees: 0,
+      sellerEarnings: 0
+    });
+  };
+  
+  // Get payment summary data
+  const paymentSummary = calculatePaymentSummary(payments);
   
   return (
     <>
@@ -193,7 +362,7 @@ const AdminPayments = () => {
             <Button 
               variant="outline" 
               size="sm"
-              onClick={refreshPayments}
+              onClick={fetchTransactions}
               disabled={loading}
               className="flex items-center gap-2"
             >
@@ -306,10 +475,13 @@ const AdminPayments = () => {
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                <ProductImage 
+                                <img 
                                   src={payment.product.image} 
                                   alt={payment.product.name}
                                   className="w-10 h-10 object-cover rounded-md"
+                                  onError={(e) => {
+                                    (e.target as HTMLImageElement).src = "/placeholder.svg";
+                                  }}
                                 />
                                 <div>
                                   <div className="font-medium">{payment.product.name}</div>

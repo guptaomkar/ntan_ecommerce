@@ -5,6 +5,9 @@
 (function() {
   console.log("🚀 Company Access Tool - Starting...");
   
+  // Update any instances of COMPANY_OWNER_ID to use the real MongoDB ID
+  const COMPANY_OWNER_ID = '6819b523a96748fb8ef71200';
+  
   // Clear any previous session data
   function clearPreviousSession() {
     localStorage.removeItem('userSession');
