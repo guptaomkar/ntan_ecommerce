@@ -166,14 +166,24 @@ const DUMMY_PAYMENTS = [
 // Function to convert order data to payment data (same as in AdminPayments.tsx)
 const generatePaymentDataFromOrders = (orders: any[]) => {
   return orders.map(order => {
-    // Determine payment status based on order status
-    let paymentStatus = "Pending";
-    if (order.status === "Delivered" || order.status === "Shipped" || order.status === "Out for Delivery") {
-      paymentStatus = "Successful";
-    } else if (order.status === "Cancelled") {
-      paymentStatus = "Refunded";
-    } else if (order.status === "Placed" || order.status === "Confirmed" || order.status === "Processing") {
-      paymentStatus = "Successful"; // Assuming payment is made at order placement
+    // Determine payment status based on order status according to requirements:
+    // - Delivered -> Successful
+    // - Processing, Shipped -> Pending
+    // - Cancelled -> Failed
+    // - Refunded -> Refunded
+    let paymentStatus = "Pending"; // Default
+    
+    if (order.status) {
+      const status = order.status.toUpperCase();
+      if (status === "DELIVERED") {
+        paymentStatus = "Successful";
+      } else if (["PROCESSING", "PLACED", "CONFIRMED", "SHIPPED", "OUT FOR DELIVERY"].includes(status)) {
+        paymentStatus = "Pending";
+      } else if (status === "CANCELLED") {
+        paymentStatus = "Failed";
+      } else if (status === "REFUNDED") {
+        paymentStatus = "Refunded";
+      }
     }
 
     // Generate a unique payment ID based on order ID
@@ -324,12 +334,44 @@ const AdminDashboard = () => {
             const order = transaction.orderId || {};
             const customer = transaction.user || {};
             
-            // Determine payment status based on transaction status
-            let paymentStatus = transaction.status;
-            if (paymentStatus === "COMPLETED") paymentStatus = "Successful";
-            else if (paymentStatus === "PENDING") paymentStatus = "Pending";
-            else if (paymentStatus === "FAILED") paymentStatus = "Failed";
-            else if (paymentStatus === "REFUNDED") paymentStatus = "Refunded";
+            // Determine payment status based on order status first, then fall back to transaction status
+            let paymentStatus = ""; // Initialize with empty string
+            
+            // Map order status to payment status according to requirements
+            if (order.status) {
+              const orderStatus = order.status.toUpperCase();
+              switch (orderStatus) {
+                case "DELIVERED":
+                  paymentStatus = "Successful";
+                  break;
+                case "PROCESSING":
+                case "PLACED": 
+                case "CONFIRMED":
+                case "SHIPPED":
+                  paymentStatus = "Pending";
+                  break;
+                case "CANCELLED":
+                  paymentStatus = "Failed";
+                  break;
+                case "REFUNDED":
+                  paymentStatus = "Refunded";
+                  break;
+                default:
+                  // Fall back to transaction status
+                  if (transaction.status === "COMPLETED") paymentStatus = "Successful";
+                  else if (transaction.status === "PENDING") paymentStatus = "Pending";
+                  else if (transaction.status === "FAILED") paymentStatus = "Failed";
+                  else if (transaction.status === "REFUNDED") paymentStatus = "Refunded";
+                  else paymentStatus = "Pending"; // Default to pending if unknown status
+              }
+            } else {
+              // Fall back to transaction status if no order status
+              if (transaction.status === "COMPLETED") paymentStatus = "Successful";
+              else if (transaction.status === "PENDING") paymentStatus = "Pending";
+              else if (transaction.status === "FAILED") paymentStatus = "Failed";
+              else if (transaction.status === "REFUNDED") paymentStatus = "Refunded";
+              else paymentStatus = "Pending"; // Default to pending
+            }
             
             // Format payment method details
             const methodType = transaction.method?.type || "card";

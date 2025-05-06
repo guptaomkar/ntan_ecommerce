@@ -45,13 +45,28 @@ const formatTransactionData = (transactions) => {
     // Determine payment status based on order status first, then fall back to transaction status
     let paymentStatus;
     
-    // Map order status to payment status
+    // Check if this is a Cash on Delivery order
+    const isCashOnDelivery = 
+      (transaction.paymentMethod && transaction.paymentMethod.toLowerCase() === 'cash on delivery') || 
+      (order.paymentMethod && order.paymentMethod.toLowerCase() === 'cash on delivery') ||
+      (transaction.method && transaction.method.type === 'cod');
+    
+    // Map order status to payment status according to requirements:
+    // - Delivered -> Successful
+    // - Processing, Shipped, etc. -> Pending (especially for COD)
+    // - Cancelled -> Failed
+    // - Refunded -> Refunded
     if (order.status) {
-      switch (order.status.toUpperCase()) {
+      const orderStatus = order.status.toUpperCase();
+      switch (orderStatus) {
         case "DELIVERED":
           paymentStatus = "Successful";
           break;
         case "PROCESSING":
+        case "PLACED": 
+        case "CONFIRMED":
+        case "SHIPPED":
+        case "OUT FOR DELIVERY":
           paymentStatus = "Pending";
           break;
         case "CANCELLED":
@@ -67,6 +82,7 @@ const formatTransactionData = (transactions) => {
           else if (paymentStatus === "PENDING" || paymentStatus === "pending") paymentStatus = "Pending";
           else if (paymentStatus === "FAILED" || paymentStatus === "failed") paymentStatus = "Failed";
           else if (paymentStatus === "REFUNDED" || paymentStatus === "refunded") paymentStatus = "Refunded";
+          else paymentStatus = "Pending"; // Default to pending if unknown status
       }
     } else {
       // Fall back to transaction status if no order status
@@ -75,10 +91,22 @@ const formatTransactionData = (transactions) => {
       else if (paymentStatus === "PENDING" || paymentStatus === "pending") paymentStatus = "Pending";
       else if (paymentStatus === "FAILED" || paymentStatus === "failed") paymentStatus = "Failed";
       else if (paymentStatus === "REFUNDED" || paymentStatus === "refunded") paymentStatus = "Refunded";
+      else paymentStatus = "Pending"; // Default to pending if unknown status
+    }
+    
+    // For Cash on Delivery, keep status as Pending until delivered
+    if (isCashOnDelivery && order.status && order.status.toUpperCase() !== "DELIVERED" 
+        && order.status.toUpperCase() !== "CANCELLED" && order.status.toUpperCase() !== "REFUNDED") {
+      paymentStatus = "Pending";
     }
     
     // Format payment method details
-    const methodType = transaction.method?.type || "card";
+    let methodType = transaction.method?.type || "card";
+    // Check if this is a Cash on Delivery order based on payment method
+    if (isCashOnDelivery) {
+      methodType = "cod";
+    }
+    
     let methodDetails = "";
     
     if (methodType === "card" && transaction.method?.details) {
@@ -141,7 +169,9 @@ const formatTransactionData = (transactions) => {
       sellerAmount: sellerAmount,
       product: productInfo,
       // Include admin's total for this order if available
-      adminTotal: order.adminTotal || amount
+      adminTotal: order.adminTotal || amount,
+      // Add a flag to identify Cash on Delivery orders
+      isCashOnDelivery: isCashOnDelivery
     };
   });
 };
@@ -199,28 +229,48 @@ const AdminPayments = () => {
   }, [user]);
   
   useEffect(() => {
-    // Apply filters when tab or search term changes
-    let filtered = [...payments];
-    
-    // Apply status filter based on tab
-    if (currentTab !== "all") {
-      filtered = filtered.filter(payment => payment.status.toLowerCase() === currentTab.toLowerCase());
-    }
-    
-    // Apply search filter if search term exists
-    if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase();
+    // Filter payments based on search term and current tab
+    let filtered = payments;
+
+    // Filter by search term if provided
+    if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase();
       filtered = filtered.filter(payment => 
-        payment.customer.name.toLowerCase().includes(term) ||
-        payment.customer.email.toLowerCase().includes(term) ||
-        payment.orderId.toString().toLowerCase().includes(term) ||
-        payment.id.toString().toLowerCase().includes(term) ||
-        (payment.transactionId && payment.transactionId.toLowerCase().includes(term))
+        payment.id.toLowerCase().includes(searchLower) ||
+        payment.customer.name.toLowerCase().includes(searchLower) ||
+        payment.customer.email.toLowerCase().includes(searchLower) ||
+        payment.orderId.toString().toLowerCase().includes(searchLower) || 
+        payment.product.name.toLowerCase().includes(searchLower) ||
+        payment.transactionId.toLowerCase().includes(searchLower)
       );
     }
-    
+
+    // Filter by payment status tab
+    if (currentTab !== 'all') {
+      switch (currentTab) {
+        case 'successful':
+          filtered = filtered.filter(payment => payment.status === 'Successful');
+          break;
+        case 'pending':
+          // Include all pending payments including COD payments
+          filtered = filtered.filter(payment => 
+            payment.status === 'Pending' || 
+            (payment.method.toLowerCase() === 'cod' && payment.orderStatus !== 'Cancelled' && payment.orderStatus !== 'Refunded' && payment.orderStatus !== 'Delivered')
+          );
+          break;
+        case 'failed':
+          filtered = filtered.filter(payment => payment.status === 'Failed' || payment.orderStatus === 'Cancelled');
+          break;
+        case 'refunded':
+          filtered = filtered.filter(payment => payment.status === 'Refunded' || payment.orderStatus === 'Refunded');
+          break;
+        default:
+          break;
+      }
+    }
+
     setFilteredPayments(filtered);
-  }, [currentTab, searchTerm, payments]);
+  }, [searchTerm, currentTab, payments]);
   
   const getPaymentStatusIcon = (status) => {
     switch(status.toLowerCase()) {

@@ -107,6 +107,41 @@ router.post('/', protect, async (req, res) => {
     });
 
     const createdOrder = await order.save();
+
+    // Create a transaction record regardless of payment method to show in Payments section
+    const transactionStatus = paymentMethod === 'Cash on Delivery' ? 'pending' : 'completed';
+    
+    // Generate a mock transaction ID for the order
+    const mockTransactionId = `txn_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    
+    // Create transaction record with all required fields
+    const transaction = new Transaction({
+      user: req.user._id,
+      order: createdOrder._id,
+      paymentId: mockTransactionId,
+      paymentOrderId: `order_${createdOrder._id}`,
+      signature: 'auto-generated',
+      amount: totalPrice,
+      status: transactionStatus, // 'pending' for COD, 'completed' for other methods
+      paymentMethod: paymentMethod,
+      transactionId: mockTransactionId,
+      method: {
+        type: paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
+        details: paymentMethod === 'Cash on Delivery' 
+          ? { provider: 'COD' } 
+          : { cardType: 'Unknown', last4: '****' }
+      },
+      paymentDetails: {
+        method: paymentMethod,
+        email: req.user.email,
+        timestamp: new Date().toISOString()
+      }
+    });
+    
+    // Save transaction record to database
+    await transaction.save();
+    console.log(`Created transaction record for ${paymentMethod} order: ${createdOrder._id}`);
+
     res.status(201).json(createdOrder);
   } catch (error) {
     console.warn(error);
@@ -165,7 +200,7 @@ router.put('/:id/status', protect, admin, async (req, res) => {
     const { status } = req.body;
     
     // Validate the status value
-    const validStatuses = ['Processing', 'Shipped', 'Delivered', 'Cancelled', 'Refunded'];
+    const validStatuses = ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled', 'Refunded'];
     if (!status || !validStatuses.includes(status)) {
       return res.status(400).json({ 
         message: 'Invalid status value', 
@@ -199,69 +234,72 @@ router.put('/:id/status', protect, admin, async (req, res) => {
     if (status === 'Delivered') {
       order.isDelivered = true;
       order.deliveredAt = Date.now();
+      order.paymentStatus = 'Completed';
     }
-
+    
+    // Set cancelled status if applicable
+    if (status === 'Cancelled') {
+      order.isCancelled = true;
+      order.cancelledAt = Date.now();
+      order.paymentStatus = 'Failed';
+    }
+    
+    // Set refunded status if applicable
+    if (status === 'Refunded') {
+      order.isRefunded = true;
+      order.refundedAt = Date.now();
+      order.paymentStatus = 'Refunded';
+    }
+    
     // Save the updated order
     const updatedOrder = await order.save();
     
-    // Update any associated transactions with the appropriate status
-    try {
-      // Map order status to transaction status
-      let transactionStatus;
-      switch (status) {
-        case 'Delivered':
-          transactionStatus = 'completed';
-          break;
-        case 'Processing':
-          transactionStatus = 'pending';
-          break;
-        case 'Cancelled':
-          transactionStatus = 'failed';
-          break;
-        case 'Refunded':
-          transactionStatus = 'refunded';
-          break;
-        default:
-          // Don't update transaction status for other order statuses
-          transactionStatus = null;
-      }
+    // For Cancelled or Refunded orders, ensure a transaction record exists
+    // so these orders appear in the Payments section with the correct status
+    if (status === 'Cancelled' || status === 'Refunded') {
+      // Check if a transaction record already exists
+      const existingTransaction = await Transaction.findOne({ order: order._id });
       
-      // Only update if we have a valid transaction status mapping
-      if (transactionStatus) {
-        // Import Transaction model (using mongoose.model to avoid circular dependencies)
-        const Transaction = mongoose.model('Transaction');
+      if (!existingTransaction) {
+        console.log(`Creating new transaction record for ${status} order: ${order._id}`);
         
-        // Find all transactions associated with this order and update them
-        await Transaction.updateMany(
-          { order: order._id },
-          { status: transactionStatus }
-        );
+        // Generate a mock transaction ID
+        const mockTransactionId = `txn_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
         
-        console.log(`Updated transaction status to ${transactionStatus} for order ${order._id}`);
+        // Create transaction record with appropriate status
+        const transaction = new Transaction({
+          user: order.user,
+          order: order._id,
+          paymentId: mockTransactionId,
+          paymentOrderId: `order_${order._id}`,
+          signature: 'auto-generated',
+          amount: order.totalPrice || 0,
+          status: status === 'Cancelled' ? 'failed' : 'refunded', // Match the enum values
+          paymentMethod: order.paymentMethod || 'Cash on Delivery',
+          transactionId: mockTransactionId,
+          paymentDetails: {
+            method: order.paymentMethod || 'Cash on Delivery',
+            timestamp: new Date().toISOString()
+          }
+        });
+        
+        // Save the transaction record
+        await transaction.save();
+        console.log(`Transaction record created for ${status} order: ${order._id}`);
+      } else {
+        // Update the existing transaction to match the new order status
+        existingTransaction.status = status === 'Cancelled' ? 'failed' : 'refunded';
+        await existingTransaction.save();
+        console.log(`Updated existing transaction for ${status} order: ${order._id}`);
       }
-    } catch (transactionError) {
-      // Log but don't fail the order status update
-      console.warn('Failed to update transaction status:', transactionError);
     }
     
-    // Create notification for order status change (if available)
+    // Try to create notification
     try {
-      // This is optional, so we'll try-catch it separately
-      if (req.user && order.user) {
-        const notification = {
-          user: order.user,
-          title: `Order ${status}`,
-          message: `Your order #${order._id} status has been updated to ${status}.`,
-          type: 'order_status',
-          meta: {
-            orderId: order._id,
-            orderStatus: status,
-          },
-        };
-        
-        // If Notification model is available, create notification
-        if (mongoose.models.Notification) {
-          await mongoose.models.Notification.create(notification);
+      if (req.user.isAdmin) {
+        const user = await User.findById(order.user);
+        if (user) {
+          // Create notification system here
         }
       }
     } catch (notifError) {

@@ -52,7 +52,7 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
     }).populate({
       path: 'orderItems.product',
       select: 'name price images category user'
-    });
+    }).populate('user', 'name email');
     
     console.log('Found orders with seller products:', orders.length);
     
@@ -98,7 +98,8 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
       orderAmountMap[order._id.toString()] = {
         ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
         adminAmount: adminTotal,
-        adminItems: adminItems
+        adminItems: adminItems,
+        user: order.user
       };
     }
     
@@ -116,7 +117,7 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
       .populate('user', 'name email')
       .populate({
         path: 'order',
-        select: 'orderItems status createdAt totalPrice',
+        select: 'orderItems status createdAt totalPrice paymentMethod',
         populate: {
           path: 'orderItems.product',
           select: 'name price images category user'
@@ -125,90 +126,93 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
     
     console.log('Found transactions for seller orders:', transactions.length);
     
-    // If no transactions found but orders exist, create transaction records
-    if (transactions.length === 0 && orders.length > 0) {
-      console.log('No transactions found for existing orders. Creating transaction records...');
+    // Create a map of orders that already have transactions
+    const ordersWithTransactions = new Set(
+      transactions.map(t => t.order?._id?.toString()).filter(Boolean)
+    );
+    
+    console.log('Orders with existing transactions:', ordersWithTransactions.size);
+    
+    // If there are orders without transactions, create transaction records for them
+    const ordersWithoutTransactions = orders.filter(
+      order => !ordersWithTransactions.has(order._id.toString())
+    );
+    
+    console.log('Orders without transactions:', ordersWithoutTransactions.length);
+    
+    // Create transactions for orders that don't have one yet
+    if (ordersWithoutTransactions.length > 0) {
+      console.log('Creating transaction records for orders without transactions...');
       
       const newTransactions = [];
       
-      for (const order of orders) {
-        // Only create transactions for orders that don't have one yet
-        const hasTransaction = await Transaction.findOne({ order: order._id });
-        if (!hasTransaction) {
-          // Get admin's portion of the order
-          const orderData = orderAmountMap[order._id.toString()];
-          const adminAmount = orderData.adminAmount;
-          
-          if (adminAmount > 0) {
-            try {
-              // Create a transaction record for this order
-              const newTransaction = new Transaction({
-                user: order.user || req.user._id,
-                order: order._id,
-                paymentId: `auto-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                paymentOrderId: order._id.toString(),
-                signature: 'auto-generated',
-                amount: adminAmount,
-                currency: 'INR',
-                status: order.isPaid ? 'completed' : 'pending',
-                paymentMethod: order.paymentMethod || 'Razorpay',
-                transactionId: `txn-${Date.now()}-${Math.floor(Math.random() * 1000)}`
-              });
-              
-              const savedTransaction = await newTransaction.save();
-              console.log('Created transaction record for order:', order._id);
-              newTransactions.push(savedTransaction);
-            } catch (saveError) {
-              console.error('Error creating transaction:', saveError.message, saveError.errors);
+      for (const order of ordersWithoutTransactions) {
+        // Get admin's portion of the order
+        const orderData = orderAmountMap[order._id.toString()];
+        const adminAmount = orderData.adminAmount;
+        
+        if (adminAmount > 0) {
+          try {
+            // Determine transaction status based on order status
+            let transactionStatus = 'pending';
+            if (order.status) {
+              const status = order.status.toLowerCase();
+              if (status === 'delivered') {
+                transactionStatus = 'completed';
+              } else if (status === 'cancelled') {
+                transactionStatus = 'failed';
+              } else if (status === 'refunded') {
+                transactionStatus = 'refunded';
+              }
             }
+            
+            // Create a new transaction record
+            const newTransaction = new Transaction({
+              user: order.user || req.user._id,
+              order: order._id,
+              paymentId: `auto-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              paymentOrderId: order._id.toString(),
+              signature: 'auto-generated',
+              amount: adminAmount,
+              currency: 'INR',
+              status: transactionStatus,
+              paymentMethod: order.paymentMethod || 'Razorpay',
+              transactionId: `txn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              method: {
+                type: order.paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
+                details: order.paymentMethod === 'Cash on Delivery' 
+                  ? { provider: 'COD' } 
+                  : { cardType: 'Unknown', last4: '****' }
+              }
+            });
+            
+            const savedTransaction = await newTransaction.save();
+            console.log('Created transaction record for order:', order._id);
+            newTransactions.push(savedTransaction._id);
+          } catch (saveError) {
+            console.error('Error creating transaction:', saveError.message);
           }
         }
       }
       
+      // If any new transactions were created, fetch them with populations
       if (newTransactions.length > 0) {
-        // Fetch the newly created transactions with population
         const createdTransactions = await Transaction.find({
-          _id: { $in: newTransactions.map(t => t._id) }
+          _id: { $in: newTransactions }
         })
           .sort({ createdAt: -1 })
           .populate('user', 'name email')
           .populate({
             path: 'order',
-            select: 'orderItems status createdAt totalPrice',
+            select: 'orderItems status createdAt totalPrice paymentMethod',
             populate: {
               path: 'orderItems.product',
               select: 'name price images category user'
             }
           });
         
-        console.log('Created transactions:', createdTransactions.length);
-        
-        // Process these transactions same as we would existing ones
-        const adjustedNewTransactions = createdTransactions.map(transaction => {
-          const transObj = transaction.toObject();
-          const orderId = transaction.order?._id?.toString();
-          
-          if (orderId && orderAmountMap[orderId]) {
-            const orderData = orderAmountMap[orderId];
-            const adminAmount = orderData.adminAmount;
-            
-            const platformFeeRate = 0.05; // 5% platform fee
-            
-            transObj.amount = adminAmount;
-            transObj.platformFee = adminAmount * platformFeeRate;
-            transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
-            
-            if (transObj.order && transObj.order.orderItems) {
-              transObj.order.orderItems = orderData.adminItems;
-              transObj.order.adminTotal = adminAmount;
-            }
-          }
-          
-          return transObj;
-        });
-        
-        console.log('Returning newly created transactions:', adjustedNewTransactions.length);
-        return res.json(adjustedNewTransactions);
+        // Add the new transactions to the existing ones
+        transactions.push(...createdTransactions);
       }
     }
     
@@ -249,8 +253,8 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
     console.log('Returning filtered transactions:', filteredTransactions.length);
     res.json(filteredTransactions);
   } catch (error) {
-    console.error('Error getting seller transactions:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    console.error('Error fetching seller transactions:', error);
+    res.status(500).json({ message: 'Failed to fetch transactions' });
   }
 });
 
