@@ -132,9 +132,17 @@ export const protect = async (req, res, next) => {
 
 // Middleware to check if user is admin
 export const admin = (req, res, next) => {
-  // Allow both true company owners (isAdmin=true AND isCompany=true)
-  // as well as approved admins (isCompany=true)
-  if (req.user && (req.user.isAdmin || req.user.isCompany)) {
+  // Check if user exists
+  if (!req.user) {
+    return res.status(401).json({ message: 'Not authenticated' });
+  }
+  
+  console.log(`Admin middleware check: user=${req.user._id}, isAdmin=${req.user.isAdmin}, isCompany=${req.user.isCompany}`);
+  
+  // Both types of admin users have access: 
+  // 1. Regular admin/seller (isAdmin=false, isCompany=true)
+  // 2. Company owner (isAdmin=true, isCompany=true)
+  if (req.user.isAdmin || req.user.isCompany) {
     next();
   } else {
     res.status(403).json({ message: 'Not authorized as an admin' });
@@ -168,6 +176,23 @@ export const adminOrCompany = (req, res, next) => {
     next();
   } else {
     res.status(401).json({ message: 'Not authorized as admin or company' });
+  }
+};
+
+// Middleware to check if user is a company owner (has BOTH isAdmin=true AND isCompany=true)
+export const companyOwner = (req, res, next) => {
+  // Check if user exists
+  if (!req.user) {
+    return res.status(401).json({ message: 'Not authenticated' });
+  }
+  
+  console.log(`Company owner check: user=${req.user._id}, isAdmin=${req.user.isAdmin}, isCompany=${req.user.isCompany}`);
+  
+  // Only company owners have both flags set to true
+  if (req.user.isAdmin && req.user.isCompany) {
+    next();
+  } else {
+    res.status(403).json({ message: 'Not authorized as a company owner' });
   }
 };
 

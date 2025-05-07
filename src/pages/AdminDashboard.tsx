@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChartPie, Users, Package, ShoppingCart, BarChart, Calendar, PackagePlus, CreditCard, TruckIcon } from "lucide-react";
+import { ChartPie, Users, Package, ShoppingCart, BarChart, Calendar, PackagePlus, CreditCard, TruckIcon, AlertCircle, AlertTriangle, Info, RefreshCw } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +32,19 @@ import {
 } from "recharts";
 import axios from "axios";
 import apiServices from "@/lib/api/apiServices";
+import { 
+  RefreshIcon, 
+  ArrowUpIcon, 
+  ArrowDownIcon,
+  ExclamationCircleIcon,
+  ExclamationIcon,
+  InformationCircleIcon
+} from '@heroicons/react/solid';
+import { formatCurrency } from '../utils/formatting';
+import AdminSidebar from '../components/AdminSidebar';
+import ProductList from '../components/ProductList';
+// Import CSS for admin alert
+import "../styles/admin.css";
 
 // Sample payment data - same as in AdminPayments.tsx
 const DUMMY_PAYMENTS = [
@@ -176,13 +189,13 @@ const generatePaymentDataFromOrders = (orders: any[]) => {
     if (order.status) {
       const status = order.status.toUpperCase();
       if (status === "DELIVERED") {
-        paymentStatus = "Successful";
+      paymentStatus = "Successful";
       } else if (["PROCESSING", "PLACED", "CONFIRMED", "SHIPPED", "OUT FOR DELIVERY"].includes(status)) {
         paymentStatus = "Pending";
       } else if (status === "CANCELLED") {
         paymentStatus = "Failed";
       } else if (status === "REFUNDED") {
-        paymentStatus = "Refunded";
+      paymentStatus = "Refunded";
       }
     }
 
@@ -243,6 +256,7 @@ const AdminDashboard = () => {
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [totalUsers, setTotalUsers] = useState(0);
   const [newUsersCount, setNewUsersCount] = useState(0);
+  const [errorMessage, setErrorMessage] = useState(null);
   
   // Get all products, but filtered to only show current admin's products
   const getAllProducts = () => {
@@ -325,10 +339,10 @@ const AdminDashboard = () => {
         console.log("Admin Dashboard - Fetching payments for admin:", user._id);
         
         // Use the transactionAPI to get seller transactions
-        // Pass empty string to ensure we get the current admin's transactions
-        const response = await apiServices.transactionAPI.getSellerTransactions("");
+        // Pass user ID explicitly to handle new admin cases
+        const response = await apiServices.transactionAPI.getSellerTransactions(user._id);
         
-        if (response.data) {
+        if (response && response.data) {
           // Format the transaction data
           const formattedTransactions = response.data.map((transaction) => {
             const order = transaction.orderId || {};
@@ -415,13 +429,39 @@ const AdminDashboard = () => {
           
           console.log("Admin Dashboard - Found", formattedTransactions.length, "transactions");
           setPayments(formattedTransactions);
+          
+          // Clear any error messages
+          setErrorMessage(null);
         } else {
           console.log("Admin Dashboard - No transactions found or invalid response format");
+          
+          // Show warning about no transactions found
+          setErrorMessage({
+            message: 'No transactions found for your account',
+            type: 'info'
+          });
+          
           // Initialize with empty array instead of dummy data
           setPayments([]);
         }
       } catch (error) {
         console.error("Error fetching admin transactions from API:", error);
+        
+        // Check if it's an auth error
+        let errorMsg = 'Error fetching transaction data';
+        let errorType = 'warning';
+        
+        if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+          errorMsg = 'You do not have proper admin permissions to view transactions';
+          errorType = 'error';
+        }
+        
+        // Show error message
+        setErrorMessage({
+          message: errorMsg,
+          type: errorType
+        });
+        
         // Initialize with empty array on error
         setPayments([]);
       }
@@ -560,47 +600,63 @@ const AdminDashboard = () => {
   useEffect(() => {
     const fetchTotalUsers = async () => {
       try {
-        // Get user session from localStorage
-        const userSessionString = localStorage.getItem('userSession');
-        
-        if (!userSessionString) {
-          console.error('No user session found');
+        // Get user from auth context instead of localStorage
+        if (!user || !user.accessToken) {
+          console.log('No user or access token available');
+          
+          // Show auth error message
+          setErrorMessage({
+            message: 'Authentication error - please log in again or check admin permissions',
+            type: 'error'
+          });
+          
           // Fallback to a reasonable number if can't get real data
           setTotalUsers(1250);
           setNewUsersCount(24);
           return;
         }
         
-        const userSession = JSON.parse(userSessionString);
-        const accessToken = userSession?.user?.accessToken;
+        // Use the apiServices for consistent auth handling
+        const response = await apiServices.userAPI.getUserCount();
         
-        if (!accessToken) {
-          console.error('No access token found in user session');
-          // Fallback to a reasonable number if can't get real data
-          setTotalUsers(1250);
-          setNewUsersCount(24);
-          return;
-        }
-        
-        const response = await fetch('/api/users/count', {
-          headers: {
-            'Authorization': `Bearer ${accessToken}`
-          }
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          setTotalUsers(data.count);
+        if (response && response.data) {
+          setTotalUsers(response.data.count || 0);
           // Set a random number of new users between 10-30 for demo purposes
           setNewUsersCount(Math.floor(Math.random() * 20) + 10);
+          
+          // Clear any error messages
+          setErrorMessage(null);
         } else {
-          console.error('Failed to fetch user count:', await response.text());
+          console.error('Failed to fetch user count: Invalid response');
+          
+          // Show data fetch error message
+          setErrorMessage({
+            message: 'Failed to fetch user count data',
+            type: 'warning'
+          });
+          
           // Fallback to a reasonable number if API fails
           setTotalUsers(1250);
           setNewUsersCount(24);
         }
       } catch (error) {
         console.error('Error fetching user count:', error);
+        
+        // Check if it's an auth error
+        let errorMsg = 'Error fetching user count data';
+        let errorType = 'warning';
+        
+        if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+          errorMsg = 'You do not have proper admin permissions. Check that both isAdmin and isCompany flags are set.';
+          errorType = 'error';
+        }
+        
+        // Show error message
+        setErrorMessage({
+          message: errorMsg,
+          type: errorType
+        });
+        
         // Fallback to a reasonable number if API fails
         setTotalUsers(1250);
         setNewUsersCount(24);
@@ -608,7 +664,7 @@ const AdminDashboard = () => {
     };
     
     fetchTotalUsers();
-  }, []);
+  }, [user]);
   
   const metrics = {
     totalSales: totalSales,
@@ -699,6 +755,26 @@ const AdminDashboard = () => {
                 </Button>
           </div>
         </div>
+        
+        {/* Display authentication error messages */}
+        {errorMessage && (
+          <div className={`admin-alert admin-alert-${errorMessage.type}`}>
+            <div className="admin-alert-icon">
+              {errorMessage.type === 'error' && <AlertCircle className="h-5 w-5" />}
+              {errorMessage.type === 'warning' && <AlertTriangle className="h-5 w-5" />}
+              {errorMessage.type === 'info' && <Info className="h-5 w-5" />}
+            </div>
+            <div className="admin-alert-content">
+              <p>{errorMessage.message}</p>
+              {errorMessage.type === 'error' && (
+                <p className="admin-alert-help">
+                  Try using the utility script at <code>src/utils/createAdminUser.js</code> to 
+                  properly set up an admin user with all permissions.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
         
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <Card>

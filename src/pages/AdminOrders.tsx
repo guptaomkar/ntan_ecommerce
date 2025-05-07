@@ -70,13 +70,18 @@ const AdminOrders = () => {
     try {
       const response = await apiServices.orderAPI.getAllOrders();
       if (response.data && response.data.orders) {
-        // The backend now filters and adjusts orders for this admin's products
+        // The backend filters orders to only show this admin's products
         const adminOrders = response.data.orders;
+        console.log(`Retrieved ${adminOrders.length} orders for this admin`);
         
         // Check if we need to show payment information
         const ordersWithPayments = await enrichOrdersWithPayments(adminOrders);
         
         setOrders(ordersWithPayments);
+      } else {
+        // Handle empty or invalid response
+        setOrders([]);
+        console.log('No orders returned from API');
       }
     } catch (err) {
       console.error("Error fetching orders:", err);
@@ -243,6 +248,21 @@ const AdminOrders = () => {
             <h1 className="text-2xl font-bold">Order Management</h1>
           </div>
           <Button onClick={fetchOrders}>Refresh Orders</Button>
+        </div>
+        
+        <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6 rounded-md">
+          <div className="flex items-start">
+            <div className="flex-shrink-0">
+              <svg className="h-5 w-5 text-blue-500" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2h-1V9z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3">
+              <p className="text-sm text-blue-800">
+                You're only seeing orders that contain your products. Each admin sees and manages only their own products' orders.
+              </p>
+            </div>
+          </div>
         </div>
         
         <Card>

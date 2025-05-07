@@ -29,41 +29,43 @@ router.get('/my-transactions', protect, async (req, res) => {
 // GET /api/transactions/seller-transactions
 router.get('/seller-transactions', protect, admin, async (req, res) => {
   try {
-    // Use the current admin's ID
-    const sellerId = req.user._id;
-    console.log('Finding transactions for seller/admin ID:', sellerId);
+    // Get user info to debug
+    console.log(`Transaction access for user: ${req.user._id}, isAdmin: ${req.user.isAdmin}, isCompany: ${req.user.isCompany}`);
     
-    // Find all products owned by this seller/admin
+    // The current admin/seller ID
+    const sellerId = req.user._id.toString();
+    console.log(`Finding transactions for seller/admin ID: ${sellerId}`);
+    
+    // Find all products created by this seller
     const Product = mongoose.model('Product');
     const sellerProducts = await Product.find({ user: sellerId }).select('_id');
-    const sellerProductIds = sellerProducts.map(product => product._id);
+    console.log(`Found seller products: ${sellerProducts.length}`);
     
-    console.log('Found seller products:', sellerProductIds.length);
-    
-    if (sellerProductIds.length === 0) {
+    if (sellerProducts.length === 0) {
       console.log('No products found for this seller');
-      return res.json([]);
+      return res.json([]); // Return empty array if seller has no products
     }
     
-    // Find all orders containing products owned by this seller
+    const sellerProductIds = sellerProducts.map(product => product._id);
+    
+    // Find all orders that contain any of the seller's products
     const Order = mongoose.model('Order');
-    let orders = await Order.find({ 
-      'orderItems.product': { $in: sellerProductIds } 
+    const orders = await Order.find({
+      'orderItems.product': { $in: sellerProductIds }
     }).populate({
       path: 'orderItems.product',
-      select: 'name price images category user'
-    }).populate('user', 'name email');
+      select: 'name price images user'
+    }).populate({
+      path: 'user',
+      select: 'name email'
+    });
     
-    console.log('Found orders with seller products:', orders.length);
-    
+    console.log(`Found orders with seller products: ${orders.length}`);
     if (orders.length === 0) {
-      console.log('No orders found with seller products');
-      return res.json([]);
+      return res.json([]); // Return empty array if no orders found
     }
     
     const orderIds = orders.map(order => order._id);
-    
-    // Calculate admin's portion of each order
     const orderAmountMap = {};
     
     for (const order of orders) {
@@ -124,107 +126,97 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
         }
       });
     
-    console.log('Found transactions for seller orders:', transactions.length);
+    console.log(`Found transactions for seller orders: ${transactions.length}`);
     
-    // Create a map of orders that already have transactions
-    const ordersWithTransactions = new Set(
-      transactions.map(t => t.order?._id?.toString()).filter(Boolean)
-    );
-    
+    // Check which orders have transactions and which don't
+    const ordersWithTransactions = new Set(transactions.map(t => t.order?._id?.toString()).filter(Boolean));
     console.log('Orders with existing transactions:', ordersWithTransactions.size);
     
-    // If there are orders without transactions, create transaction records for them
-    const ordersWithoutTransactions = orders.filter(
-      order => !ordersWithTransactions.has(order._id.toString())
-    );
-    
+    // For any orders without transactions, create ones automatically
+    const ordersWithoutTransactions = orders.filter(order => !ordersWithTransactions.has(order._id.toString()));
     console.log('Orders without transactions:', ordersWithoutTransactions.length);
     
-    // Create transactions for orders that don't have one yet
-    if (ordersWithoutTransactions.length > 0) {
-      console.log('Creating transaction records for orders without transactions...');
+    // Store IDs of any new transactions we create
+    const newTransactions = [];
+    
+    for (const order of ordersWithoutTransactions) {
+      // Get admin's portion of the order
+      const orderData = orderAmountMap[order._id.toString()];
+      const adminAmount = orderData.adminAmount;
       
-      const newTransactions = [];
-      
-      for (const order of ordersWithoutTransactions) {
-        // Get admin's portion of the order
-        const orderData = orderAmountMap[order._id.toString()];
-        const adminAmount = orderData.adminAmount;
-        
-        if (adminAmount > 0) {
-          try {
-            // Determine transaction status based on order status
-            let transactionStatus = 'pending';
-            if (order.status) {
-              const status = order.status.toLowerCase();
-              if (status === 'delivered') {
-                transactionStatus = 'completed';
-              } else if (status === 'cancelled') {
-                transactionStatus = 'failed';
-              } else if (status === 'refunded') {
-                transactionStatus = 'refunded';
-              }
+      if (adminAmount > 0) {
+        try {
+          // Determine transaction status based on order status
+          let transactionStatus = 'pending';
+          if (order.status) {
+            const status = order.status.toLowerCase();
+            if (status === 'delivered') {
+              transactionStatus = 'completed';
+            } else if (status === 'cancelled') {
+              transactionStatus = 'failed';
+            } else if (status === 'refunded') {
+              transactionStatus = 'refunded';
             }
-            
-            // Create a new transaction record
-            const newTransaction = new Transaction({
-              user: order.user || req.user._id,
-              order: order._id,
-              paymentId: `auto-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-              paymentOrderId: order._id.toString(),
-              signature: 'auto-generated',
-              amount: adminAmount,
-              currency: 'INR',
-              status: transactionStatus,
-              paymentMethod: order.paymentMethod || 'Razorpay',
-              transactionId: `txn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-              method: {
-                type: order.paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
-                details: order.paymentMethod === 'Cash on Delivery' 
-                  ? { provider: 'COD' } 
-                  : { cardType: 'Unknown', last4: '****' }
-              }
-            });
-            
-            const savedTransaction = await newTransaction.save();
-            console.log('Created transaction record for order:', order._id);
-            newTransactions.push(savedTransaction._id);
-          } catch (saveError) {
-            console.error('Error creating transaction:', saveError.message);
           }
-        }
-      }
-      
-      // If any new transactions were created, fetch them with populations
-      if (newTransactions.length > 0) {
-        const createdTransactions = await Transaction.find({
-          _id: { $in: newTransactions }
-        })
-          .sort({ createdAt: -1 })
-          .populate('user', 'name email')
-          .populate({
-            path: 'order',
-            select: 'orderItems status createdAt totalPrice paymentMethod',
-            populate: {
-              path: 'orderItems.product',
-              select: 'name price images category user'
+          
+          // Create a new transaction record
+          const newTransaction = new Transaction({
+            user: order.user || req.user._id,
+            order: order._id,
+            paymentId: `auto-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            paymentOrderId: order._id.toString(),
+            signature: 'auto-generated',
+            amount: adminAmount,
+            currency: 'INR',
+            status: transactionStatus,
+            paymentMethod: order.paymentMethod || 'Razorpay',
+            transactionId: `txn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            method: {
+              type: order.paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
+              details: order.paymentMethod === 'Cash on Delivery' 
+                ? { provider: 'COD' } 
+                : { cardType: 'Unknown', last4: '****' }
             }
           });
-        
-        // Add the new transactions to the existing ones
-        transactions.push(...createdTransactions);
+          
+          const savedTransaction = await newTransaction.save();
+          console.log('Created transaction record for order:', order._id);
+          newTransactions.push(savedTransaction._id);
+        } catch (err) {
+          console.error('Error creating transaction for order:', order._id, err);
+        }
       }
     }
     
-    // Adjust transaction amounts to reflect only the admin's portion and include admin's products
-    const adjustedTransactions = transactions.map(transaction => {
+    // If we created new transactions, we need to fetch them all again
+    let allTransactions = transactions;
+    if (newTransactions.length > 0) {
+      allTransactions = await Transaction.find({
+        $or: [
+          { order: { $in: orderIds } },
+          { _id: { $in: newTransactions } }
+        ]
+      })
+        .sort({ createdAt: -1 })
+        .populate('user', 'name email')
+        .populate({
+          path: 'order',
+          select: 'orderItems status createdAt totalPrice paymentMethod',
+          populate: {
+            path: 'orderItems.product',
+            select: 'name price images category user'
+          }
+        });
+    }
+    
+    // Adjust transaction amounts to reflect only the admin's portion
+    const adjustedTransactions = allTransactions.map(transaction => {
       const transObj = transaction.toObject();
       const orderId = transaction.order?._id?.toString();
       
       if (orderId && orderAmountMap[orderId]) {
-        // Adjust the sellerAmount to reflect only this admin's portion
-        const orderData = orderAmountMap[orderId];
-        const adminAmount = orderData.adminAmount;
+        // Adjust the amount to reflect only this admin's portion
+        const adminAmount = orderAmountMap[orderId].adminAmount;
         
         // Calculate platform fee based on admin's portion
         const platformFeeRate = 0.05; // 5% platform fee
@@ -233,28 +225,18 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
         transObj.platformFee = adminAmount * platformFeeRate;
         transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
         
-        // Replace all orderItems with only the admin's items
-        if (transObj.order && transObj.order.orderItems) {
-          transObj.order.orderItems = orderData.adminItems;
-          
-          // Update the order total to reflect only admin's portion
-          transObj.order.adminTotal = adminAmount;
-        }
+        // Add reference to the admin items for this order
+        transObj.adminItems = orderAmountMap[orderId].adminItems;
       }
       
       return transObj;
     });
     
-    // Filter out transactions where the admin has no items or amount is zero
-    const filteredTransactions = adjustedTransactions.filter(
-      trans => trans.amount > 0
-    );
-    
-    console.log('Returning filtered transactions:', filteredTransactions.length);
-    res.json(filteredTransactions);
+    console.log(`Returning filtered transactions: ${adjustedTransactions.length}`);
+    res.json(adjustedTransactions);
   } catch (error) {
-    console.error('Error fetching seller transactions:', error);
-    res.status(500).json({ message: 'Failed to fetch transactions' });
+    console.error('Error getting seller transactions:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
@@ -262,51 +244,89 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
 // GET /api/transactions/seller/:sellerId
 router.get('/seller/:sellerId', protect, admin, async (req, res) => {
   try {
-    // If no sellerId is provided, use the current admin's ID
-    const sellerId = req.params.sellerId || req.user._id;
+    // Get user info to debug
+    console.log(`Transaction access for user: ${req.user._id}, isAdmin: ${req.user.isAdmin}, isCompany: ${req.user.isCompany}`);
     
-    // Find all products owned by this seller/admin
+    // Only the company owner (isAdmin=true AND isCompany=true) can view other sellers' transactions
+    const isCompanyOwner = req.user.isAdmin && req.user.isCompany;
+    
+    const sellerId = req.params.sellerId;
+    
+    // If viewing another seller's transactions, verify current user is a company owner
+    if (sellerId !== req.user._id.toString() && !isCompanyOwner) {
+      return res.status(403).json({ 
+        message: 'Access denied: Only company owners can view other sellers\' transactions'
+      });
+    }
+    
+    console.log(`Finding transactions for seller/admin ID: ${sellerId}`);
+    
+    // Find all products created by this seller
     const Product = mongoose.model('Product');
     const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    console.log(`Found seller products: ${sellerProducts.length}`);
+    
+    if (sellerProducts.length === 0) {
+      console.log('No products found for this seller');
+      return res.json([]); // Return empty array if seller has no products
+    }
+    
     const sellerProductIds = sellerProducts.map(product => product._id);
     
-    if (sellerProductIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Find all orders containing products owned by this seller
+    // Find all orders that contain any of the seller's products
     const Order = mongoose.model('Order');
-    let orders = await Order.find({ 
-      'orderItems.product': { $in: sellerProductIds } 
-    }).select('_id orderItems');
+    const orders = await Order.find({
+      'orderItems.product': { $in: sellerProductIds }
+    }).populate({
+      path: 'orderItems.product',
+      select: 'name price images user'
+    }).populate({
+      path: 'user',
+      select: 'name email'
+    });
+    
+    console.log(`Found orders with seller products: ${orders.length}`);
+    if (orders.length === 0) {
+      return res.json([]); // Return empty array if no orders found
+    }
     
     const orderIds = orders.map(order => order._id);
-    
-    if (orderIds.length === 0) {
-      return res.json([]);
-    }
-    
-    // Calculate admin's portion of each order
     const orderAmountMap = {};
     
     for (const order of orders) {
       let adminTotal = 0;
       let orderTotal = 0;
+      let adminItems = [];
       
       // Calculate the portion of the order total that belongs to this admin
       for (const item of order.orderItems) {
-        orderTotal += item.price * item.qty;
+        // Support both quantity and qty fields
+        const quantity = item.quantity || item.qty || 1;
+        const itemTotal = item.price * quantity;
+        orderTotal += itemTotal;
         
-        // If this item is from the admin's products
-        if (sellerProductIds.some(id => id.toString() === item.product.toString())) {
-          adminTotal += item.price * item.qty;
+        // Check if this item's product belongs to the current admin
+        const productId = item.product?._id || item.product;
+        const productUserId = item.product?.user;
+        
+        if (productId) {
+          const isAdminProduct = productUserId 
+            ? productUserId.toString() === sellerId.toString()
+            : sellerProductIds.some(id => id.toString() === productId.toString());
+            
+          if (isAdminProduct) {
+            adminTotal += itemTotal;
+            adminItems.push(item);
+          }
         }
       }
       
-      // Store the ratio of admin's products to total order
+      // Store the ratio of admin's products to total order and the admin items
       orderAmountMap[order._id.toString()] = {
         ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
-        adminAmount: adminTotal
+        adminAmount: adminTotal,
+        adminItems: adminItems,
+        user: order.user
       };
     }
     
@@ -325,14 +345,15 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
         }
       });
     
+    console.log(`Found transactions for seller orders: ${transactions.length}`);
+    
     // Adjust transaction amounts to reflect only the admin's portion
     const adjustedTransactions = transactions.map(transaction => {
       const transObj = transaction.toObject();
       const orderId = transaction.order?._id?.toString();
       
       if (orderId && orderAmountMap[orderId]) {
-        // Adjust the sellerAmount to reflect only this admin's portion
-        const ratio = orderAmountMap[orderId].ratio;
+        // Adjust the amount to reflect only this admin's portion
         const adminAmount = orderAmountMap[orderId].adminAmount;
         
         // Calculate platform fee based on admin's portion
@@ -341,11 +362,15 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
         transObj.amount = adminAmount;
         transObj.platformFee = adminAmount * platformFeeRate;
         transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
+        
+        // Add reference to the admin items for this order
+        transObj.adminItems = orderAmountMap[orderId].adminItems;
       }
       
       return transObj;
     });
     
+    console.log(`Returning filtered transactions: ${adjustedTransactions.length}`);
     res.json(adjustedTransactions);
   } catch (error) {
     console.error('Error getting seller transactions:', error);

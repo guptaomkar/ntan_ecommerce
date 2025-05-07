@@ -185,19 +185,19 @@ const AdminPayments = () => {
   const [error, setError] = useState(null);
   const { user } = useAuth();
   
-  const fetchTransactions = async () => {
-    try {
-      setLoading(true);
+    const fetchTransactions = async () => {
+      try {
+        setLoading(true);
       setError(null);
       console.log("Fetching transactions for admin...");
       
       // Get transactions for current admin only (passing empty string to use current admin)
       const response = await apiServices.transactionAPI.getSellerTransactions("");
-      
-      if (response.data) {
+        
+        if (response.data) {
         console.log(`Retrieved ${response.data.length} transactions`);
-        // Format the transaction data
-        const formattedTransactions = formatTransactionData(response.data);
+          // Format the transaction data
+          const formattedTransactions = formatTransactionData(response.data);
         
         // Sort transactions by date (newest first)
         const sortedTransactions = formattedTransactions.sort((a, b) => {
@@ -210,18 +210,18 @@ const AdminPayments = () => {
         console.log("No transaction data returned from API");
         setPayments([]);
         setFilteredPayments([]);
-      }
-    } catch (err) {
-      console.error("Error fetching transactions:", err);
-      setError("Failed to load payment data. Please try again.");
+        }
+      } catch (err) {
+        console.error("Error fetching transactions:", err);
+        setError("Failed to load payment data. Please try again.");
       toast.error("Failed to load payment data: " + (err.response?.data?.message || err.message));
       setPayments([]);
       setFilteredPayments([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-  
+      } finally {
+        setLoading(false);
+      }
+    };
+    
   useEffect(() => {
     if (user?._id) {
       fetchTransactions();
@@ -268,7 +268,7 @@ const AdminPayments = () => {
           break;
       }
     }
-
+    
     setFilteredPayments(filtered);
   }, [searchTerm, currentTab, payments]);
   
@@ -485,49 +485,49 @@ const AdminPayments = () => {
           <CardContent>
             <Tabs value={currentTab} onValueChange={setCurrentTab}>
               <TabsList className="mb-4">
-                <TabsTrigger value="all">All Payments</TabsTrigger>
-                <TabsTrigger value="successful">Successful</TabsTrigger>
-                <TabsTrigger value="pending">Pending</TabsTrigger>
-                <TabsTrigger value="failed">Failed</TabsTrigger>
-                <TabsTrigger value="refunded">Refunded</TabsTrigger>
-              </TabsList>
-              {loading ? (
-                <div className="text-center py-12">
-                  <p className="text-gray-500">Loading payments...</p>
-                </div>
-              ) : error ? (
-                <div className="text-center py-12">
-                  <p className="text-red-500">{error}</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Payment ID</TableHead>
-                        <TableHead>Order</TableHead>
-                        <TableHead>Customer</TableHead>
+                  <TabsTrigger value="all">All Payments</TabsTrigger>
+                  <TabsTrigger value="successful">Successful</TabsTrigger>
+                  <TabsTrigger value="pending">Pending</TabsTrigger>
+                  <TabsTrigger value="failed">Failed</TabsTrigger>
+                  <TabsTrigger value="refunded">Refunded</TabsTrigger>
+                </TabsList>
+            {loading ? (
+              <div className="text-center py-12">
+                <p className="text-gray-500">Loading payments...</p>
+              </div>
+            ) : error ? (
+              <div className="text-center py-12">
+                <p className="text-red-500">{error}</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Payment ID</TableHead>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Customer</TableHead>
                         <TableHead>Product</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Method</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Order Status</TableHead>
-                        <TableHead>Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredPayments.length > 0 ? (
-                        filteredPayments.map(payment => (
-                          <TableRow key={payment.id}>
-                            <TableCell className="font-medium">{payment.id}</TableCell>
-                            <TableCell>#{payment.orderId}</TableCell>
-                            <TableCell>
-                              {payment.customer.name}
-                              <div className="text-xs text-gray-500">
-                                {payment.customer.email}
-                              </div>
-                            </TableCell>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Order Status</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredPayments.length > 0 ? (
+                      filteredPayments.map(payment => (
+                        <TableRow key={payment.id}>
+                          <TableCell className="font-medium">{payment.id}</TableCell>
+                          <TableCell>#{payment.orderId}</TableCell>
+                          <TableCell>
+                            {payment.customer.name}
+                            <div className="text-xs text-gray-500">
+                              {payment.customer.email}
+                            </div>
+                          </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
                                 <img 
@@ -548,85 +548,85 @@ const AdminPayments = () => {
                                 </div>
                               </div>
                             </TableCell>
-                            <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
-                            <TableCell>
-                              {payment.method}
-                              <div className="text-xs text-gray-500">
-                                {payment.cardDetails}
+                          <TableCell>₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
+                          <TableCell>
+                            {payment.method}
+                            <div className="text-xs text-gray-500">
+                              {payment.cardDetails}
+                            </div>
+                          </TableCell>
+                          <TableCell>{formatDate(payment.date)}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={getPaymentStatusClass(payment.status)}>
+                              <div className="flex items-center gap-1">
+                                {getPaymentStatusIcon(payment.status)}
+                                <span>{payment.status}</span>
                               </div>
-                            </TableCell>
-                            <TableCell>{formatDate(payment.date)}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline" className={getPaymentStatusClass(payment.status)}>
-                                <div className="flex items-center gap-1">
-                                  {getPaymentStatusIcon(payment.status)}
-                                  <span>{payment.status}</span>
-                                </div>
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <span className={`${payment.orderStatus === "Delivered" ? "text-green-600" : 
-                                payment.orderStatus === "Cancelled" ? "text-red-600" : 
-                                payment.orderStatus === "Shipped" ? "text-blue-600" : 
-                                "text-amber-600"}`}
-                              >
-                                {payment.orderStatus}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Open menu">
-                                    <span className="sr-only">Open menu</span>
-                                    <svg
-                                      xmlns="http://www.w3.org/2000/svg"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      className="h-4 w-4"
-                                    >
-                                      <circle cx="12" cy="12" r="1" />
-                                      <circle cx="12" cy="5" r="1" />
-                                      <circle cx="12" cy="19" r="1" />
-                                    </svg>
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => alert(`View receipt for ${payment.id}`)}>
-                                    View Receipt
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <span className={`${payment.orderStatus === "Delivered" ? "text-green-600" : 
+                              payment.orderStatus === "Cancelled" ? "text-red-600" : 
+                              payment.orderStatus === "Shipped" ? "text-blue-600" : 
+                              "text-amber-600"}`}
+                            >
+                              {payment.orderStatus}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Open menu">
+                                  <span className="sr-only">Open menu</span>
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="h-4 w-4"
+                                  >
+                                    <circle cx="12" cy="12" r="1" />
+                                    <circle cx="12" cy="5" r="1" />
+                                    <circle cx="12" cy="19" r="1" />
+                                  </svg>
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => alert(`View receipt for ${payment.id}`)}>
+                                  View Receipt
+                                </DropdownMenuItem>
+                                {payment.status === "Successful" && (
+                                  <DropdownMenuItem onClick={() => processRefund(payment.id, payment.orderId)}>
+                                    Process Refund
                                   </DropdownMenuItem>
-                                  {payment.status === "Successful" && (
-                                    <DropdownMenuItem onClick={() => processRefund(payment.id, payment.orderId)}>
-                                      Process Refund
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem onClick={() => alert(`View transaction details for ${payment.transactionId}`)}>
-                                    Transaction Details
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem asChild>
-                                    <Link to={`/admin/orders?highlight=${payment.orderId}`}>
-                                      View Order Details
-                                    </Link>
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      ) : (
-                        <TableRow>
-                          <TableCell colSpan={10} className="text-center py-10 text-gray-500">
-                            No payments found
+                                )}
+                                <DropdownMenuItem onClick={() => alert(`View transaction details for ${payment.transactionId}`)}>
+                                  Transaction Details
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                  <Link to={`/admin/orders?highlight=${payment.orderId}`}>
+                                    View Order Details
+                                  </Link>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </TableCell>
                         </TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
+                      ))
+                    ) : (
+                      <TableRow>
+                          <TableCell colSpan={10} className="text-center py-10 text-gray-500">
+                          No payments found
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
             </Tabs>
           </CardContent>
         </Card>

@@ -158,6 +158,10 @@ export const userAPI = {
   // Refresh access token
   refreshToken: (refreshToken) =>
     api.post('/users/refresh-token', { refreshToken }),
+
+  // Get total user count (admin only)
+  getUserCount: () => 
+    api.get('/users/count'),
 };
 
 // Product API Services
@@ -385,12 +389,18 @@ export const transactionAPI = {
     
   // Get transactions for a specific seller (admin only)
   getSellerTransactions: (sellerId) => {
-    // Use the seller-transactions endpoint for the current admin if no ID is provided
-    // or if an empty string is provided
-    if (!sellerId && sellerId !== 0) {
+    // Handle all falsy values properly
+    if (!sellerId && sellerId !== '') {
+      // Get current admin's transactions
       return api.get('/transactions/seller-transactions');
     }
-    // Otherwise use the seller/:sellerId endpoint for a specific seller
+    
+    // Empty string case - get for the current user
+    if (sellerId === '') {
+      return api.get('/transactions/seller-transactions');
+    }
+    
+    // Use the seller/:sellerId endpoint for a specific seller
     return api.get(`/transactions/seller/${sellerId}`);
   },
     

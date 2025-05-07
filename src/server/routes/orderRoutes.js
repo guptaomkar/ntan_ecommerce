@@ -250,7 +250,7 @@ router.put('/:id/status', protect, admin, async (req, res) => {
       order.refundedAt = Date.now();
       order.paymentStatus = 'Refunded';
     }
-    
+
     // Save the updated order
     const updatedOrder = await order.save();
     
@@ -339,17 +339,36 @@ router.get('/', protect, admin, async (req, res) => {
     
     let query = {};
     
-    // For admin users (not company admins), show only orders containing their products
-    if (req.user.isAdmin && !req.user.isCompany) {
-      // Find orders that contain products created by this admin
-      // This requires knowing which products belong to this admin
+    // Get user info to debug
+    console.log(`Order access for user: ${req.user._id}, isAdmin: ${req.user.isAdmin}, isCompany: ${req.user.isCompany}`);
+    
+    // For admin users who are not the main company owner (identified by having BOTH isAdmin=true AND isCompany=true),
+    // only show orders containing their products
+    if (!(req.user.isAdmin && req.user.isCompany)) {
+      console.log(`Applying product filter for seller/admin ID: ${req.user._id}`);
+      
+      // Find products created by this admin
       const adminProducts = await Product.find({ user: req.user._id }).select('_id');
+      console.log(`Found seller products: ${adminProducts.length}`);
+      
+      if (adminProducts.length === 0) {
+        console.log('No products found for this seller');
+        return res.json({
+          orders: [],
+          page,
+          pages: 0,
+          totalCount: 0,
+        });
+      }
+      
       const adminProductIds = adminProducts.map(product => product._id);
       
       // Find orders containing any of these products
       query = {
         'orderItems.product': { $in: adminProductIds }
       };
+    } else {
+      console.log('Company owner access - showing all orders');
     }
     
     // Get orders based on the filtered query
@@ -364,8 +383,9 @@ router.get('/', protect, admin, async (req, res) => {
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
     
-    // For admin users (not company admins), adjust order totals to show only admin's portion
-    if (req.user.isAdmin && !req.user.isCompany) {
+    // For admin users who are not the main company owner (having both flags),
+    // adjust order totals to show only admin's portion
+    if (!(req.user.isAdmin && req.user.isCompany)) {
       const adminId = req.user._id.toString();
       const adjustedOrders = orders.map(order => {
         const orderObj = order.toObject();
@@ -387,6 +407,11 @@ router.get('/', protect, admin, async (req, res) => {
           }
         }
         
+        // Only include orders that have items from this admin
+        if (adminItems.length === 0) {
+          return null; // This will be filtered out below
+        }
+        
         // Adjust the order totals to reflect only the admin's products
         if (adminItems.length > 0 && adminItems.length < orderObj.orderItems.length) {
           // Calculate what percentage of the total order is from this admin
@@ -399,15 +424,18 @@ router.get('/', protect, admin, async (req, res) => {
           orderObj.shippingPrice = orderObj.shippingPrice * ratio;
           orderObj.total = adminTotal + (orderObj.taxPrice * ratio) + (orderObj.shippingPrice * ratio);
           
-          // Optional: Replace orderItems with just this admin's items
-          // orderObj.orderItems = adminItems;
+          // Replace orderItems with just this admin's items
+          orderObj.orderItems = adminItems;
         }
         
         return orderObj;
       });
       
+      // Filter out any null orders (those without admin's products)
+      const filteredOrders = adjustedOrders.filter(order => order !== null);
+      
       return res.json({
-        orders: adjustedOrders,
+        orders: filteredOrders,
         page,
         pages: Math.ceil(count / pageSize),
         totalCount: count,
