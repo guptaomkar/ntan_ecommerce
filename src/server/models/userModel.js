@@ -24,7 +24,6 @@ const cartItemSchema = new mongoose.Schema({
 
 // Enhanced profile schema with more fields for scaling
 const profileSchema = new mongoose.Schema({
-  phoneNumber: String,
   address: String,
   city: String,
   state: String,
@@ -74,6 +73,20 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: 6
+    },
+    phoneNumber: {
+      type: String,
+      unique: true,
+      sparse: true // Allows null values to not violate unique constraint
+    },
+    phoneVerificationOTP: {
+      type: String
+    },
+    phoneVerificationExpire: Date,
+    isPhoneVerified: {
+      type: Boolean,
+      default: false,
+      index: true // Added index for verification queries
     },
     isAdmin: {
       type: Boolean,

@@ -128,8 +128,24 @@ api.interceptors.response.use(
 // User API Services
 export const userAPI = {
   // User registration
-  register: (name, email, password) => 
-    api.post('/users', { name, email, password }),
+  register: (name, email, password, tempUserId) => 
+    api.post('/users', { name, email, password, tempUserId }),
+
+  // Send OTP for phone verification during registration
+  sendRegistrationOTP: (phoneNumber) => 
+    api.post('/users/send-registration-otp', { phoneNumber }),
+    
+  // Verify OTP during registration  
+  verifyRegistrationOTP: (tempUserId, otp) =>
+    api.post('/users/verify-registration-otp', { tempUserId, otp }),
+    
+  // Send OTP for phone login
+  sendLoginOTP: (phoneNumber) =>
+    api.post('/users/send-login-otp', { phoneNumber }),
+
+  // Login with OTP
+  loginWithOTP: (userId, otp) =>
+    api.post('/users/login-with-otp', { userId, otp }),
 
   // User login
   login: (email, password) => 

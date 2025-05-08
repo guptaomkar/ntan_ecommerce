@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { UserPlus, Eye, EyeOff } from "lucide-react";
+import { UserPlus, Eye, EyeOff, Send } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -18,11 +18,35 @@ import {
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { userAPI } from "@/lib/api/apiService";
+import axios from 'axios';
+
+// Create an axios instance for API calls
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// User API services
+const userAPI = {
+  // Send OTP for phone verification during registration
+  sendRegistrationOTP: (phoneNumber) => 
+    api.post('/users/send-registration-otp', { phoneNumber }),
+    
+  // Verify OTP during registration  
+  verifyRegistrationOTP: (tempUserId, otp) =>
+    api.post('/users/verify-registration-otp', { tempUserId, otp }),
+  
+  // User registration
+  register: (name, email, password, tempUserId) => 
+    api.post('/users', { name, email, password, tempUserId }),
+};
 
 const formSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters" }),
   email: z.string().email({ message: "Please enter a valid email address" }),
+  phoneNumber: z.string().min(10, { message: "Please enter a valid phone number" }),
   password: z.string().min(6, { message: "Password must be at least 6 characters" }),
   confirmPassword: z.string(),
   terms: z.boolean().refine(val => val === true, {
@@ -41,23 +65,110 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
+  // OTP related states
+  const [otpSent, setOtpSent] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [tempUserId, setTempUserId] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
       email: "",
+      phoneNumber: "",
       password: "",
       confirmPassword: "",
       terms: false,
     },
   });
 
+  // Handler for sending OTP
+  const handleSendOTP = async () => {
+    const phoneNumberValue = form.getValues('phoneNumber');
+    if (!phoneNumberValue || phoneNumberValue.length < 10) {
+      toast({
+        title: "Invalid Phone Number",
+        description: "Please enter a valid phone number",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      setSendingOtp(true);
+      const response = await userAPI.sendRegistrationOTP(phoneNumberValue);
+      setTempUserId(response.data.tempUserId);
+      setPhoneNumber(phoneNumberValue);
+      setOtpSent(true);
+      
+      toast({
+        title: "OTP Sent",
+        description: `A verification code has been sent to ${phoneNumberValue}`,
+      });
+    } catch (error: any) {
+      console.error("Send OTP error:", error);
+      toast({
+        title: "Failed to Send OTP",
+        description: error.response?.data?.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  // Handler for verifying OTP
+  const handleVerifyOTP = async () => {
+    if (!otp || otp.length !== 6) {
+      toast({
+        title: "Invalid OTP",
+        description: "Please enter a valid 6-digit OTP",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      setVerifying(true);
+      const response = await userAPI.verifyRegistrationOTP(tempUserId, otp);
+      
+      if (response.data.verified) {
+        setPhoneVerified(true);
+        toast({
+          title: "Phone Verified",
+          description: "Your phone number has been verified successfully",
+        });
+      }
+    } catch (error: any) {
+      console.error("Verify OTP error:", error);
+      toast({
+        title: "Verification Failed",
+        description: error.response?.data?.message || "Invalid or expired OTP. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const onSubmit = async (data: FormValues) => {
-    console.log("Signup form data:", data);
+    // Check if phone is verified
+    if (!phoneVerified) {
+      toast({
+        title: "Phone Verification Required",
+        description: "Please verify your phone number to continue",
+        variant: "destructive",
+      });
+      return;
+    }
     
     try {
-      // Register user in MongoDB through API service
-      const response = await userAPI.register(data.name, data.email, data.password);
+      // Register user with the verified phone
+      const response = await userAPI.register(data.name, data.email, data.password, tempUserId);
       
       // Store user information in localStorage for UI purposes
       localStorage.setItem("userName", data.name);
@@ -70,8 +181,13 @@ const Signup = () => {
       
       // Navigate to login after a short delay
       setTimeout(() => navigate("/login"), 1000);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Signup error:", error);
+      toast({
+        title: "Registration Failed",
+        description: error.response?.data?.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -125,6 +241,68 @@ const Signup = () => {
                     </FormItem>
                   )}
                 />
+                
+                <FormField
+                  control={form.control}
+                  name="phoneNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Phone Number</FormLabel>
+                      <div className="flex space-x-2">
+                        <FormControl>
+                          <Input 
+                            placeholder="Enter your phone number"
+                            type="tel"
+                            disabled={phoneVerified || otpSent}
+                            {...field} 
+                          />
+                        </FormControl>
+                        {!phoneVerified && (
+                          <Button 
+                            type="button" 
+                            variant="outline"
+                            onClick={handleSendOTP}
+                            disabled={sendingOtp || otpSent}
+                            className="whitespace-nowrap"
+                          >
+                            {sendingOtp ? "Sending..." : otpSent ? "Resend OTP" : "Send OTP"}
+                          </Button>
+                        )}
+                      </div>
+                      {phoneVerified && (
+                        <div className="text-sm text-green-600 mt-1">
+                          ✓ Phone number verified
+                        </div>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                {otpSent && !phoneVerified && (
+                  <div className="space-y-2">
+                    <FormLabel>Enter OTP</FormLabel>
+                    <div className="flex space-x-2">
+                      <Input 
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        placeholder="Enter 6-digit OTP"
+                        maxLength={6}
+                      />
+                      <Button 
+                        type="button" 
+                        variant="outline"
+                        onClick={handleVerifyOTP}
+                        disabled={verifying}
+                      >
+                        {verifying ? "Verifying..." : "Verify"}
+                      </Button>
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      A 6-digit OTP has been sent to your phone number
+                    </div>
+                  </div>
+                )}
                 
                 <FormField
                   control={form.control}
@@ -215,7 +393,7 @@ const Signup = () => {
                 <Button 
                   type="submit" 
                   className="w-full bg-joy-red hover:bg-joy-red/90"
-                  disabled={form.formState.isSubmitting}
+                  disabled={form.formState.isSubmitting || !phoneVerified}
                 >
                   {form.formState.isSubmitting ? "Creating account..." : "Sign Up"}
                 </Button>

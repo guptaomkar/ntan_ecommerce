@@ -48,6 +48,10 @@ const userAPI = {
     api.post('/users/login', { email, password }),
   refreshToken: (refreshToken: string) =>
     api.post('/users/refresh-token', { refreshToken }),
+  sendLoginOTP: (phoneNumber: string) =>
+    api.post('/users/send-login-otp', { phoneNumber }),
+  loginWithOTP: (userId: string, otp: string) =>
+    api.post('/users/login-with-otp', { userId, otp }),
 };
 
 // Simple inline implementation of adminRequestAPI
@@ -80,6 +84,8 @@ type AuthContextType = {
   user: User | null;
   isLoggedIn: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithPhone: (userId: string, otp: string) => Promise<void>;
+  sendPhoneOTP: (phoneNumber: string) => Promise<{ userId: string }>;
   logout: () => void;
   isAdminUser: () => boolean;
   isCompanyUser: () => boolean;
@@ -249,18 +255,36 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   
   // Update session storage with user data
   const updateSessionStorage = (userData: User) => {
+    // Create new session
     const session = createSession(userData);
-    localStorage.setItem('userSession', JSON.stringify(session));
     
-    // Also set legacy userInfo for backward compatibility
+    // Store in localStorage
+    localStorage.setItem('userSession', JSON.stringify(session));
     localStorage.setItem('userInfo', JSON.stringify(userData));
     localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('userName', userData.name);
-    localStorage.setItem('userEmail', userData.email);
+    localStorage.setItem('userName', userData.name || '');
+    localStorage.setItem('userEmail', userData.email || '');
+    localStorage.setItem('userPhoneNumber', userData.phoneNumber || '');
     
-    // Set admin flag if user is an admin
+    // Set admin status
     if (userData.isAdmin) {
       localStorage.setItem('isAdmin', 'true');
+    }
+    
+    // Set company status
+    if (userData.isCompany) {
+      localStorage.setItem('isCompany', 'true');
+    }
+    
+    // Set combined role
+    if (userData.isAdmin && userData.isCompany) {
+      localStorage.setItem('userRole', 'companyOwner');
+    } else if (userData.isCompany) {
+      localStorage.setItem('userRole', 'company');
+    } else if (userData.isAdmin) {
+      localStorage.setItem('userRole', 'admin');
+    } else {
+      localStorage.setItem('userRole', 'user');
     }
   };
 
@@ -403,6 +427,41 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  // Login with phone OTP
+  const loginWithPhone = async (userId: string, otp: string): Promise<void> => {
+    try {
+      const response = await userAPI.loginWithOTP(userId, otp);
+      const userData = response.data;
+      
+      // Save user info to state and localStorage
+      setUser(userData);
+      setIsLoggedIn(true);
+      updateSessionStorage(userData);
+      
+      // Setup token refresh
+      if (userData.refreshToken) {
+        setupTokenRefresh(userData.refreshToken);
+      }
+      
+      // Check for pending admin request
+      await checkAdminRequestStatus();
+    } catch (error) {
+      console.error('Login with OTP failed:', error);
+      throw error;
+    }
+  };
+  
+  // Send OTP for phone login
+  const sendPhoneOTP = async (phoneNumber: string): Promise<{ userId: string }> => {
+    try {
+      const response = await userAPI.sendLoginOTP(phoneNumber);
+      return { userId: response.data.userId };
+    } catch (error) {
+      console.error('Send OTP failed:', error);
+      throw error;
+    }
+  };
+
   const logout = performLogout;
 
   const isAdminUser = () => {
@@ -493,18 +552,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider 
-      value={{ 
-        user, 
-        isLoggedIn, 
-        login, 
-        logout, 
-        isAdminUser, 
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoggedIn,
+        login,
+        loginWithPhone,
+        sendPhoneOTP,
+        logout: performLogout,
+        isAdminUser,
         isCompanyUser,
         isRegularUser,
         convertToAdmin,
         hasPendingAdminRequest,
-        checkAdminRequestStatus
+        checkAdminRequestStatus,
       }}
     >
       {children}

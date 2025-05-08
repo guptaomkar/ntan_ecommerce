@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import User from '../models/userModel.js';
 import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin, adminOrCompany } from '../middleware/authMiddleware.js';
 import mongoose from 'mongoose';
+import { generateOTP, verifyOTP, sendOTPviaSMS } from '../utils/otpUtils.js';
 
 const router = express.Router();
 
@@ -11,65 +12,85 @@ const router = express.Router();
 // @access  Public
 router.post('/', async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, phoneNumber, tempUserId } = req.body;
 
-    // Check if user already exists
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-      return res.status(400).json({ message: 'User already exists' });
+    // Check if user already exists with this email
+    const userExistsByEmail = await User.findOne({ email });
+    if (userExistsByEmail) {
+      return res.status(400).json({ message: 'User with this email already exists' });
+    }
+    
+    // Check if phone verification happened
+    if (!tempUserId) {
+      return res.status(400).json({ message: 'Phone verification is required' });
+    }
+    
+    // Find the temporary user created during phone verification
+    const tempUser = await User.findById(tempUserId);
+    if (!tempUser || !tempUser.isPhoneVerified) {
+      return res.status(400).json({ message: 'Phone must be verified before registration' });
+    }
+    
+    // Check if user already exists with this phone number (verified phone)
+    const userExistsByPhone = await User.findOne({ 
+      phoneNumber: tempUser.phoneNumber, 
+      isPhoneVerified: true,
+      _id: { $ne: tempUser._id } // Exclude the temp user itself
+    });
+    
+    if (userExistsByPhone) {
+      return res.status(400).json({ message: 'User with this phone number already exists' });
     }
 
     // Create email verification token
     const verificationToken = crypto.randomBytes(20).toString('hex');
     const verificationExpire = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
 
-    // Create new user with verification token
-    const user = await User.create({
-      name,
-      email,
-      password,
-      accountStatus: 'pending',
-      emailVerificationToken: verificationToken,
-      emailVerificationExpire: verificationExpire,
-      // Set default permissions for new users
-      permissions: ['read:own', 'write:own'],
+    // Update the temporary user with full registration data
+    tempUser.name = name;
+    tempUser.email = email;
+    tempUser.password = password; // Will be hashed by pre-save hook
+    tempUser.accountStatus = 'pending';
+    tempUser.emailVerificationToken = verificationToken;
+    tempUser.emailVerificationExpire = verificationExpire;
+    tempUser.permissions = ['read:own', 'write:own']; // Set default permissions
+
+    // Save the updated user
+    await tempUser.save();
+
+    // Generate tokens
+    const accessToken = generateToken(tempUser._id);
+    const refreshToken = generateRefreshToken(tempUser._id);
+    
+    // Calculate expiration time for refresh token
+    const refreshExpiration = new Date();
+    refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
+    
+    // Add refresh token to user's tokens list with metadata
+    await tempUser.addRefreshToken({
+      token: refreshToken,
+      expiresAt: refreshExpiration,
+      userAgent: req.headers['user-agent'] || 'unknown',
+      ipAddress: req.ip || 'unknown'
     });
 
-    if (user) {
-      // Generate tokens
-      const accessToken = generateToken(user._id);
-      const refreshToken = generateRefreshToken(user._id);
-      
-      // Calculate expiration time for refresh token
-      const refreshExpiration = new Date();
-      refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
-      
-      // Add refresh token to user's tokens list with metadata
-      await user.addRefreshToken({
-        token: refreshToken,
-        expiresAt: refreshExpiration,
-        userAgent: req.headers['user-agent'] || 'unknown',
-        ipAddress: req.ip || 'unknown'
-      });
+    // In a production system, you'd send verification email here
+    // For now, log the verification token
+    console.log(`Verification token for ${email}: ${verificationToken}`);
 
-      // In a production system, you'd send verification email here
-      // For now, log the verification token
-      console.log(`Verification token for ${email}: ${verificationToken}`);
-
-      res.status(201).json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        isAdmin: user.isAdmin,
-        isCompany: user.isCompany,
-        accessToken,
-        refreshToken,
-        accountStatus: user.accountStatus,
-        isEmailVerified: user.isEmailVerified,
-      });
-    } else {
-      res.status(400).json({ message: 'Invalid user data' });
-    }
+    res.status(201).json({
+      _id: tempUser._id,
+      name: tempUser.name,
+      email: tempUser.email,
+      phoneNumber: tempUser.phoneNumber,
+      isAdmin: tempUser.isAdmin,
+      isCompany: tempUser.isCompany,
+      accessToken,
+      refreshToken,
+      accountStatus: tempUser.accountStatus,
+      isEmailVerified: tempUser.isEmailVerified,
+      isPhoneVerified: tempUser.isPhoneVerified
+    });
   } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({ message: 'Server error during registration' });
@@ -501,6 +522,215 @@ router.post('/refresh-token', async (req, res) => {
   } catch (error) {
     console.error('Token refresh error:', error);
     res.status(500).json({ message: 'Server error during token refresh' });
+  }
+});
+
+// @desc    Send OTP for phone verification during registration
+// @route   POST /api/users/send-registration-otp
+// @access  Public
+router.post('/send-registration-otp', async (req, res) => {
+  try {
+    const { phoneNumber } = req.body;
+    
+    if (!phoneNumber) {
+      return res.status(400).json({ message: 'Phone number is required' });
+    }
+    
+    // Check if phone number is already registered and verified
+    const existingUser = await User.findOne({ phoneNumber, isPhoneVerified: true });
+    if (existingUser) {
+      return res.status(400).json({ message: 'Phone number is already registered' });
+    }
+    
+    // Generate OTP
+    const otp = generateOTP();
+    const otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
+    
+    // Store OTP temporarily (either in a temporary user record or session)
+    // In this implementation, we'll store it in a temporary user record
+    let tempUser = await User.findOne({ phoneNumber, isPhoneVerified: false });
+    
+    if (!tempUser) {
+      tempUser = new User({
+        name: 'Temporary User',
+        email: `temp_${Date.now()}@temp.com`, // Temporary email
+        password: crypto.randomBytes(16).toString('hex'), // Random password
+        phoneNumber,
+        isPhoneVerified: false,
+        accountStatus: 'pending'
+      });
+    }
+    
+    tempUser.phoneVerificationOTP = otp;
+    tempUser.phoneVerificationExpire = otpExpire;
+    await tempUser.save();
+    
+    // Send OTP via SMS (mock)
+    await sendOTPviaSMS(phoneNumber, otp);
+    
+    res.status(200).json({ 
+      message: 'OTP sent successfully',
+      // Include temp user ID for verification step
+      tempUserId: tempUser._id
+    });
+    
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    res.status(500).json({ message: 'Server error during OTP sending' });
+  }
+});
+
+// @desc    Verify OTP during registration
+// @route   POST /api/users/verify-registration-otp
+// @access  Public
+router.post('/verify-registration-otp', async (req, res) => {
+  try {
+    const { tempUserId, otp } = req.body;
+    
+    if (!tempUserId || !otp) {
+      return res.status(400).json({ message: 'User ID and OTP are required' });
+    }
+    
+    // Find temporary user
+    const tempUser = await User.findById(tempUserId);
+    if (!tempUser) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    
+    // Verify OTP
+    const isValid = verifyOTP(
+      tempUser.phoneVerificationOTP,
+      tempUser.phoneVerificationExpire,
+      otp
+    );
+    
+    if (!isValid) {
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+    
+    // Mark phone as verified
+    tempUser.isPhoneVerified = true;
+    tempUser.phoneVerificationOTP = undefined;
+    tempUser.phoneVerificationExpire = undefined;
+    await tempUser.save();
+    
+    res.status(200).json({ 
+      message: 'Phone verified successfully',
+      verified: true,
+      phoneNumber: tempUser.phoneNumber
+    });
+    
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    res.status(500).json({ message: 'Server error during OTP verification' });
+  }
+});
+
+// @desc    Send OTP for login
+// @route   POST /api/users/send-login-otp
+// @access  Public
+router.post('/send-login-otp', async (req, res) => {
+  try {
+    const { phoneNumber } = req.body;
+    
+    if (!phoneNumber) {
+      return res.status(400).json({ message: 'Phone number is required' });
+    }
+    
+    // Check if user exists with this phone number
+    const user = await User.findOne({ phoneNumber, isPhoneVerified: true });
+    if (!user) {
+      return res.status(404).json({ message: 'No verified account found with this phone number' });
+    }
+    
+    // Generate OTP
+    const otp = generateOTP();
+    const otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
+    
+    // Store OTP
+    user.phoneVerificationOTP = otp;
+    user.phoneVerificationExpire = otpExpire;
+    await user.save();
+    
+    // Send OTP via SMS (mock)
+    await sendOTPviaSMS(phoneNumber, otp);
+    
+    res.status(200).json({ 
+      message: 'OTP sent successfully',
+      userId: user._id
+    });
+    
+  } catch (error) {
+    console.error('Send login OTP error:', error);
+    res.status(500).json({ message: 'Server error during OTP sending' });
+  }
+});
+
+// @desc    Login with OTP
+// @route   POST /api/users/login-with-otp
+// @access  Public
+router.post('/login-with-otp', async (req, res) => {
+  try {
+    const { userId, otp } = req.body;
+    
+    if (!userId || !otp) {
+      return res.status(400).json({ message: 'User ID and OTP are required' });
+    }
+    
+    // Find user
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    
+    // Verify OTP
+    const isValid = verifyOTP(
+      user.phoneVerificationOTP,
+      user.phoneVerificationExpire,
+      otp
+    );
+    
+    if (!isValid) {
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+    
+    // Clear OTP after successful verification
+    user.phoneVerificationOTP = undefined;
+    user.phoneVerificationExpire = undefined;
+    user.lastLogin = Date.now();
+    await user.save();
+    
+    // Generate tokens
+    const accessToken = generateToken(user._id);
+    const refreshToken = generateRefreshToken(user._id);
+    
+    // Calculate expiration time for refresh token
+    const refreshExpiration = new Date();
+    refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
+    
+    // Add refresh token to user's tokens list
+    await user.addRefreshToken({
+      token: refreshToken,
+      expiresAt: refreshExpiration,
+      userAgent: req.headers['user-agent'] || 'unknown',
+      ipAddress: req.ip || 'unknown'
+    });
+    
+    res.json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      isAdmin: user.isAdmin,
+      isCompany: user.isCompany,
+      profile: user.profile || {},
+      accessToken,
+      refreshToken,
+    });
+    
+  } catch (error) {
+    console.error('Login with OTP error:', error);
+    res.status(500).json({ message: 'Server error during OTP login' });
   }
 });
 
