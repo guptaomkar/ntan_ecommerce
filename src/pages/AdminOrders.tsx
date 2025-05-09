@@ -36,6 +36,7 @@ import apiServices from "@/lib/api/apiServices";
 const ORDER_STATUSES = {
   PROCESSING: "Processing",
   SHIPPED: "Shipped", 
+  OUT_FOR_DELIVERY: "Out for Delivery",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
   REFUNDED: "Refunded"
@@ -199,6 +200,8 @@ const AdminOrders = () => {
         return <Package className="h-4 w-4 text-purple-500" />;
       case 'Shipped':
         return <TruckIcon className="h-4 w-4 text-orange-500" />;
+      case 'Out for Delivery':
+        return <TruckIcon className="h-4 w-4 text-blue-500" />;
       case 'Delivered':
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'Cancelled':
@@ -220,6 +223,8 @@ const AdminOrders = () => {
         return 'bg-purple-100 text-purple-800';
       case 'Shipped':
         return 'bg-orange-100 text-orange-800';
+      case 'Out for Delivery':
+        return 'bg-blue-100 text-blue-800';
       case 'Delivered':
         return 'bg-green-100 text-green-800';
       case 'Cancelled':
@@ -279,143 +284,152 @@ const AdminOrders = () => {
                 <p className="text-red-500">{error}</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order ID</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Total</TableHead>
-                      <TableHead>Order Status</TableHead>
-                      <TableHead>Payment Status</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {orders.length === 0 ? (
+              <div className="flex flex-col gap-2">
+                <div className="overflow-x-auto">
+                  <div className="h-2 min-w-full">
+                    <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div className="w-full h-full" />
+                    </div>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
                       <TableRow>
-                        <TableCell colSpan={7} className="text-center">No orders found</TableCell>
+                        <TableHead>Order ID</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Total</TableHead>
+                        <TableHead>Order Status</TableHead>
+                        <TableHead>Payment Status</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
-                    ) : (
-                      orders.map(order => (
-                        <TableRow key={order._id || order.id}>
-                          <TableCell className="font-medium">#{order._id || order.id}</TableCell>
-                          <TableCell>
-                            {order.customer?.name || order.user?.name || 'N/A'}
-                            <div className="text-xs text-gray-500">
-                              {order.customer?.email || order.user?.email || 'No email'}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {formatDate(order.createdAt)}
-                            <div className="text-xs text-gray-500">
-                              {order.updatedAt && `Updated: ${formatDate(order.updatedAt)}`}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {order.totalPrice !== undefined
-                              ? `₹${parseFloat(order.totalPrice).toFixed(2)}`
-                              : order.total !== undefined
-                                ? `₹${parseFloat(order.total).toFixed(2)}`
-                                : `₹0.00`}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              {getStatusIcon(order.status)}
-                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
-                                {order.status}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {order.payment ? (
-                              <div className="flex flex-col gap-1">
-                                <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.payment.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : order.payment.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
-                                  {order.payment.status === 'COMPLETED' ? (
-                                    <CheckCircle className="h-3 w-3" />
-                                  ) : order.payment.status === 'PENDING' ? (
-                                    <AlertTriangle className="h-3 w-3" />
-                                  ) : (
-                                    <XCircle className="h-3 w-3" />
-                                  )}
-                                  {order.payment.status}
-                                </span>
-                                <span className="text-xs text-gray-500">
-                                  {order.payment.method} • ₹{order.payment.amount?.toFixed(2)}
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="flex flex-col gap-1">
-                                {/* Special override for Razorpay payments */}
-                                {order.paymentMethod === 'Razorpay' ? (
-                                  <>
-                                    <span className="px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 bg-green-100 text-green-800">
-                                      <CheckCircle className="h-3 w-3" />
-                                      Completed
-                                    </span>
-                                    <span className="text-xs text-gray-500">
-                                      Razorpay • ₹{order.totalPrice?.toFixed(2)}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.paymentStatus === 'Completed' ? 'bg-green-100 text-green-800' : order.paymentStatus === 'Pending' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
-                                      {order.paymentStatus === 'Completed' ? (
-                                        <CheckCircle className="h-3 w-3" />
-                                      ) : order.paymentStatus === 'Pending' ? (
-                                        <AlertTriangle className="h-3 w-3" />
-                                      ) : (
-                                        <XCircle className="h-3 w-3" />
-                                      )}
-                                      {order.paymentStatus}
-                                    </span>
-                                    <span className="text-xs text-gray-500">
-                                      {order.paymentMethod} • ₹{order.totalPrice?.toFixed(2)}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex gap-2">
-                              <Button 
-                                variant="outline" 
-                                size="sm"
-                                onClick={() => viewOrderDetails(order)}
-                              >
-                                View
-                              </Button>
-                              
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="secondary" size="sm">
-                                    Update Status
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {Object.values(ORDER_STATUSES).map(status => (
-                                    <DropdownMenuItem 
-                                      key={status}
-                                      disabled={order.status === status}
-                                      onClick={() => handleStatusChange(order._id || order.id, status)}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        {getStatusIcon(status)}
-                                        <span>{status}</span>
-                                      </div>
-                                    </DropdownMenuItem>
-                                  ))}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          </TableCell>
+                    </TableHeader>
+                    <TableBody>
+                      {orders.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="text-center">No orders found</TableCell>
                         </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
+                      ) : (
+                        orders.map(order => (
+                          <TableRow key={order._id || order.id}>
+                            <TableCell className="font-medium">#{order._id || order.id}</TableCell>
+                            <TableCell>
+                              {order.customer?.name || order.user?.name || 'N/A'}
+                              <div className="text-xs text-gray-500">
+                                {order.customer?.email || order.user?.email || 'No email'}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {formatDate(order.createdAt)}
+                              <div className="text-xs text-gray-500">
+                                {order.updatedAt && `Updated: ${formatDate(order.updatedAt)}`}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {order.totalPrice !== undefined
+                                ? `₹${parseFloat(order.totalPrice).toFixed(2)}`
+                                : order.total !== undefined
+                                  ? `₹${parseFloat(order.total).toFixed(2)}`
+                                  : `₹0.00`}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-1.5">
+                                {getStatusIcon(order.status)}
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
+                                  {order.status}
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {order.payment ? (
+                                <div className="flex flex-col gap-1">
+                                  <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.payment.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : order.payment.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
+                                    {order.payment.status === 'COMPLETED' ? (
+                                      <CheckCircle className="h-3 w-3" />
+                                    ) : order.payment.status === 'PENDING' ? (
+                                      <AlertTriangle className="h-3 w-3" />
+                                    ) : (
+                                      <XCircle className="h-3 w-3" />
+                                    )}
+                                    {order.payment.status}
+                                  </span>
+                                  <span className="text-xs text-gray-500">
+                                    {order.payment.method} • ₹{order.payment.amount?.toFixed(2)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="flex flex-col gap-1">
+                                  {/* Special override for Razorpay payments */}
+                                  {order.paymentMethod === 'Razorpay' ? (
+                                    <>
+                                      <span className="px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 bg-green-100 text-green-800">
+                                        <CheckCircle className="h-3 w-3" />
+                                        Completed
+                                      </span>
+                                      <span className="text-xs text-gray-500">
+                                        Razorpay • ₹{order.totalPrice?.toFixed(2)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${order.paymentStatus === 'Completed' ? 'bg-green-100 text-green-800' : order.paymentStatus === 'Pending' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
+                                        {order.paymentStatus === 'Completed' ? (
+                                          <CheckCircle className="h-3 w-3" />
+                                        ) : order.paymentStatus === 'Pending' ? (
+                                          <AlertTriangle className="h-3 w-3" />
+                                        ) : (
+                                          <XCircle className="h-3 w-3" />
+                                        )}
+                                        {order.paymentStatus}
+                                      </span>
+                                      <span className="text-xs text-gray-500">
+                                        {order.paymentMethod} • ₹{order.totalPrice?.toFixed(2)}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex gap-2">
+                                <Button 
+                                  variant="outline" 
+                                  size="sm"
+                                  onClick={() => viewOrderDetails(order)}
+                                >
+                                  View
+                                </Button>
+                                
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="secondary" size="sm">
+                                      Update Status
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {Object.values(ORDER_STATUSES).map(status => (
+                                      <DropdownMenuItem 
+                                        key={status}
+                                        disabled={order.status === status}
+                                        onClick={() => handleStatusChange(order._id || order.id, status)}
+                                      >
+                                        <div className="flex items-center gap-2">
+                                          {getStatusIcon(status)}
+                                          <span>{status}</span>
+                                        </div>
+                                      </DropdownMenuItem>
+                                    ))}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
             )}
           </CardContent>

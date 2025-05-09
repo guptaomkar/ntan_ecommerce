@@ -119,14 +119,14 @@ const orderSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: ['Processing', 'Shipped', 'Delivered', 'Cancelled', 'Refunded'],
+      enum: ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled', 'Refunded'],
       default: 'Processing',
     },
     statusHistory: [
       {
         status: {
           type: String,
-          enum: ['Processing', 'Shipped', 'Delivered', 'Cancelled', 'Refunded'],
+          enum: ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled', 'Refunded'],
           required: true,
         },
         timestamp: {
