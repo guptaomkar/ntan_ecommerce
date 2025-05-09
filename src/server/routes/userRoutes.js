@@ -58,39 +58,39 @@ router.post('/', async (req, res) => {
     // Save the updated user
     await tempUser.save();
 
-    // Generate tokens
+      // Generate tokens
     const accessToken = generateToken(tempUser._id);
     const refreshToken = generateRefreshToken(tempUser._id);
-    
-    // Calculate expiration time for refresh token
-    const refreshExpiration = new Date();
-    refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
-    
-    // Add refresh token to user's tokens list with metadata
+      
+      // Calculate expiration time for refresh token
+      const refreshExpiration = new Date();
+      refreshExpiration.setDate(refreshExpiration.getDate() + 30); // 30 days
+      
+      // Add refresh token to user's tokens list with metadata
     await tempUser.addRefreshToken({
-      token: refreshToken,
-      expiresAt: refreshExpiration,
-      userAgent: req.headers['user-agent'] || 'unknown',
-      ipAddress: req.ip || 'unknown'
-    });
+        token: refreshToken,
+        expiresAt: refreshExpiration,
+        userAgent: req.headers['user-agent'] || 'unknown',
+        ipAddress: req.ip || 'unknown'
+      });
 
-    // In a production system, you'd send verification email here
-    // For now, log the verification token
-    console.log(`Verification token for ${email}: ${verificationToken}`);
+      // In a production system, you'd send verification email here
+      // For now, log the verification token
+      console.log(`Verification token for ${email}: ${verificationToken}`);
 
-    res.status(201).json({
+      res.status(201).json({
       _id: tempUser._id,
       name: tempUser.name,
       email: tempUser.email,
       phoneNumber: tempUser.phoneNumber,
       isAdmin: tempUser.isAdmin,
       isCompany: tempUser.isCompany,
-      accessToken,
-      refreshToken,
+        accessToken,
+        refreshToken,
       accountStatus: tempUser.accountStatus,
       isEmailVerified: tempUser.isEmailVerified,
       isPhoneVerified: tempUser.isPhoneVerified
-    });
+      });
   } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({ message: 'Server error during registration' });

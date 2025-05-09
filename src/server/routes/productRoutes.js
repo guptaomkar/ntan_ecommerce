@@ -3,6 +3,7 @@ import Product from '../models/productModel.js';
 import { protect, admin, company } from '../middleware/authMiddleware.js';
 import mongoose from 'mongoose';
 import Category from '../models/Category.js';
+import Order from '../models/orderModel.js';
 
 const router = express.Router();
 
@@ -386,6 +387,24 @@ router.post('/:id/reviews', protect, async (req, res) => {
 
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
+    }
+
+    // Verify that the user has purchased the product
+    const orders = await Order.find({
+      user: req.user._id,
+      isPaid: true,
+      status: { $in: ['Processing', 'Shipped', 'Delivered'] }
+    });
+
+    // Check if any of the orders contain the product
+    const hasPurchased = orders.some(order => 
+      order.orderItems.some(item => 
+        item.product.toString() === req.params.id.toString()
+      )
+    );
+
+    if (!hasPurchased) {
+      return res.status(403).json({ message: 'You can only review products you have purchased' });
     }
 
     // Check if user already reviewed this product

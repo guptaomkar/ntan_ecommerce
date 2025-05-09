@@ -20,6 +20,7 @@ import adminRequestRoutes from './routes/adminRequestRoutes.js';
 import cartRoutes from './routes/cartRoutes.js';
 import panCardRoutes from './routes/panCardRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
+import reviewRoutes from './routes/reviewRoutes.js';
 
 // Try to connect to MongoDB, but continue if it fails
 try {
@@ -51,6 +52,28 @@ app.use('/api/admin-requests', adminRequestRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/pancard', panCardRoutes);
 app.use('/api/transactions', transactionRoutes);
+app.use('/api/reviews', reviewRoutes);
+
+// Add a debug route for reviews
+app.get('/api/debug/reviews/:productId', async (req, res) => {
+  try {
+    const { productId } = req.params;
+    const mongoose = await import('mongoose');
+    const Review = mongoose.default.model('Review');
+    
+    const reviews = await Review.find({ product: productId })
+      .sort({ createdAt: -1 })
+      .populate('user', 'name');
+      
+    res.json({
+      count: reviews.length,
+      reviews: reviews
+    });
+  } catch (error) {
+    console.error('Debug route error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
 
 // Get the directory name
 const __filename = fileURLToPath(import.meta.url);

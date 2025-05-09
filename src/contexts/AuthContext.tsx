@@ -552,15 +552,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoggedIn,
-        login,
+    <AuthContext.Provider 
+      value={{ 
+        user, 
+        isLoggedIn, 
+        login, 
         loginWithPhone,
         sendPhoneOTP,
         logout: performLogout,
-        isAdminUser,
+        isAdminUser, 
         isCompanyUser,
         isRegularUser,
         convertToAdmin,

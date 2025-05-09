@@ -1,5 +1,6 @@
 import Review from '../models/reviewModel.js';
 import Product from '../models/productModel.js';
+import Order from '../models/orderModel.js';
 import asyncHandler from 'express-async-handler';
 
 // @desc    Get reviews by user
@@ -18,24 +19,58 @@ const getUserReviews = asyncHandler(async (req, res) => {
 // @route   GET /api/reviews/product/:productId
 // @access  Public
 const getProductReviews = asyncHandler(async (req, res) => {
+  console.log(`Getting reviews for product: ${req.params.productId}`);
+  
   const reviews = await Review.find({ product: req.params.productId })
     .sort({ createdAt: -1 })
     .populate('user', 'name');
+    
+  console.log(`Found ${reviews.length} reviews for product ${req.params.productId}`);
+  console.log(reviews);
   
   res.json(reviews);
 });
+
+// Helper function to check if a user has purchased a product
+const verifyUserPurchased = async (userId, productId) => {
+  // Check if user has any completed order with this product
+  const orders = await Order.find({
+    user: userId,
+    isPaid: true,
+    status: { $in: ['Processing', 'Shipped', 'Delivered'] }
+  });
+
+  // Check if any of the orders contain the product
+  return orders.some(order => 
+    order.orderItems.some(item => 
+      item.product.toString() === productId.toString()
+    )
+  );
+};
 
 // @desc    Create a review
 // @route   POST /api/reviews
 // @access  Private
 const createReview = asyncHandler(async (req, res) => {
   const { productId, orderId, rating, title, content, images } = req.body;
+  console.log(`Creating review for product: ${productId}, by user: ${req.user._id}`);
 
   // Check if product exists
   const product = await Product.findById(productId);
   if (!product) {
+    console.log(`Product ${productId} not found`);
     res.status(404);
     throw new Error('Product not found');
+  }
+
+  // Verify that the user has purchased the product
+  const hasPurchased = await verifyUserPurchased(req.user._id, productId);
+  console.log(`User purchase verification: ${hasPurchased}`);
+  
+  if (!hasPurchased) {
+    console.log(`User ${req.user._id} has not purchased product ${productId}`);
+    res.status(403);
+    throw new Error('You can only review products you have purchased');
   }
 
   // Check if user has already reviewed this product
@@ -45,6 +80,7 @@ const createReview = asyncHandler(async (req, res) => {
   });
 
   if (existingReview) {
+    console.log(`User ${req.user._id} has already reviewed product ${productId}`);
     res.status(400);
     throw new Error('Product already reviewed');
   }
@@ -60,6 +96,7 @@ const createReview = asyncHandler(async (req, res) => {
   });
 
   const createdReview = await review.save();
+  console.log(`Review created successfully: ${createdReview._id}`);
 
   // Update product ratings
   const allProductReviews = await Review.find({ product: productId });
@@ -69,6 +106,7 @@ const createReview = asyncHandler(async (req, res) => {
   product.rating = averageRating;
   product.numReviews = allProductReviews.length;
   await product.save();
+  console.log(`Updated product ${productId} rating to ${averageRating}`);
 
   res.status(201).json(createdReview);
 });
@@ -85,6 +123,13 @@ const updateReview = asyncHandler(async (req, res) => {
   });
 
   if (review) {
+    // Verify that the user has purchased the product
+    const hasPurchased = await verifyUserPurchased(req.user._id, review.product);
+    if (!hasPurchased) {
+      res.status(403);
+      throw new Error('You can only update reviews for products you have purchased');
+    }
+
     review.rating = rating || review.rating;
     review.title = title || review.title;
     review.content = content || review.content;
@@ -120,8 +165,15 @@ const deleteReview = asyncHandler(async (req, res) => {
   });
 
   if (review) {
+    // Verify that the user has purchased the product
+    const hasPurchased = await verifyUserPurchased(req.user._id, review.product);
+    if (!hasPurchased) {
+      res.status(403);
+      throw new Error('You can only delete reviews for products you have purchased');
+    }
+
     const productId = review.product;
-    await review.remove();
+    await Review.deleteOne({ _id: review._id });
 
     // Update product ratings
     const product = await Product.findById(productId);

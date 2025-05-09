@@ -660,4 +660,31 @@ router.post('/verify-payment', protect, async (req, res) => {
   }
 });
 
+// Check if user has purchased a product
+// GET /api/orders/check-product-purchase/:productId
+router.get('/check-product-purchase/:productId', protect, async (req, res) => {
+  try {
+    const productId = req.params.productId;
+    
+    // Check if user has any completed order with this product
+    const orders = await Order.find({
+      user: req.user._id,
+      isPaid: true,
+      status: { $in: ['Processing', 'Shipped', 'Delivered'] }
+    });
+
+    // Check if any of the orders contain the product
+    const hasPurchased = orders.some(order => 
+      order.orderItems.some(item => 
+        item.product.toString() === productId.toString()
+      )
+    );
+
+    res.json({ hasPurchased });
+  } catch (error) {
+    console.error("Error checking purchase status:", error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
 export default router;

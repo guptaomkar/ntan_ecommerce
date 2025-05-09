@@ -290,68 +290,68 @@ const Login = () => {
               <TabsContent value="email">
                 <Form {...emailForm}>
                   <form onSubmit={emailForm.handleSubmit(onEmailSubmit)} className="space-y-6">
-                    <FormField
+                <FormField
                       control={emailForm.control}
-                      name="email"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Email</FormLabel>
-                          <FormControl>
-                            <Input 
-                              placeholder="Enter your email"
-                              type="email"
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    
-                    <FormField
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Email</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter your email"
+                          type="email"
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
                       control={emailForm.control}
-                      name="password"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Password</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Input 
-                                placeholder="Enter your password"
-                                type={showPassword ? "text" : "password"}
-                                {...field} 
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute right-0 top-0"
-                                onClick={() => setShowPassword(!showPassword)}
-                              >
-                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                              </Button>
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    
-                    <div className="text-right">
-                      <Link to="/forgot-password" className="text-sm text-joy-red hover:underline">
-                        Forgot password?
-                      </Link>
-                    </div>
-                    
-                    <Button 
-                      type="submit" 
-                      className="w-full bg-joy-red hover:bg-joy-red/90"
+                  name="password"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Password</FormLabel>
+                      <FormControl>
+                        <div className="relative">
+                          <Input 
+                            placeholder="Enter your password"
+                            type={showPassword ? "text" : "password"}
+                            {...field} 
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="absolute right-0 top-0"
+                            onClick={() => setShowPassword(!showPassword)}
+                          >
+                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </Button>
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <div className="text-right">
+                  <Link to="/forgot-password" className="text-sm text-joy-red hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
+                
+                <Button 
+                  type="submit" 
+                  className="w-full bg-joy-red hover:bg-joy-red/90"
                       disabled={emailForm.formState.isSubmitting}
-                    >
+                >
                       {emailForm.formState.isSubmitting ? "Logging in..." : "Login"}
-                    </Button>
-                  </form>
-                </Form>
+                </Button>
+              </form>
+            </Form>
               </TabsContent>
               
               <TabsContent value="phone">
