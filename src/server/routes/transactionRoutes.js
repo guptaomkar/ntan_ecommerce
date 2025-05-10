@@ -378,6 +378,49 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
   }
 });
 
+// Get total revenue from all admins
+// GET /api/transactions/total-revenue
+router.get('/total-revenue', protect, admin, async (req, res) => {
+  try {
+    // Verify user is a company owner (isAdmin=true AND isCompany=true)
+    const isCompanyOwner = req.user.isAdmin && req.user.isCompany;
+    
+    if (!isCompanyOwner) {
+      return res.status(403).json({ 
+        message: 'Access denied: Only company owners can view total revenue data'
+      });
+    }
+    
+    // Get all transactions
+    const Transaction = mongoose.model('Transaction');
+    const transactions = await Transaction.find({})
+      .populate('order', 'totalPrice');
+    
+    let totalRevenue = 0;
+    
+    // Sum up all transaction amounts
+    transactions.forEach(transaction => {
+      let amount = 0;
+      
+      // Try to get amount from different sources
+      if (typeof transaction.amount === 'number' && !isNaN(transaction.amount)) {
+        amount = transaction.amount;
+      } else if (typeof transaction.amount === 'string') {
+        amount = parseFloat(transaction.amount) || 0;
+      } else if (transaction.order && typeof transaction.order.totalPrice === 'number') {
+        amount = transaction.order.totalPrice;
+      }
+      
+      totalRevenue += amount;
+    });
+    
+    res.json({ totalRevenue });
+  } catch (error) {
+    console.error('Error getting total revenue:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get transaction by ID
 // GET /api/transactions/:id
 router.get('/:id', protect, async (req, res) => {

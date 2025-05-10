@@ -423,6 +423,10 @@ export const transactionAPI = {
   // Admin update transaction status
   updateTransactionStatus: (transactionId, status) => 
     api.put(`/transactions/${transactionId}/status`, { status }),
+    
+  // Get total revenue from all admins (company owner only)
+  getTotalRevenue: () =>
+    api.get('/transactions/total-revenue'),
 };
 
 export default api;

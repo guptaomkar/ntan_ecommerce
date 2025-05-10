@@ -28,6 +28,7 @@ import {
   Legend,
 } from "recharts";
 import axios from 'axios';
+import apiServices from "@/lib/api/apiServices";
 
 // Create a simple inline implementation of the required API methods
 const api = axios.create({
@@ -67,6 +68,7 @@ const CompanyDashboard = () => {
   const [pendingAdmins, setPendingAdmins] = useState<any[]>([]);
   const [approvedAdmins, setApprovedAdmins] = useState<any[]>([]);
   const [expandedAdminId, setExpandedAdminId] = useState<string | null>(null);
+  const [adminSalesData, setAdminSalesData] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -201,18 +203,49 @@ const CompanyDashboard = () => {
       }
     }
     
-    // Calculate metrics
-    const totalRevenue = orders.reduce((sum, order) => sum + parseFloat(order.total || 0), 0);
-    const totalOrders = orders.length;
-    const totalProducts = products.length;
-    
-    // Set initial metrics with placeholder for activeUsers
+    // Set initial metrics with placeholders
     setMetrics({
-      totalRevenue,
-      totalOrders,
-      totalProducts,
+      totalRevenue: 0,
+      totalOrders: orders.length,
+      totalProducts: products.length,
       activeUsers: 0
     });
+    
+    // Fetch total revenue from API
+    const fetchTotalRevenue = async () => {
+      try {
+        // Get user session from localStorage
+        const userSessionString = localStorage.getItem('userSession');
+        
+        if (!userSessionString) {
+          console.error('No user session found');
+          return;
+        }
+        
+        const userSession = JSON.parse(userSessionString);
+        const accessToken = userSession?.user?.accessToken;
+        
+        if (!accessToken) {
+          console.error('No access token found in user session');
+          return;
+        }
+        
+        // Use the API service to get total revenue
+        const response = await apiServices.transactionAPI.getTotalRevenue();
+        
+        if (response.data && typeof response.data.totalRevenue === 'number') {
+          // Update metrics with actual total revenue
+          setMetrics(prevMetrics => ({
+            ...prevMetrics,
+            totalRevenue: response.data.totalRevenue
+          }));
+        } else {
+          console.error('Failed to fetch total revenue:', response);
+        }
+      } catch (error) {
+        console.error('Error fetching total revenue:', error);
+      }
+    };
     
     // Fetch active users count from database
     const fetchActiveUsers = async () => {
@@ -254,6 +287,7 @@ const CompanyDashboard = () => {
       }
     };
     
+    fetchTotalRevenue();
     fetchActiveUsers();
   };
   
@@ -446,11 +480,58 @@ const CompanyDashboard = () => {
     }
   };
   
-  const toggleAdminDetails = (adminId: string) => {
+  const toggleAdminDetails = async (adminId: string) => {
     if (expandedAdminId === adminId) {
       setExpandedAdminId(null);
     } else {
       setExpandedAdminId(adminId);
+      
+      // Fetch admin's total sales when expanding the details
+      if (!adminSalesData[adminId]) {
+        try {
+          // Get user session from localStorage for the token
+          const userSessionString = localStorage.getItem('userSession');
+          let accessToken = '';
+          
+          if (userSessionString) {
+            const userSession = JSON.parse(userSessionString);
+            accessToken = userSession?.user?.accessToken;
+          }
+          
+          if (!accessToken) {
+            console.error('No authorization token available');
+            return;
+          }
+          
+          // Get seller transactions for this admin
+          const response = await apiServices.transactionAPI.getSellerTransactions(adminId);
+          
+          if (response.data) {
+            // Calculate total sales from transactions
+            let totalSales = 0;
+            
+            response.data.forEach(transaction => {
+              let amount = 0;
+              
+              if (typeof transaction.amount === 'number' && !isNaN(transaction.amount)) {
+                amount = transaction.amount;
+              } else if (typeof transaction.amount === 'string') {
+                amount = parseFloat(transaction.amount) || 0;
+              }
+              
+              totalSales += amount;
+            });
+            
+            // Update the admin sales data state
+            setAdminSalesData(prev => ({
+              ...prev,
+              [adminId]: totalSales
+            }));
+          }
+        } catch (error) {
+          console.error(`Error fetching sales data for admin ${adminId}:`, error);
+        }
+      }
     }
   };
   
@@ -474,7 +555,7 @@ const CompanyDashboard = () => {
               <CardContent>
                 <div className="text-2xl font-bold">${metrics.totalRevenue.toFixed(2)}</div>
                 <p className="text-xs text-muted-foreground">
-                  From all orders across the platform
+                  Sum of all sales from all admins
                 </p>
               </CardContent>
             </Card>
@@ -816,6 +897,7 @@ const CompanyDashboard = () => {
                                           <p><strong>Full Name:</strong> {admin.name}</p>
                                           <p><strong>Email:</strong> {admin.email}</p>
                                           <p><strong>Role:</strong> Admin</p>
+                                          <p><strong>Total Sales:</strong> ${adminSalesData[admin._id] ? adminSalesData[admin._id].toFixed(2) : '0.00'}</p>
                                         </div>
                                         <div>
                                           <p><strong>Account Created:</strong> {new Date(admin.createdAt).toLocaleString()}</p>

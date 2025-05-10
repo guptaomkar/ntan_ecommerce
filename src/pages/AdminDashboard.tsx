@@ -32,17 +32,17 @@ import {
 } from "recharts";
 import axios from "axios";
 import apiServices from "@/lib/api/apiServices";
-import { 
-  RefreshIcon, 
-  ArrowUpIcon, 
-  ArrowDownIcon,
-  ExclamationCircleIcon,
-  ExclamationIcon,
-  InformationCircleIcon
-} from '@heroicons/react/solid';
-import { formatCurrency } from '../utils/formatting';
-import AdminSidebar from '../components/AdminSidebar';
-import ProductList from '../components/ProductList';
+// import { 
+//   RefreshIcon, 
+//   ArrowUpIcon, 
+//   ArrowDownIcon,
+//   ExclamationCircleIcon,
+//   ExclamationIcon,
+//   InformationCircleIcon
+// } from '@heroicons/react/solid';
+// import { formatCurrency } from '../utils/formatting';
+// import AdminSidebar from '../components/AdminSidebar';
+// import ProductList from '../components/ProductList';
 // Import CSS for admin alert
 import "../styles/admin.css";
 
