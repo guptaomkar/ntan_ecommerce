@@ -2,14 +2,26 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import fs from 'fs';
 
 // Find .env file path dynamically
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..', '..', '..');
 
-// Load environment variables from explicit path to ensure consistency
-dotenv.config({ path: path.resolve(rootDir, '.env') });
+// Define possible .env file paths
+const standardEnvPath = path.resolve(rootDir, '.env');
+const alternateEnvPath = path.resolve(rootDir, 'cUsersHimanDownloadsContract---------------------------------depc_w_f.env');
+
+// Check which .env file exists and load it
+let envPath = standardEnvPath;
+if (!fs.existsSync(standardEnvPath) && fs.existsSync(alternateEnvPath)) {
+  console.log('Using alternate .env file path');
+  envPath = alternateEnvPath;
+}
+
+// Load environment variables from the detected path
+dotenv.config({ path: envPath });
 
 // Set hardcoded fallback secrets (for development only - not for production use)
 // These should match the values in your .env file to ensure consistency if env loading fails
@@ -23,6 +35,7 @@ const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || FALLBACK_REFRES
 // Log config loading status (helpful for debugging)
 console.log(`JWT config loaded: JWT_SECRET=${JWT_SECRET ? '[SECRET LOADED]' : 'MISSING'}`);
 console.log(`JWT config loaded: REFRESH_TOKEN_SECRET=${REFRESH_TOKEN_SECRET ? '[SECRET LOADED]' : 'MISSING'}`);
+console.log(`Twilio config status: TWILIO_ACCOUNT_SID=${process.env.TWILIO_ACCOUNT_SID ? '[LOADED]' : 'MISSING'}`);
 
 // Configure JWT options
 const JWT_CONFIG = {

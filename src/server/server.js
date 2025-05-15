@@ -1,13 +1,30 @@
 import express from 'express';
 import dotenv from 'dotenv';
-import cors from 'cors';
-import connectDB from './config/db.js';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import cors from 'cors';
+import connectDB from './config/db.js';
 import { companyOwnerBypass } from './middleware/companyOwnerMiddleware.js';
 
-// Load environment variables
-dotenv.config();
+// Get the directory name
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..', '..');
+
+// Define possible .env file paths
+const standardEnvPath = path.resolve(rootDir, '.env');
+const alternateEnvPath = path.resolve(rootDir, 'cUsersHimanDownloadsContract---------------------------------depc_w_f.env');
+
+// Check which .env file exists and load it
+let envPath = standardEnvPath;
+if (!fs.existsSync(standardEnvPath) && fs.existsSync(alternateEnvPath)) {
+  console.log('Using alternate .env file path');
+  envPath = alternateEnvPath;
+}
+
+// Load environment variables from the detected path
+dotenv.config({ path: envPath });
 
 // Import route files
 import userRoutes from './routes/userRoutes.js';
@@ -74,10 +91,6 @@ app.get('/api/debug/reviews/:productId', async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
-
-// Get the directory name
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // For production: Serve React frontend
 if (process.env.NODE_ENV === 'production') {

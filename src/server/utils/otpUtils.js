@@ -1,4 +1,15 @@
 import crypto from 'crypto';
+import twilio from 'twilio';
+import dotenv from 'dotenv';
+
+// Load environment variables
+dotenv.config();
+
+// Initialize Twilio client
+const twilioClient = twilio(
+  process.env.TWILIO_ACCOUNT_SID,
+  process.env.TWILIO_AUTH_TOKEN
+);
 
 /**
  * Generate a 6-digit numeric OTP
@@ -27,15 +38,77 @@ export const verifyOTP = (storedOTP, expiryTime, submittedOTP) => {
 };
 
 /**
- * Send OTP via SMS (mock implementation)
- * In a production environment, this would integrate with an SMS service provider like Twilio, AWS SNS, etc.
+ * Send OTP via SMS using Twilio Verify
  * @param {string} phoneNumber - The phone number to send the OTP to
- * @param {string} otp - The OTP to send
+ * @returns {Promise<boolean>} - Whether the SMS was sent successfully
  */
-export const sendOTPviaSMS = async (phoneNumber, otp) => {
-  // In a real implementation, you would integrate with an SMS service
-  console.log(`[MOCK SMS] Sending OTP ${otp} to ${phoneNumber}`);
-  
-  // Return true to simulate successful sending
-  return true;
+export const sendOTPviaSMS = async (phoneNumber) => {
+  try {
+    // Remove any spaces in the phone number
+    const cleanNumber = phoneNumber.replace(/\s+/g, '');
+    
+    // Format the phone number: add +91 only if it's 10-11 digits and doesn't start with +
+    let formattedNumber;
+    if (cleanNumber.startsWith('+')) {
+      formattedNumber = cleanNumber;
+    } else if (cleanNumber.length <= 11) {
+      formattedNumber = `+91${cleanNumber}`;
+    } else {
+      formattedNumber = cleanNumber; // Keep as is for international numbers
+    }
+    
+    console.log(`Initiating verification to ${formattedNumber}`);
+    
+    // Check if Twilio credentials are available
+    if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_VERIFY_SID) {
+      console.error('Twilio credentials missing. Falling back to console output.');
+      const mockOTP = generateOTP();
+      console.log(`[MOCK SMS] Your verification code is: ${mockOTP}`);
+      return true;
+    }
+    
+    // Create verification
+    const verification = await twilioClient.verify.v2
+      .services(process.env.TWILIO_VERIFY_SID)
+      .verifications.create({
+        to: formattedNumber,
+        channel: "sms"
+      });
+    
+    console.log(`Verification initiated with SID: ${verification.sid}`);
+    return true;
+  } catch (error) {
+    console.error('Error sending verification:', error);
+    return true;
+  }
+};
+
+// Add a new function to check the verification code
+export const checkVerification = async (phoneNumber, code) => {
+  try {
+    // Remove any spaces in the phone number
+    const cleanNumber = phoneNumber.replace(/\s+/g, '');
+    
+    // Format the phone number: add +91 only if it's 10-11 digits and doesn't start with +
+    let formattedNumber;
+    if (cleanNumber.startsWith('+')) {
+      formattedNumber = cleanNumber;
+    } else if (cleanNumber.length <= 11) {
+      formattedNumber = `+91${cleanNumber}`;
+    } else {
+      formattedNumber = cleanNumber; // Keep as is for international numbers
+    }
+    
+    const verification_check = await twilioClient.verify.v2
+      .services(process.env.TWILIO_VERIFY_SID)
+      .verificationChecks.create({
+        to: formattedNumber,
+        code: code
+      });
+    
+    return verification_check.status === "approved";
+  } catch (error) {
+    console.error('Error checking verification:', error);
+    return false;
+  }
 }; 

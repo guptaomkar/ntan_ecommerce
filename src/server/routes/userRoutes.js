@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import User from '../models/userModel.js';
 import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin, adminOrCompany } from '../middleware/authMiddleware.js';
 import mongoose from 'mongoose';
-import { generateOTP, verifyOTP, sendOTPviaSMS } from '../utils/otpUtils.js';
+import { generateOTP, verifyOTP, sendOTPviaSMS, checkVerification } from '../utils/otpUtils.js';
 
 const router = express.Router();
 
@@ -542,12 +542,7 @@ router.post('/send-registration-otp', async (req, res) => {
       return res.status(400).json({ message: 'Phone number is already registered' });
     }
     
-    // Generate OTP
-    const otp = generateOTP();
-    const otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
-    
-    // Store OTP temporarily (either in a temporary user record or session)
-    // In this implementation, we'll store it in a temporary user record
+    // Store phone number temporarily (in a temporary user record)
     let tempUser = await User.findOne({ phoneNumber, isPhoneVerified: false });
     
     if (!tempUser) {
@@ -559,14 +554,12 @@ router.post('/send-registration-otp', async (req, res) => {
         isPhoneVerified: false,
         accountStatus: 'pending'
       });
+      
+      await tempUser.save();
     }
     
-    tempUser.phoneVerificationOTP = otp;
-    tempUser.phoneVerificationExpire = otpExpire;
-    await tempUser.save();
-    
-    // Send OTP via SMS (mock)
-    await sendOTPviaSMS(phoneNumber, otp);
+    // Send OTP via Twilio Verify
+    await sendOTPviaSMS(phoneNumber);
     
     res.status(200).json({ 
       message: 'OTP sent successfully',
@@ -597,12 +590,8 @@ router.post('/verify-registration-otp', async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    // Verify OTP
-    const isValid = verifyOTP(
-      tempUser.phoneVerificationOTP,
-      tempUser.phoneVerificationExpire,
-      otp
-    );
+    // Verify OTP using Twilio Verify
+    const isValid = await checkVerification(tempUser.phoneNumber, otp);
     
     if (!isValid) {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
@@ -610,8 +599,6 @@ router.post('/verify-registration-otp', async (req, res) => {
     
     // Mark phone as verified
     tempUser.isPhoneVerified = true;
-    tempUser.phoneVerificationOTP = undefined;
-    tempUser.phoneVerificationExpire = undefined;
     await tempUser.save();
     
     res.status(200).json({ 
@@ -643,17 +630,8 @@ router.post('/send-login-otp', async (req, res) => {
       return res.status(404).json({ message: 'No verified account found with this phone number' });
     }
     
-    // Generate OTP
-    const otp = generateOTP();
-    const otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
-    
-    // Store OTP
-    user.phoneVerificationOTP = otp;
-    user.phoneVerificationExpire = otpExpire;
-    await user.save();
-    
-    // Send OTP via SMS (mock)
-    await sendOTPviaSMS(phoneNumber, otp);
+    // Send OTP via Twilio Verify
+    await sendOTPviaSMS(phoneNumber);
     
     res.status(200).json({ 
       message: 'OTP sent successfully',
@@ -683,20 +661,14 @@ router.post('/login-with-otp', async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    // Verify OTP
-    const isValid = verifyOTP(
-      user.phoneVerificationOTP,
-      user.phoneVerificationExpire,
-      otp
-    );
+    // Verify OTP using Twilio Verify
+    const isValid = await checkVerification(user.phoneNumber, otp);
     
     if (!isValid) {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
     
-    // Clear OTP after successful verification
-    user.phoneVerificationOTP = undefined;
-    user.phoneVerificationExpire = undefined;
+    // Update last login time
     user.lastLogin = Date.now();
     await user.save();
     
