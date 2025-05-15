@@ -66,10 +66,10 @@ const productData: Product = {
   description: "A beautiful and comfortable summer dress made from lightweight, breathable fabric. Perfect for hot days and casual outings. Features a flattering cut and elegant design.",
   category: "Women",
   images: [
-    "https://images.unsplash.com/photo-1572804013427-4d7ca7268217?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=765&q=80",
-    "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=688&q=80",
-    "https://images.unsplash.com/photo-1618932260643-eee4a2f652a6?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=780&q=80",
-    "https://images.unsplash.com/photo-1618932260643-eee4a2f652a6?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=780&q=80"
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E",
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E",
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E",
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E"
   ],
   defaultImageIndex: 0,
   colors: ["White", "Blue", "Pink", "Black"],

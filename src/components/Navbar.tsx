@@ -190,7 +190,9 @@ const Navbar = () => {
         <div className="flex items-center justify-between h-16">
           {/* Logo - redirects to /admin for admins, / for regular users */}
           <Link to={isAdminUser() ? "/admin" : "/"} className="flex items-center">
-            <img src={logo_ntan} alt="ntan" className="h-16" />
+          {/* we have given absolute position to the logo so that it is always on the left side of the navbar */}
+            <img src={logo_ntan} alt="ntan" className="h-16 scale-125 xl:ml-48 xl:absolute" />
+            {/* <img src={logo_ntan} alt="ntan" className="h-16 scale-125" /> */}
           </Link>
           
           {/* Search Bar - hide for admin users and users with pending admin requests */}
