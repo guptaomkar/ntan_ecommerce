@@ -336,7 +336,7 @@ const AdminPayments = () => {
   const processRefund = async (paymentId, orderId) => {
     try {
       // Update payment status
-      await apiServices.transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
+      await apiServices.transactionAPI.updateTransactionStatus(paymentId, "refunded");
       
       // Update local state
       const updatedPayments = payments.map(payment => 

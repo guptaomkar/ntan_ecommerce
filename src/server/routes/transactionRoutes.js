@@ -480,4 +480,43 @@ router.get('/', protect, admin, async (req, res) => {
   }
 });
 
+// Update transaction status (admin only)
+// PUT /api/transactions/:id/status
+router.put('/:id/status', protect, admin, async (req, res) => {
+  try {
+    const { status } = req.body;
+    
+    if (!status) {
+      return res.status(400).json({ message: 'Status is required' });
+    }
+    
+    const transaction = await Transaction.findById(req.params.id);
+    
+    if (!transaction) {
+      return res.status(404).json({ message: 'Transaction not found' });
+    }
+    
+    // Update transaction status
+    transaction.status = status;
+    
+    // If refunding, also update the order status
+    if (status.toUpperCase() === 'REFUNDED' || status.toLowerCase() === 'refunded') {
+      if (transaction.order) {
+        const order = await Order.findById(transaction.order);
+        if (order) {
+          order.status = 'Refunded';
+          await order.save();
+        }
+      }
+    }
+    
+    const updatedTransaction = await transaction.save();
+    
+    res.json(updatedTransaction);
+  } catch (error) {
+    console.error('Error updating transaction status:', error);
+    res.status(500).json({ message: 'Failed to update transaction status' });
+  }
+});
+
 export default router; 

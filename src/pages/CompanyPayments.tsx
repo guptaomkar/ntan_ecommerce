@@ -238,8 +238,25 @@ const CompanyPayments = () => {
         return new Date(b.date).getTime() - new Date(a.date).getTime();
       });
       
-      setPayments(sortedTransactions);
-      setFilteredPayments(sortedTransactions);
+      // Filter out duplicate order IDs, keeping only the most recent transaction per order
+      const orderIdMap = new Map();
+      const uniqueTransactions = sortedTransactions.filter(transaction => {
+        const orderIdStr = transaction.orderId.toString();
+        
+        // If we haven't seen this order ID before, keep it
+        if (!orderIdMap.has(orderIdStr)) {
+          orderIdMap.set(orderIdStr, true);
+          return true;
+        }
+        
+        // Otherwise, filter it out (it's a duplicate)
+        return false;
+      });
+      
+      console.log(`Filtered out ${sortedTransactions.length - uniqueTransactions.length} duplicate order IDs`);
+      
+      setPayments(uniqueTransactions);
+      setFilteredPayments(uniqueTransactions);
     } catch (err) {
       console.error("Error fetching transactions:", err);
       setError("Failed to load payment data. Please try again.");
@@ -344,7 +361,7 @@ const CompanyPayments = () => {
   const processRefund = async (paymentId, orderId) => {
     try {
       // Update payment status
-      await apiServices.transactionAPI.updateTransactionStatus(paymentId, "REFUNDED");
+      await apiServices.transactionAPI.updateTransactionStatus(paymentId, "refunded");
       
       // Update local state
       const updatedPayments = payments.map(payment => 
