@@ -1,4 +1,3 @@
-
 import { Truck, RotateCcw, Clock, CreditCard } from "lucide-react";
 
 const PromoSection = () => {
@@ -6,7 +5,7 @@ const PromoSection = () => {
     {
       icon: <Truck className="h-8 w-8 text-joy-red" />,
       title: "Free Shipping",
-      description: "On all orders over $50"
+      description: "On all orders over ₹50"
     },
     {
       icon: <RotateCcw className="h-8 w-8 text-joy-red" />,

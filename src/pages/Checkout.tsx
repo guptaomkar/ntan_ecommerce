@@ -148,7 +148,7 @@ const Checkout = () => {
     checkoutItems.reduce((total, item) => total + (item.price * item.quantity), 0),
   [checkoutItems]);
   
-  const shipping = subtotal > 0 ? 10.00 : 0;
+  const shipping = subtotal > 0 ? 10.00 : 0; // Value in rupees (₹)
   const tax = subtotal * 0.07;
   const total = subtotal + shipping + tax;
 

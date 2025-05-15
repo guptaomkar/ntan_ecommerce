@@ -83,7 +83,7 @@ const SearchResults = () => {
   // Filter states
   const [filteredResults, setFilteredResults] = useState<Product[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
-  const [priceRange, setPriceRange] = useState<[number, number]>([0, 2500]);
+  const [priceRange, setPriceRange] = useState<[number, number]>([0, 2500]); // Price range in rupees (₹)
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number>(0);
   const [availability, setAvailability] = useState<string>("all");

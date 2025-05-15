@@ -1,4 +1,3 @@
-
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 
@@ -43,7 +42,7 @@ const HeroSection = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <span className="font-medium">Free shipping on orders $50+</span>
+                <span className="font-medium">Free shipping on orders ₹50+</span>
               </div>
             </div>
           </div>
