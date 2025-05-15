@@ -21,6 +21,7 @@ import AdminProducts from "./pages/AdminProducts";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPayments from "./pages/AdminPayments";
 import CompanyDashboard from "./pages/CompanyDashboard";
+import CompanyPayments from "./pages/CompanyPayments";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import SearchResults from "./pages/SearchResults";
@@ -83,6 +84,7 @@ const App = () => (
                     <Route element={<CompanyRoute />}>
                       <Route path="/company" element={<CompanyDashboard />} />
                       <Route path="/company/profile" element={<ProfileInfo />} />
+                      <Route path="/company/payments" element={<CompanyPayments />} />
                     </Route>
 
                     {/* User-only routes (regular users, not admins or company) */}

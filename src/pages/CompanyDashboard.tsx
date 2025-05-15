@@ -1,6 +1,7 @@
 import React from "react";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { PlusCircle, Pencil, Trash2, BarChart3, Users, ShoppingBag, CreditCard, LayersIcon, CheckCircle, XCircle, Store } from "lucide-react";
+import { Link } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -547,17 +548,20 @@ const CompanyDashboard = () => {
           
           {/* Metrics Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-                <CreditCard className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">${metrics.totalRevenue.toFixed(2)}</div>
-                <p className="text-xs text-muted-foreground">
-                  Sum of all sales from all admins
-                </p>
-              </CardContent>
+            <Card className="h-full transition-all hover:shadow-md">
+              <Link to="/company/payments" className="block hover:no-underline">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+                  <CreditCard className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">${metrics.totalRevenue.toFixed(2)}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Sum of all sales from all admins
+                  </p>
+                  <p className="text-xs text-blue-600 mt-2">View all payments →</p>
+                </CardContent>
+              </Link>
             </Card>
             
             <Card>
@@ -601,11 +605,16 @@ const CompanyDashboard = () => {
           </div>
           
           <Tabs defaultValue="categories" className="space-y-4">
-            <TabsList>
+            <TabsList className="w-full">
               <TabsTrigger value="categories">Category Management</TabsTrigger>
               <TabsTrigger value="admins">Admin Approval Workflow</TabsTrigger>
               <TabsTrigger value="approved-admins">Approved Admins</TabsTrigger>
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
+              <Link to="/company/payments" className="ml-auto">
+                <Button variant="outline" className="bg-joy-red hover:bg-joy-red/90 text-white">
+                  <CreditCard className="mr-2 h-4 w-4" /> View All Payments
+                </Button>
+              </Link>
             </TabsList>
             
             {/* Category Management Tab */}
