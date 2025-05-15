@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Download, CreditCard, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Download, CreditCard, CheckCircle, XCircle, AlertTriangle, Printer } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { RoleIndicator } from "@/components/RoleIndicator";
@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 // Import ORDER_STATUSES directly
 const ORDER_STATUSES = {
   PROCESSING: "Processing",
@@ -184,6 +185,9 @@ const AdminPayments = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { user } = useAuth();
+  const [selectedPayment, setSelectedPayment] = useState(null);
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isTransactionDetailsOpen, setIsTransactionDetailsOpen] = useState(false);
   
     const fetchTransactions = async () => {
       try {
@@ -395,6 +399,80 @@ const AdminPayments = () => {
   
   // Get payment summary data
   const paymentSummary = calculatePaymentSummary(payments);
+  
+  // Function to open receipt dialog
+  const handleViewReceipt = (payment) => {
+    setSelectedPayment(payment);
+    setIsReceiptOpen(true);
+  };
+
+  // Function to open transaction details dialog
+  const handleViewTransactionDetails = (payment) => {
+    setSelectedPayment(payment);
+    setIsTransactionDetailsOpen(true);
+  };
+
+  // Function to print receipt
+  const printReceipt = () => {
+    if (!selectedPayment) return;
+    
+    const receiptContent = document.getElementById('receipt-content');
+    if (receiptContent) {
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>Receipt for Order #${selectedPayment.orderId}</title>
+              <style>
+                body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f9f9f9; }
+                .receipt { max-width: 800px; margin: 0 auto; padding: 30px; background-color: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                .header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+                .logo { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #FF385C; }
+                .title { font-size: 20px; margin-bottom: 5px; }
+                .receipt-id { color: #666; font-size: 16px; }
+                .details-container { display: flex; justify-content: space-between; margin-bottom: 30px; }
+                .detail-box { padding: 15px; background-color: #f9f9f9; border-radius: 5px; flex: 1; margin: 0 10px; }
+                .detail-box:first-child { margin-left: 0; }
+                .detail-box:last-child { margin-right: 0; }
+                .detail-title { font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+                .items-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+                .items-table th, .items-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+                .items-table th { background-color: #f9f9f9; font-weight: bold; }
+                .item-total { text-align: right; }
+                .summary-box { margin-left: auto; width: 300px; background-color: #f9f9f9; padding: 15px; border-radius: 5px; }
+                .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+                .summary-row.total { font-weight: bold; border-top: 1px solid #ddd; padding-top: 12px; margin-top: 5px; font-size: 18px; }
+                .footer { text-align: center; margin-top: 40px; font-size: 14px; color: #777; padding-top: 20px; border-top: 1px solid #eee; }
+                .transaction-info { background-color: #f0f9ff; padding: 10px; border-radius: 5px; margin-top: 15px; border-left: 3px solid #0ea5e9; }
+                @media print {
+                  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                  .receipt { box-shadow: none; }
+                  button { display: none; }
+                }
+              </style>
+            </head>
+            <body>
+              <div class="receipt">
+                ${receiptContent.innerHTML}
+              </div>
+              <script>
+                window.onload = function() { window.print(); }
+              </script>
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+      }
+    }
+  };
+
+  // Function to download receipt as PDF
+  const downloadAsPDF = () => {
+    if (!selectedPayment) return;
+    toast.info("Using print dialog for PDF. Save as PDF from the print options.");
+    printReceipt();
+  };
   
   return (
     <>
@@ -612,21 +690,16 @@ const AdminPayments = () => {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => alert(`View receipt for ${payment.id}`)}>
+                                <DropdownMenuItem onClick={() => handleViewReceipt(payment)}>
                                   View Receipt
                                 </DropdownMenuItem>
-                                {payment.status === "Successful" && (
+                                {payment.orderStatus === "Cancelled" && (
                                   <DropdownMenuItem onClick={() => processRefund(payment.id, payment.orderId)}>
                                     Process Refund
                                   </DropdownMenuItem>
                                 )}
-                                <DropdownMenuItem onClick={() => alert(`View transaction details for ${payment.transactionId}`)}>
+                                <DropdownMenuItem onClick={() => handleViewTransactionDetails(payment)}>
                                   Transaction Details
-                                </DropdownMenuItem>
-                                <DropdownMenuItem asChild>
-                                  <Link to={`/admin/orders?highlight=${payment.orderId}`}>
-                                    View Order Details
-                                  </Link>
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -648,6 +721,205 @@ const AdminPayments = () => {
           </CardContent>
         </Card>
       </div>
+      
+      {/* Transaction Details Dialog */}
+      <Dialog open={isTransactionDetailsOpen} onOpenChange={setIsTransactionDetailsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Transaction Details</DialogTitle>
+            <DialogDescription>
+              Transaction ID: {selectedPayment?.transactionId}
+            </DialogDescription>
+          </DialogHeader>
+          
+          {selectedPayment && (
+            <div className="space-y-4">
+              {/* Transaction Information */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h3 className="font-medium text-sm text-gray-500 mb-2">Transaction Information</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="text-xs text-gray-500">Transaction ID</p>
+                    <p className="font-mono text-sm">{selectedPayment.transactionId}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Date</p>
+                    <p className="text-sm">{formatDate(selectedPayment.date)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Payment Method</p>
+                    <p className="text-sm">{selectedPayment.method}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Status</p>
+                    <Badge className={selectedPayment.status === "Successful" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}>
+                      {selectedPayment.status}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              {/* Amount Information */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h3 className="font-medium text-sm text-gray-500 mb-2">Amount Details</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="text-xs text-gray-500">Product Price</p>
+                    <p className="text-sm">₹{selectedPayment.product.price.toFixed(2)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Quantity</p>
+                    <p className="text-sm">{selectedPayment.product.quantity}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Platform Fee</p>
+                    <p className="text-sm">₹{selectedPayment.platformFee.toFixed(2)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Your Earnings</p>
+                    <p className="text-sm text-green-600">₹{selectedPayment.sellerAmount.toFixed(2)}</p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-xs text-gray-500">Total Amount</p>
+                    <p className="text-lg font-bold">₹{selectedPayment.amount.toFixed(2)}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Product Information */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h3 className="font-medium text-sm text-gray-500 mb-2">Product Information</h3>
+                <div className="flex items-center gap-3">
+                  <div className="h-12 w-12 rounded-md bg-gray-100 overflow-hidden">
+                    <img src={selectedPayment.product.image || "/placeholder.svg"} alt={selectedPayment.product.name} className="h-full w-full object-cover" />
+                  </div>
+                  <div>
+                    <p className="font-medium">{selectedPayment.product.name}</p>
+                    <p className="text-xs text-gray-500">Order ID: {selectedPayment.orderId}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer Information */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h3 className="font-medium text-sm text-gray-500 mb-2">Customer Information</h3>
+                <p className="text-sm">{selectedPayment.customer.name}</p>
+                <p className="text-xs text-gray-500">{selectedPayment.customer.email}</p>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Receipt Dialog */}
+      <Dialog open={isReceiptOpen} onOpenChange={setIsReceiptOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Order Receipt</DialogTitle>
+            {selectedPayment && (
+              <div className="flex gap-2 mt-4">
+                <Button variant="outline" size="sm" onClick={printReceipt}>
+                  <Printer className="h-4 w-4 mr-2" />
+                  Print Receipt
+                </Button>
+                <Button variant="outline" size="sm" onClick={downloadAsPDF}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Download as PDF
+                </Button>
+              </div>
+            )}
+          </DialogHeader>
+          
+          {selectedPayment && (
+            <div id="receipt-content" className="bg-white p-6 border rounded-md">
+              <div className="header text-center mb-6">
+                <div className="text-2xl font-bold text-joy-red mb-2">Your Store</div>
+                <h1 className="text-xl font-semibold">Order Receipt</h1>
+                <p className="text-gray-500">Order #{selectedPayment.orderId}</p>
+                <p className="text-gray-400 text-sm">Date: {formatDate(selectedPayment.date)}</p>
+              </div>
+              
+              <div className="flex justify-between mb-6 flex-col md:flex-row gap-4">
+                <div className="bg-gray-50 p-4 rounded-md flex-1">
+                  <h2 className="font-semibold mb-2 pb-2 border-b">Order Details</h2>
+                  <p><strong>Date:</strong> {formatDate(selectedPayment.date)}</p>
+                  <p><strong>Status:</strong> {selectedPayment.orderStatus}</p>
+                  <p><strong>Payment Method:</strong> {selectedPayment.method}</p>
+                  <p><strong>Payment Status:</strong> {selectedPayment.status}</p>
+                  
+                  {/* Transaction information */}
+                  <div className="mt-3 bg-blue-50 p-2 rounded border-l-2 border-blue-500">
+                    <p><strong>Transaction ID:</strong> {selectedPayment.transactionId}</p>
+                  </div>
+                </div>
+                
+                <div className="bg-gray-50 p-4 rounded-md flex-1">
+                  <h2 className="font-semibold mb-2 pb-2 border-b">Customer Information</h2>
+                  <p><strong>Name:</strong> {selectedPayment.customer.name}</p>
+                  <p><strong>Email:</strong> {selectedPayment.customer.email}</p>
+                </div>
+              </div>
+              
+              <div className="mb-6">
+                <h2 className="font-semibold mb-3 pb-2 border-b">Product Details</h2>
+                <div className="bg-gray-50 rounded-md overflow-hidden">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-100">
+                      <tr>
+                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      <tr>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="flex items-center">
+                            <div className="h-10 w-10 flex-shrink-0 mr-3">
+                              <img className="h-10 w-10 rounded-full object-cover" src={selectedPayment.product.image || "/placeholder.svg"} alt={selectedPayment.product.name} />
+                            </div>
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">{selectedPayment.product.name}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{selectedPayment.product.price.toFixed(2)}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{selectedPayment.product.quantity}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">₹{(selectedPayment.product.price * selectedPayment.product.quantity).toFixed(2)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              
+              <div className="bg-gray-50 p-4 rounded-md mb-6">
+                <h2 className="font-semibold mb-3 pb-2 border-b">Payment Summary</h2>
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Subtotal:</span>
+                    <span>₹{(selectedPayment.product.price * selectedPayment.product.quantity).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Platform Fee:</span>
+                    <span>₹{selectedPayment.platformFee.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
+                    <span className="font-semibold">Total:</span>
+                    <span className="font-semibold">₹{selectedPayment.amount.toFixed(2)}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="text-center text-gray-500 text-sm">
+                <p>Thank you for your business!</p>
+                <p className="mt-1">This is a computer-generated receipt and does not require a signature.</p>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      
       <Footer />
     </>
   );
