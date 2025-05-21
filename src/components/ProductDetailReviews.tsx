@@ -56,14 +56,17 @@ const ProductDetailReviews = () => {
   
   // Load reviews for this product from API
   useEffect(() => {
-    if (!productId) return;
-    
     // Check login status
     const userLoggedIn = localStorage.getItem("isLoggedIn") === "true";
     setIsLoggedIn(userLoggedIn);
     
-    // Load reviews from API
+    // Load reviews from API only if we have a product ID
     const fetchReviews = async () => {
+      if (!productId) {
+        console.log("ProductDetailReviews - No product ID provided");
+        return; // Exit early if no product ID
+      }
+      
       try {
         console.log(`Fetching reviews for product: ${productId}`);
         const response = await axios.get(`/api/reviews/product/${productId}`);
@@ -82,8 +85,8 @@ const ProductDetailReviews = () => {
     
     fetchReviews();
     
-    // Check if user has purchased this product and if they have already reviewed it (only for logged in users)
-    if (userLoggedIn) {
+    // Check if user has purchased this product and if they have already reviewed it (only for logged in users with a valid product ID)
+    if (userLoggedIn && productId) {
       const checkUserStatus = async () => {
         try {
           const token = JSON.parse(localStorage.getItem("userInfo") || "{}").accessToken;

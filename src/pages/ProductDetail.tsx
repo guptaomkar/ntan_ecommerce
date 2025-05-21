@@ -249,7 +249,11 @@ const ProductDetail = () => {
   
   // Update calls to loadReviewsCount with the new function
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      console.log("ProductDetail - No product ID provided, using mock data");
+      setProduct(productData);
+      return;
+    }
     
     const fetchProductFromAPI = async () => {
       try {
