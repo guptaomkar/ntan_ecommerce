@@ -10,6 +10,8 @@ export interface Product {
   originalPrice?: number;
   image: string;
   category: string;
+  categoryId?: string;
+  tags?: string[];
   isSale?: boolean;
   isNew?: boolean;
   rating: number;

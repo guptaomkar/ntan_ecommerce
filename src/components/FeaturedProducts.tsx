@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import ProductCard from "./ProductCard";
 import { useCart } from "@/hooks/use-cart";
-import { productAPI } from "@/lib/api/apiService";
+import axios from "axios";
 
 // Define the Product interface to match what's expected
 export interface Product {
@@ -11,6 +11,8 @@ export interface Product {
   originalPrice?: number;
   image: string;
   category: string;
+  categoryId?: string;
+  tags?: string[];
   isSale?: boolean;
   isNew?: boolean;
   rating: number;
@@ -29,7 +31,8 @@ const FeaturedProducts = () => {
     const fetchProducts = async () => {
       setLoading(true);
       try {
-        const response = await productAPI.getProducts('', '', 1, 20); // Get first page with 20 products
+        // Get first page with 20 products
+        const response = await axios.get('/api/products?page=1&pageSize=20');
         
         if (response.data && response.data.products) {
           // Transform the API response to match our Product interface
@@ -40,6 +43,8 @@ const FeaturedProducts = () => {
             originalPrice: product.originalPrice,
             image: product.image || product.images?.[0] || "https://via.placeholder.com/300",
             category: product.category,
+            categoryId: product.categoryId,
+            tags: product.tags,
             isSale: product.price < (product.originalPrice || product.price * 1.2),
             isNew: new Date(product.createdAt).getTime() > new Date().getTime() - 30 * 24 * 60 * 60 * 1000, // 30 days
             rating: product.rating || product.avgRating || Math.floor(Math.random() * 2) + 3, // Random rating 3-5 if not provided
@@ -89,23 +94,27 @@ const FeaturedProducts = () => {
     return true;
   });
   
+  const handleAddToCart = (product: Product) => {
+    addToCart(product, 1);
+  };
+  
   return (
-    <section className="py-16 px-4 bg-gray-50">
+    <section className="py-10 sm:py-16 px-4 bg-gray-50">
       <div className="container mx-auto">
-        <div className="text-center mb-8">
-          <h2 className="text-3xl font-bold mb-4">Featured Products</h2>
-          <p className="text-gray-600 max-w-2xl mx-auto">
+        <div className="text-center mb-6 sm:mb-8">
+          <h2 className="text-2xl sm:text-3xl font-bold mb-2 sm:mb-4">Featured Products</h2>
+          <p className="text-gray-600 max-w-2xl mx-auto text-sm sm:text-base">
             Discover our carefully selected products that combine quality, style, and affordability.
           </p>
         </div>
         
         {/* Filter Tabs */}
-        <div className="flex flex-wrap justify-center gap-2 mb-10">
+        <div className="flex flex-wrap justify-center gap-1 sm:gap-2 mb-6 sm:mb-10">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-6 py-2 rounded-full font-medium transition-all duration-200 ${
+              className={`px-3 sm:px-6 py-1.5 sm:py-2 rounded-full text-sm sm:text-base font-medium transition-all duration-200 ${
                 activeTab === tab.id
                   ? "bg-joy-red text-white shadow-md"
                   : "bg-white text-gray-600 hover:bg-gray-100"
@@ -126,12 +135,12 @@ const FeaturedProducts = () => {
             <p className="text-red-500">{error}</p>
           </div>
         ) : filteredProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((product) => (
               <ProductCard 
                 key={product.id} 
                 product={product}
-                onAddToCart={addToCart}
+                onAddToCart={handleAddToCart} 
               />
             ))}
           </div>

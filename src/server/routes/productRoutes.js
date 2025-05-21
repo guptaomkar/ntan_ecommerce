@@ -460,14 +460,93 @@ router.get('/category/:category', async (req, res) => {
   try {
     const pageSize = Number(req.query.pageSize) || 10;
     const page = Number(req.query.page) || 1;
-    const category = req.params.category;
-
-    const count = await Product.countDocuments({ category });
-    const products = await Product.find({ category })
+    const categoryParam = req.params.category;
+    
+    // Log for debugging
+    console.log(`[Products API] Getting products for category: ${categoryParam}`);
+    
+    // Check if the category parameter is a valid MongoDB ObjectId
+    let isValidObjectId = false;
+    try {
+      isValidObjectId = mongoose.Types.ObjectId.isValid(categoryParam);
+      console.log(`[Products API] Is valid ObjectId: ${isValidObjectId}`);
+    } catch (err) {
+      console.log(`[Products API] Error checking ObjectId: ${err.message}`);
+    }
+    
+    // Try to find the category document (by ID first, then by name or slug)
+    let categoryDoc = null;
+    try {
+      if (isValidObjectId) {
+        // First try to find by ID directly if it's a valid ObjectId
+        categoryDoc = await Category.findById(categoryParam);
+        if (categoryDoc) {
+          console.log(`[Products API] Found category by ID: ${categoryDoc.name} (${categoryDoc._id})`);
+        }
+      }
+      
+      // If not found by ID, try by name or slug
+      if (!categoryDoc) {
+        categoryDoc = await Category.findOne({ 
+          $or: [
+            { name: { $regex: new RegExp(categoryParam, 'i') } },
+            { slug: categoryParam.toLowerCase() }
+          ] 
+        });
+        
+        if (categoryDoc) {
+          console.log(`[Products API] Found category by name/slug: ${categoryDoc.name} (${categoryDoc._id})`);
+        } else {
+          console.log(`[Products API] No category document found for: ${categoryParam}`);
+        }
+      }
+    } catch (categoryError) {
+      console.error(`[Products API] Error finding category: ${categoryError}`);
+    }
+    
+    // Set up filter to search by all possible matching fields
+    let filter = {};
+    if (categoryDoc) {
+      // If we found a category document, search by name, ID, and tags
+      filter = {
+        $or: [
+          // Match by category name (case insensitive)
+          { category: { $regex: categoryDoc.name, $options: 'i' } },
+          // Match by direct categoryId reference
+          { categoryId: categoryDoc._id },
+          // Match by tag that includes category name
+          { tags: { $elemMatch: { $regex: categoryDoc.name, $options: 'i' } } }
+        ]
+      };
+    } else if (isValidObjectId) {
+      // If no category found but ID is valid, search by ID
+      filter = {
+        $or: [
+          { categoryId: categoryParam },
+          { category: { $regex: String(categoryParam), $options: 'i' } }
+        ]
+      };
+    } else {
+      // If all else fails, just search by the parameter as a name
+      filter = { 
+        $or: [
+          { category: { $regex: String(categoryParam), $options: 'i' } },
+          { tags: { $elemMatch: { $regex: String(categoryParam), $options: 'i' } } }
+        ]
+      };
+    }
+    
+    // Log the filter we're using
+    console.log('[Products API] Search filter:', JSON.stringify(filter));
+    
+    const count = await Product.countDocuments(filter);
+    const products = await Product.find(filter)
       .limit(pageSize)
       .skip(pageSize * (page - 1))
       .sort({ createdAt: -1 });
 
+    console.log(`[Products API] Found ${products.length} products for category "${categoryParam}"`);
+    
     res.json({
       products,
       page,
@@ -475,8 +554,8 @@ router.get('/category/:category', async (req, res) => {
       totalCount: count,
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('[Products API] Error getting products by category:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 });
 

@@ -18,10 +18,13 @@ const CategoryPage = () => {
   const [loading, setLoading] = useState(true);
   
   const currentCategory = categories.find(cat => 
-    cat.id.toLowerCase() === categoryId.toLowerCase()
+    cat.id === categoryId || 
+    cat.id.toLowerCase() === categoryId.toLowerCase() || 
+    cat.name.toLowerCase() === categoryId.toLowerCase() ||
+    categoryId.toLowerCase().includes(cat.name.toLowerCase())
   );
   
-  const categoryName = currentCategory?.name || 'Products';
+  const categoryName = currentCategory?.name || categoryId;
   
   // Refresh categories when component mounts, but don't do this on every render
   useEffect(() => {
@@ -40,28 +43,52 @@ const CategoryPage = () => {
       setLoading(true);
       
       try {
-        // First try to get products from the API
-        const response = await axios.get(`/api/products/category/${categoryName}`);
+        // First try to get products from the API using the category ID
+        let categoryParam = currentCategory?.id || categoryName;
+        let foundProducts = false;
         
-        if (response.data && response.data.products) {
-          console.log(`Found ${response.data.products.length} products for category: ${categoryName} from API`);
+        console.log(`Fetching products for category: ${categoryParam}`);
+        let response = await axios.get(`/api/products/category/${categoryParam}`);
+        
+        // If no products found with ID and we have a currentCategory, try with name
+        if ((!response.data?.products || response.data.products.length === 0) && currentCategory?.name) {
+          console.log(`No products found with ID, trying with name: ${currentCategory.name}`);
+          response = await axios.get(`/api/products/category/${encodeURIComponent(currentCategory.name)}`);
+        }
+        
+                  if (response.data && response.data.products && response.data.products.length > 0) {
+          console.log(`Found ${response.data.products.length} products for category: ${categoryParam} from API`);
           setProducts(response.data.products);
-        } else {
-          // If API fails or returns no products, fall back to localStorage
+          foundProducts = true;
+        }
+        
+        // If no products found from API, fall back to localStorage
+        if (!foundProducts) {
+          console.log("No products found from API, checking localStorage");
           const productsDataString = localStorage.getItem("productsData");
           
           if (productsDataString) {
             const allProducts = JSON.parse(productsDataString);
             
-            // Filter products by the current category
-            const categoryProducts = allProducts.filter((product: Product) => 
-              product.category?.toLowerCase() === categoryName.toLowerCase()
-            );
+            // Filter products by the current category - check all possible ways
+            const categoryProducts = allProducts.filter((product: Product) => {
+              // Check multiple ways a product could be associated with this category
+              return (
+                // Check by category name (case insensitive)
+                (product.category && product.category.toLowerCase() === categoryName.toLowerCase()) ||
+                // Check by category ID 
+                (product.categoryId && product.categoryId === currentCategory?.id) ||
+                // Check by category name in tags
+                (product.tags && product.tags.some(tag => 
+                  tag.toLowerCase() === categoryName.toLowerCase()
+                ))
+              );
+            });
             
             console.log(`Found ${categoryProducts.length} products for category: ${categoryName} from localStorage`);
             setProducts(categoryProducts);
           } else {
-            console.log("No products found for this category");
+            console.log("No products found for this category in localStorage");
             setProducts([]);
           }
         }
@@ -74,14 +101,25 @@ const CategoryPage = () => {
         if (productsDataString) {
           const allProducts = JSON.parse(productsDataString);
           
-          // Filter products by the current category
-          const categoryProducts = allProducts.filter((product: Product) => 
-            product.category?.toLowerCase() === categoryName.toLowerCase()
-          );
+          // Filter products by the current category - check all possible ways
+          const categoryProducts = allProducts.filter((product: Product) => {
+            // Check multiple ways a product could be associated with this category
+            return (
+              // Check by category name (case insensitive)
+              (product.category && product.category.toLowerCase() === categoryName.toLowerCase()) ||
+              // Check by category ID (with null check)
+              (product.categoryId && product.categoryId === currentCategory?.id) ||
+              // Check by category name in tags
+              (product.tags && product.tags.some(tag => 
+                tag.toLowerCase() === categoryName.toLowerCase()
+              ))
+            );
+          });
           
           console.log(`Found ${categoryProducts.length} products for category: ${categoryName} from localStorage`);
           setProducts(categoryProducts);
         } else {
+          console.log("No products data in localStorage");
           setProducts([]);
         }
       } finally {
@@ -92,7 +130,7 @@ const CategoryPage = () => {
     if (categoryName) {
       fetchCategoryProducts();
     }
-  }, [categoryId, categoryName]);
+  }, [categoryId, categoryName, currentCategory]);
   
   const handleAddToCart = (product: Product) => {
     addToCart(product, 1);

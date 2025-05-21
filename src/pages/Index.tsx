@@ -26,9 +26,18 @@ const Index = () => {
   }, []);
   
   const productsByCategory = categories.reduce((acc, category) => {
-    // Filter products by matching the category name or ID
+    // Filter products by matching the category name, ID or tags
     acc[category.id] = adminProducts.filter(
-      product => product.category === category.name || product.category === category.id
+      product => (
+        // Match by category name (case-insensitive)
+        (product.category && product.category.toLowerCase() === category.name.toLowerCase()) || 
+        // Match by category ID
+        (product.categoryId && product.categoryId === category.id) ||
+        // Match by tags containing category name (case-insensitive)
+        (product.tags && product.tags.some(tag => 
+          tag.toLowerCase() === category.name.toLowerCase())
+        )
+      )
     );
     return acc;
   }, {} as Record<string, Product[]>);
