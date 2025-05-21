@@ -36,7 +36,10 @@ import { useToast } from "@/hooks/use-toast";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { OrderStatus } from "@/hooks/use-notifications";
 import { useAuth } from "@/contexts/AuthContext"; // Import the useAuth hook
-import { orderAPI, transactionAPI } from "@/lib/api/apiService";
+import apiServices from "@/lib/api/apiServices"; // Correct import for API services
+
+// Extract the needed API services
+const { orderAPI, transactionAPI } = apiServices;
 
 // Define the order interface based on how it's stored in localStorage
 interface OrderItem {
@@ -371,7 +374,7 @@ INVOICE
 -------
 Invoice #: INV-${transaction.id}
 Date: ${formatDate(transaction.date)}
-Transaction ID: ${transaction.transactionId}
+Transaction ID: ${transaction.transactionId || 'N/A'}
 
 CUSTOMER INFORMATION
 -------------------
@@ -391,11 +394,12 @@ Shipping: ₹${order.shipping.toFixed(2)}
 Tax: ₹${order.tax.toFixed(2)}
 Total: ₹${order.total.toFixed(2)}
 
-Payment Method: ${transaction.method.type === 'card' ? `${transaction.method.details.cardType} ending in ${transaction.method.details.last4}` : 
-                transaction.method.type === 'upi' ? `UPI (${transaction.method.details.upiId})` : 
-                transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details.bankName})` : 
+Payment Method: ${!transaction.method ? 'Not specified' :
+                transaction.method.type === 'card' ? `${transaction.method.details?.cardType || 'Card'} ending in ${transaction.method.details?.last4 || '****'}` : 
+                transaction.method.type === 'upi' ? `UPI (${transaction.method.details?.upiId || 'Unknown'})` : 
+                transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details?.bankName || 'Unknown'})` : 
                 'Cash on Delivery'}
-Payment Status: ${transaction.status}
+Payment Status: ${transaction.status || 'Unknown'}
 
 Thank you for shopping with us!
     `;
@@ -438,16 +442,20 @@ Thank you for shopping with us!
   };
 
   // Display a formatted payment method
-  const displayPaymentMethod = (method: PaymentMethod) => {
+  const displayPaymentMethod = (method: PaymentMethod | undefined) => {
+    if (!method || !method.type) {
+      return 'Unknown payment method';
+    }
+    
     switch (method.type) {
       case 'card':
-        return `${method.details.cardType} •••• ${method.details.last4}`;
+        return `${method.details?.cardType || 'Card'} •••• ${method.details?.last4 || '****'}`;
       case 'upi':
-        return `UPI (${method.details.upiId})`;
+        return `UPI (${method.details?.upiId || 'Unknown'})`;
       case 'netbanking':
-        return `Net Banking (${method.details.bankName})`;
+        return `Net Banking (${method.details?.bankName || 'Unknown'})`;
       case 'wallet':
-        return `${method.details.walletName} Wallet`;
+        return `${method.details?.walletName || 'Unknown'} Wallet`;
       case 'cod':
         return 'Cash on Delivery';
       default:

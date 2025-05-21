@@ -179,8 +179,9 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const isInWishlist = (productId: string | number) => {
-    return wishlistItems.some(item => item.id.toString() === productId.toString());
+  const isInWishlist = (productId: string | number | undefined) => {
+    if (!productId) return false;
+    return wishlistItems.some(item => item && item.id && item.id.toString() === productId.toString());
   };
 
   const clearWishlist = async () => {

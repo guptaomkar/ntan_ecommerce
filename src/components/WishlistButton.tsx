@@ -32,9 +32,11 @@ const WishlistButton = ({
 
   // Check if the product is already in the wishlist
   useEffect(() => {
-    setLiked(isInWishlist(product.id));
+    if (product && product.id) {
+      setLiked(isInWishlist(product.id));
+    }
     setIsLoggedIn(localStorage.getItem("isLoggedIn") === "true");
-  }, [isInWishlist, product.id]);
+  }, [isInWishlist, product?.id]);
 
   // Size mapping for the heart icon
   const sizeMap = {
@@ -47,6 +49,11 @@ const WishlistButton = ({
   const handleToggleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    
+    if (!product || !product.id) {
+      toast.error("Invalid product");
+      return;
+    }
     
     if (!isLoggedIn) {
       toast.error("Please log in to manage your wishlist.");
