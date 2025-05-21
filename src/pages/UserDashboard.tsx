@@ -439,15 +439,19 @@ Thank you for shopping with us!
 
   // Display a formatted payment method
   const displayPaymentMethod = (method: PaymentMethod) => {
+    if (!method) {
+      return 'Unknown payment method';
+    }
+    
     switch (method.type) {
       case 'card':
-        return `${method.details.cardType} •••• ${method.details.last4}`;
+        return `${method.details?.cardType || 'Card'} •••• ${method.details?.last4 || '****'}`;
       case 'upi':
-        return `UPI (${method.details.upiId})`;
+        return `UPI (${method.details?.upiId || 'Unknown'})`;
       case 'netbanking':
-        return `Net Banking (${method.details.bankName})`;
+        return `Net Banking (${method.details?.bankName || 'Unknown'})`;
       case 'wallet':
-        return `${method.details.walletName} Wallet`;
+        return `${method.details?.walletName || 'Unknown'} Wallet`;
       case 'cod':
         return 'Cash on Delivery';
       default:
