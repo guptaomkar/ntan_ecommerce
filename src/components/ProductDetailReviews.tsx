@@ -54,6 +54,14 @@ const ProductDetailReviews = () => {
   });
   const navigate = useNavigate();
   
+  // Log product ID for debugging
+  useEffect(() => {
+    console.log(`ProductDetailReviews - Current product ID from URL: ${productId}, type: ${typeof productId}`);
+    if (!productId) {
+      console.log("ProductDetailReviews - Warning: No product ID provided in URL params");
+    }
+  }, [productId]);
+  
   // Load reviews for this product from API
   useEffect(() => {
     // Check login status

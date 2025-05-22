@@ -223,6 +223,14 @@ const ProductDetail = () => {
   const { addToCart } = useCart();
   const navigate = useNavigate();
   
+  // Log product ID for debugging
+  useEffect(() => {
+    console.log(`ProductDetail - Current product ID from URL: ${id}, type: ${typeof id}`);
+    if (!id) {
+      console.log("ProductDetail - Warning: No product ID provided in URL params");
+    }
+  }, [id]);
+  
   // Fix for loadReviewsCount linter errors by implementing a new function
   const fetchAndUpdateReviewCount = async (productId: string) => {
     try {
@@ -342,8 +350,15 @@ const ProductDetail = () => {
           const productsData = JSON.parse(productsDataString);
           console.log("ProductDetail - Looking for product in localStorage with ID:", id);
           
-          // Find the product with matching ID
-          const foundProduct = productsData.find((p: any) => p.id.toString() === id.toString());
+          // Find the product with matching ID - try both _id and id
+          const foundProduct = productsData.find((p: any) => {
+            if (!p) return false;
+            
+            // Check for both MongoDB _id and regular id
+            const productId = p._id || p.id;
+            
+            return productId && productId.toString() === id.toString();
+          });
           
           if (foundProduct) {
             console.log("ProductDetail - Found product in localStorage:", foundProduct);
@@ -366,7 +381,7 @@ const ProductDetail = () => {
             
             // Add default values for any missing properties to match our Product interface
             const enrichedProduct: Product = {
-              id: foundProduct.id,
+              id: foundProduct._id || foundProduct.id,
               name: foundProduct.name,
               price: foundProduct.price,
               originalPrice: foundProduct.originalPrice,

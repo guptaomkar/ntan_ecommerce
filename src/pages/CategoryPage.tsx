@@ -56,9 +56,16 @@ const CategoryPage = () => {
           response = await axios.get(`/api/products/category/${encodeURIComponent(currentCategory.name)}`);
         }
         
-                  if (response.data && response.data.products && response.data.products.length > 0) {
+        if (response.data && response.data.products && response.data.products.length > 0) {
           console.log(`Found ${response.data.products.length} products for category: ${categoryParam} from API`);
-          setProducts(response.data.products);
+          
+          // Ensure each product has an id property with the MongoDB _id
+          const productsWithId = response.data.products.map((product) => ({
+            ...product,
+            id: product._id || product.id
+          }));
+          
+          setProducts(productsWithId);
           foundProducts = true;
         }
         
@@ -77,7 +84,11 @@ const CategoryPage = () => {
                 // Check by category name (case insensitive)
                 (product.category && product.category.toLowerCase() === categoryName.toLowerCase()) ||
                 // Check by category ID 
-                (product.categoryId && product.categoryId === currentCategory?.id) ||
+                (product.categoryId && (
+                  product.categoryId === currentCategory?.id ||
+                  (typeof product.categoryId === 'string' && typeof currentCategory?.id === 'string' &&
+                  product.categoryId.toLowerCase() === currentCategory.id.toLowerCase())
+                )) ||
                 // Check by category name in tags
                 (product.tags && product.tags.some(tag => 
                   tag.toLowerCase() === categoryName.toLowerCase()
@@ -108,7 +119,11 @@ const CategoryPage = () => {
               // Check by category name (case insensitive)
               (product.category && product.category.toLowerCase() === categoryName.toLowerCase()) ||
               // Check by category ID (with null check)
-              (product.categoryId && product.categoryId === currentCategory?.id) ||
+              (product.categoryId && (
+                product.categoryId === currentCategory?.id ||
+                (typeof product.categoryId === 'string' && typeof currentCategory?.id === 'string' &&
+                product.categoryId.toLowerCase() === currentCategory.id.toLowerCase())
+              )) ||
               // Check by category name in tags
               (product.tags && product.tags.some(tag => 
                 tag.toLowerCase() === categoryName.toLowerCase()
