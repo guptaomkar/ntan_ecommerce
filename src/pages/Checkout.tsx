@@ -222,59 +222,10 @@ const Checkout = () => {
       
       console.log('Creating order with data:', orderData);
       
-      // Check if an order with the same items already exists in the last 5 minutes
-      // This helps prevent duplicate orders from multiple form submissions
-      const checkForDuplicates = async () => {
-        try {
-          const recentOrdersResponse = await api.get('/orders/user/myorders');
-          const recentOrders = recentOrdersResponse.data;
-          
-          if (recentOrders && recentOrders.length > 0) {
-            // Get orders from the last 5 minutes
-            const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-            const veryRecentOrders = recentOrders.filter((order: any) => {
-              return new Date(order.createdAt) > fiveMinutesAgo;
-            });
-            
-            // Check if any recent order has the same items
-            for (const order of veryRecentOrders) {
-              if (order.orderItems.length === orderData.orderItems.length) {
-                // Check if all items match
-                const allItemsMatch = orderData.orderItems.every((newItem: any) => {
-                  return order.orderItems.some((existingItem: any) => 
-                    existingItem.product.toString() === newItem.product.toString() && 
-                    existingItem.quantity === newItem.quantity
-                  );
-                });
-                
-                if (allItemsMatch) {
-                  console.log('Duplicate order detected:', order._id);
-                  return order._id;
-                }
-              }
-            }
-          }
-          return null;
-        } catch (error) {
-          console.error('Error checking for duplicate orders:', error);
-          return null;
-        }
-      };
-      
-      // Check for duplicates
-      const existingOrderId = await checkForDuplicates();
-      
-      // If duplicate found, use that order ID instead of creating a new one
-      let orderId;
-      if (existingOrderId) {
-        console.log('Using existing order instead of creating duplicate:', existingOrderId);
-        orderId = existingOrderId;
-      } else {
-        // Send order to API
-        const response = await api.post('/orders', orderData);
-        orderId = response.data._id || response.data.id;
-        console.log('Order created:', orderId);
-      }
+      // Send order to API
+      const response = await api.post('/orders', orderData);
+      const orderId = response.data._id || response.data.id;
+      console.log('Order created:', orderId);
       
       // Handle Cash on Delivery flow
       if (paymentMethod === "cod") {
