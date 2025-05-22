@@ -37,6 +37,7 @@ import { useWishlist } from "@/hooks/use-wishlist";
 import { OrderStatus } from "@/hooks/use-notifications";
 import { useAuth } from "@/contexts/AuthContext"; // Import the useAuth hook
 import apiServices from "@/lib/api/apiServices"; // Correct import for API services
+import axios from "axios";
 
 // Extract the needed API services
 const { orderAPI, transactionAPI } = apiServices;
@@ -207,9 +208,75 @@ const UserDashboard = () => {
     }
   };
 
-  // Load user reviews from localStorage
-  const loadUserReviews = () => {
+  // Load user reviews from localStorage and API
+  const loadUserReviews = async () => {
     try {
+      // First try to get from API
+      if (isLoggedIn) {
+        try {
+          // Add a token header if required for authorization
+          const token = JSON.parse(localStorage.getItem("userInfo") || "{}").accessToken;
+          const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+          
+          console.log("💫 Fetching user reviews with auth config:", config);
+          
+          // Avoid caching by adding timestamp to URL
+          const timestamp = new Date().getTime();
+          const response = await axios.get(`/api/reviews/user?_t=${timestamp}`, config);
+          
+          console.log("💫 User reviews from API response:", response);
+          console.log("💫 User reviews from API data:", response.data);
+          
+          if (response.data && Array.isArray(response.data)) {
+            console.log(`💫 Found ${response.data.length} reviews in API response`);
+            
+            // Format reviews from API to match our Review interface
+            const formattedReviews = response.data.map((review: any) => {
+              const reviewObj = {
+                id: review._id,
+                productId: '',
+                orderId: review.order || "",
+                user: {
+                  name: review.user?.name || userName,
+                  avatar: review.user?.avatar
+                },
+                rating: review.rating,
+                date: review.createdAt,
+                title: review.title || "Product Review",
+                content: review.content,
+                helpful: review.helpful || 0,
+                images: review.images
+              };
+              
+              // Handle the product ID which might be nested or direct
+              if (review.product) {
+                if (typeof review.product === 'object') {
+                  reviewObj.productId = review.product._id;
+                } else {
+                  reviewObj.productId = review.product;
+                }
+              }
+              
+              console.log(`💫 Formatted review: ${JSON.stringify(reviewObj)}`);
+              return reviewObj;
+            });
+            
+            console.log(`💫 Setting ${formattedReviews.length} reviews in state`);
+            setUserReviews(formattedReviews);
+            return;
+          }
+        } catch (apiError) {
+          console.error('Error fetching reviews from API:', apiError);
+          console.log('Error details:', apiError.response?.data);
+          toast({
+            variant: "destructive",
+            title: "Failed to load reviews",
+            description: `Error: ${apiError.response?.data?.message || apiError.message}`,
+          });
+        }
+      }
+      
+      // Fall back to localStorage if API fails or user is not logged in
       const reviewsJSON = localStorage.getItem('productReviews');
       if (reviewsJSON) {
         const allReviews: Review[] = JSON.parse(reviewsJSON);
@@ -219,11 +286,12 @@ const UserDashboard = () => {
           const userReviews = allReviews.filter(
             review => review.user.name === currentUserName
           );
+          console.log("User reviews from localStorage:", userReviews);
           setUserReviews(userReviews);
         }
       }
     } catch (error) {
-      console.error('Error loading reviews from localStorage:', error);
+      console.error('Error loading reviews:', error);
     }
   };
   
@@ -312,9 +380,39 @@ const UserDashboard = () => {
   };
 
   // Handle review deletion
-  const handleDeleteReview = (reviewId: string) => {
+  const handleDeleteReview = async (reviewId: string) => {
     try {
-      // Get all reviews from localStorage
+      // First try to delete from API
+      if (isLoggedIn) {
+        try {
+          const token = JSON.parse(localStorage.getItem("userInfo") || "{}").accessToken;
+          const config = { headers: { Authorization: `Bearer ${token}` } };
+          
+          console.log(`💫 Deleting review with ID: ${reviewId}`);
+          await axios.delete(`/api/reviews/${reviewId}`, config);
+          
+          // Update local state after successful API deletion
+          setUserReviews(prev => prev.filter(review => review.id !== reviewId));
+          
+          toast({
+            title: "Review deleted",
+            description: "Your review has been successfully deleted from database.",
+          });
+          
+          // Refresh reviews from API after deletion
+          loadUserReviews();
+          return;
+        } catch (apiError) {
+          console.error('Error deleting review from API:', apiError);
+          toast({
+            variant: "destructive",
+            title: "Failed to delete review from API",
+            description: `Using local fallback instead. Error: ${apiError.response?.data?.message || apiError.message}`,
+          });
+        }
+      }
+      
+      // Fallback to localStorage if API fails or user not logged in
       const reviewsJSON = localStorage.getItem('productReviews');
       if (reviewsJSON) {
         const allReviews: Review[] = JSON.parse(reviewsJSON);
@@ -340,6 +438,11 @@ const UserDashboard = () => {
       }
     } catch (error) {
       console.error('Error deleting review:', error);
+      toast({
+        variant: "destructive",
+        title: "Failed to delete review",
+        description: "An error occurred while trying to delete your review.",
+      });
     }
   };
 
