@@ -242,9 +242,14 @@ router.put('/:id/status', protect, admin, async (req, res) => {
       // Send email to user for successful delivery
       if (order.user && order.user.email) {
         const subject = `Your Order ${order.orderNumber || order._id} Delivered!`;
+        const firstItemName = order.orderItems && order.orderItems.length > 0 ? order.orderItems[0].name : 'Your items';
+        const productInfoString = order.orderItems && order.orderItems.length > 0 ? 
+                                  order.orderItems[0].name + (order.orderItems.length > 1 ? ' (and other items)' : '') 
+                                  : 'Products from your order';
+
         const message_html = `
           <p>Hi ${order.user.name || 'Customer'},</p>
-          <p>Great news! Your order <strong>${order.orderNumber || order._id}</strong> has been successfully delivered.</p>
+          <p>Great news! Your order <strong>${order.orderNumber || order._id}</strong> (Item: ${firstItemName}) has been successfully delivered.</p>
           <p>Order Details:</p>
           <ul>
             ${order.orderItems.map(item => `<li>${item.name} (Qty: ${item.qty}) - Price: ${item.price}</li>`).join('')}
@@ -258,7 +263,9 @@ router.put('/:id/status', protect, admin, async (req, res) => {
           orderNumber: order.orderNumber,
           items: order.orderItems.map(item => ({ name: item.name, qty: item.qty, price: item.price })),
           totalPrice: order.totalPrice,
-          shippingAddress: order.shippingAddress
+          shippingAddress: order.shippingAddress,
+          customerName: order.user.name || 'Customer',
+          productInfo: productInfoString, // Populated for the template
         };
         try {
           await sendEmail(order.user.email, subject, message_html, details);
@@ -288,9 +295,13 @@ router.put('/:id/status', protect, admin, async (req, res) => {
       // Send email to the customer about their refund
       if (order.user && order.user.email) {
         const subject = `Your Order ${order.orderNumber || order._id} Has Been Refunded`;
+        const productInfoString = order.orderItems && order.orderItems.length > 0 ? 
+                                  order.orderItems[0].name + (order.orderItems.length > 1 ? ' (and other items)' : '') 
+                                  : 'Products from your order';
+
         const message_html = `
           <p>Hi ${order.user.name || 'Customer'},</p>
-          <p>We are writing to inform you that your order <strong>${order.orderNumber || order._id}</strong> has been successfully refunded.</p>
+          <p>We are writing to inform you that your order <strong>${order.orderNumber || order._id}</strong> for ${productInfoString} has been successfully refunded.</p>
           <p>The amount of ${order.totalPrice} ${order.currency || 'INR'} should be credited back to your original payment method within the next few business days, depending on your bank or card issuer.</p>
           <p>Details of the refunded order:</p>
           <ul>
@@ -303,9 +314,12 @@ router.put('/:id/status', protect, admin, async (req, res) => {
         const details = {
           orderId: order._id,
           orderNumber: order.orderNumber,
-          refundedAmount: order.totalPrice,
+          refundedAmount: order.totalPrice, // This is specific to refund context
+          totalPrice: order.totalPrice,      // Adding for general {{totalPrice}} template use
           currency: order.currency || 'INR',
           items: order.orderItems.map(item => ({ name: item.name, qty: item.qty, price: item.price })),
+          customerName: order.user.name || 'Customer', // Populated for the template
+          productInfo: productInfoString, // Populated for the template
         };
         try {
           await sendEmail(order.user.email, subject, message_html, details);

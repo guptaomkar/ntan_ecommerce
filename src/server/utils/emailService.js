@@ -13,18 +13,46 @@ const PRIVATE_KEY = 'EVl5OcoYViEhhbWlBCDG5'; // This is referred to as accessTok
  * @param {string} message_html - Email body/message in HTML (used in templateParams)
  * @param {object} details - Additional details for the email template (used in templateParams)
  */
-const sendEmail = async (to_email, subject, message_html, details = '') => {
+const sendEmail = async (to_email, subject, message_html, details = {}) => {
   const templateParams = {
     to_email: to_email,
     subject: subject,
     message_html: message_html,
+    from_name: 'ntan',
+    reply_to: 'sample1475963@gmail.com',
+
+    // Directly include fields from 'details' that are commonly needed in templates
+    // Safely access properties from the details object
+    orderId: details.orderId || '',
+    orderNumber: details.orderNumber || '',
+    customerName: details.customerName || '',
+    customerEmail: details.customerEmail || '',
+    productInfo: details.productInfo || '',
+    totalPrice: details.totalPrice || '',
+    refundedAmount: details.refundedAmount || '',
+    currency: details.currency || '',
+    userId: details.userId || '',
+    newRole: details.newRole || '',
+    grantedBy: details.grantedBy || '',
+    note: details.note || '', // For any miscellaneous notes like in the refund fallback
+
+    // If you still want the full JSON string for some reason (e.g., debugging in email):
     details_json_string: JSON.stringify(details),
-    from_name: 'Your Company Name', // Or a generic sender name configured in your template
-    reply_to: 'sample1475963@gmail.com', // Ensure replies go to the configured email
-    // The actual "from" email is determined by your EmailJS template and account settings
-    // to be sample1475963@gmail.com.
-    // Ensure your template `template_98lqij2` uses these {{variables}}.
   };
+
+  // Detailed logging of templateParams before sending to EmailJS
+  console.log('--- Preparing to send email with the following templateParams: ---');
+  for (const key in templateParams) {
+    if (Object.hasOwnProperty.call(templateParams, key)) {
+      if (key === 'message_html') {
+        console.log(`PARAM ${key} (see next multi-line log):`);
+        console.log(templateParams[key]);
+      } else {
+        console.log(`PARAM ${key}: ${templateParams[key]}`);
+      }
+    }
+  }
+  console.log('-------------------------------------------------------------------');
 
   const data = JSON.stringify({
     service_id: SERVICE_ID,
