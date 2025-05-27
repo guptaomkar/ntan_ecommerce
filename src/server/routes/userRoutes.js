@@ -4,6 +4,7 @@ import User from '../models/userModel.js';
 import { generateToken, generateRefreshToken, verifyRefreshToken, protect, admin, adminOrCompany } from '../middleware/authMiddleware.js';
 import mongoose from 'mongoose';
 import { generateOTP, verifyOTP, sendOTPviaSMS, checkVerification } from '../utils/otpUtils.js';
+import sendEmail from '../utils/emailService.js';
 
 const router = express.Router();
 
@@ -369,6 +370,8 @@ router.put('/:id', protect, admin, async (req, res) => {
     const user = await User.findById(req.params.id);
 
     if (user) {
+      const wasAdmin = user.isAdmin; // Store previous admin state
+
       user.name = req.body.name || user.name;
       user.email = req.body.email || user.email;
       user.isAdmin = req.body.isAdmin !== undefined ? req.body.isAdmin : user.isAdmin;
@@ -384,6 +387,25 @@ router.put('/:id', protect, admin, async (req, res) => {
 
       const updatedUser = await user.save();
 
+      // Send email if isAdmin was changed to true
+      if (updatedUser.isAdmin && !wasAdmin && updatedUser.email) {
+        const subject = 'Admin Access Granted';
+        const message_html = `
+          <p>Hi ${updatedUser.name || 'User'},</p>
+          <p>Congratulations! You have been granted administrator access to our website.</p>
+          <p>You can now access admin-specific features.</p>
+          <p>If you have any questions, please contact support.</p>
+        `;
+        const details = { userId: updatedUser._id, newRole: 'Admin' };
+        try {
+          await sendEmail(updatedUser.email, subject, message_html, details);
+          console.log(`Admin access granted email sent to ${updatedUser.email}`);
+        } catch (emailError) {
+          console.error(`Failed to send admin access email to ${updatedUser.email}:`, emailError);
+          // Log error but don't fail the main operation
+        }
+      }
+
       res.json({
         _id: updatedUser._id,
         name: updatedUser.name,
@@ -396,7 +418,7 @@ router.put('/:id', protect, admin, async (req, res) => {
       res.status(404).json({ message: 'User not found' });
     }
   } catch (error) {
-    console.error(error);
+    console.error('Error updating user:', error); // Added more specific error log
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -406,28 +428,57 @@ router.put('/:id', protect, admin, async (req, res) => {
 // @access  Private/Admin
 router.put('/:id/admin', protect, admin, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    // const user = await User.findById(req.params.id);
+    // Fetch user and ensure email is available for sending notification
+    const user = await User.findById(req.params.id).select('+email'); // Explicitly select email if it might be excluded by default
 
     if (user) {
+      if (user.isAdmin) {
+        // Optionally, don't send email if already admin, or send a different one
+        // For now, we proceed to save and will send if it was a change or a re-confirmation
+      } 
       user.isAdmin = true;
       const updatedUser = await user.save();
       
+      // Send email notification
+      if (updatedUser.email) {
+        const subject = 'Admin Access Granted';
+        const message_html = `
+          <p>Hi ${updatedUser.name || 'User'},</p>
+          <p>Congratulations! You have been granted administrator access to our website.</p>
+          <p>This was processed via the /:id/admin route.</p>
+          <p>You can now access admin-specific features.</p>
+        `;
+        const details = { userId: updatedUser._id, grantedBy: req.user.name, route: '/:id/admin' };
+        try {
+          await sendEmail(updatedUser.email, subject, message_html, details);
+          console.log(`Admin access granted email sent to ${updatedUser.email} (via /:id/admin)`);
+        } catch (emailError) {
+          console.error(`Failed to send admin access email to ${updatedUser.email} (via /:id/admin):`, emailError);
+        }
+      } else {
+        console.warn(`Cannot send admin access email to user ${updatedUser._id}: Email not found.`);
+      }
+
       res.json({
         _id: updatedUser._id,
         isAdmin: updatedUser.isAdmin,
+        // Include name and email for consistency in response if desired
+        name: updatedUser.name,
+        email: updatedUser.email 
       });
     } else {
       res.status(404).json({ message: 'User not found' });
     }
   } catch (error) {
-    console.error(error);
+    console.error('Error converting user to admin (/:id/admin):', error); // More specific log
     res.status(500).json({ message: 'Server error' });
   }
 });
 
 // @desc    Convert user to admin (alternative endpoint)
 // @route   PUT /api/users/convert-to-admin/:id
-// @access  Private/Admin
+// @access  Private/Admin (logic inside checks for isCompany)
 router.put('/convert-to-admin/:id', protect, async (req, res) => {
   try {
     console.log('Convert to admin request received');
@@ -468,16 +519,46 @@ router.put('/convert-to-admin/:id', protect, async (req, res) => {
     console.log('Target user found:', !!user);
 
     if (user) {
+      const wasAdminAlready = user.isAdmin;
       user.isAdmin = true;
       const updatedUser = await user.save();
-      console.log('User successfully updated to admin');
+      console.log('User successfully updated to admin via /convert-to-admin/:id');
+      
+      // Send email notification only if they weren't admin already or if it's a self-conversion (demo case)
+      if ((!wasAdminAlready || req.user._id.toString() === req.params.id) && updatedUser.email) {
+        const subject = 'Admin Access Granted';
+        const message_html = `
+          <p>Hi ${updatedUser.name || 'User'},</p>
+          <p>Congratulations! You have been granted administrator access to our website.</p>
+          <p>This was processed via the /convert-to-admin/:id route.</p>
+          <p>You can now access admin-specific features.</p>
+        `;
+        const details = { 
+          userId: updatedUser._id, 
+          grantedBy: req.user.name, 
+          route: '/convert-to-admin/:id', 
+          selfConversion: req.user._id.toString() === req.params.id 
+        };
+        try {
+          await sendEmail(updatedUser.email, subject, message_html, details);
+          console.log(`Admin access granted email sent to ${updatedUser.email} (via /convert-to-admin/:id)`);
+        } catch (emailError) {
+          console.error(`Failed to send admin access email to ${updatedUser.email} (via /convert-to-admin/:id):`, emailError);
+        }
+      } else if (!updatedUser.email) {
+         console.warn(`Cannot send admin access email to user ${updatedUser._id} (via /convert-to-admin/:id): Email not found.`);
+      } else {
+         console.log(`User ${updatedUser._id} was already an admin. No email sent via /convert-to-admin/:id.`);
+      }
       
       res.json({
         _id: updatedUser._id,
         isAdmin: updatedUser.isAdmin,
+        name: updatedUser.name, // Include name and email
+        email: updatedUser.email
       });
     } else {
-      console.log('Target user not found');
+      console.log('Target user not found for /convert-to-admin/:id');
       res.status(404).json({ message: 'User not found' });
     }
   } catch (error) {
