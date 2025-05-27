@@ -285,103 +285,37 @@ router.put('/:id/status', protect, admin, async (req, res) => {
       order.refundedAt = Date.now();
       order.paymentStatus = 'Refunded';
 
-      // Send email to product owner for refund
-      let productOwnerEmail = null;
-      let productOwnerName = 'Product Owner';
-      let refundedProductInfo = 'N/A';
-
-      if (order.orderItems && order.orderItems.length > 0) {
-        const firstItem = order.orderItems[0];
-        refundedProductInfo = `${firstItem.name} (Qty: ${firstItem.qty})`;
-        if (firstItem.product) {
-          try {
-            // Populate the 'user' field of the product, which is the product owner/seller
-            const productDetails = await Product.findById(firstItem.product).populate('user', 'name email');
-            if (productDetails && productDetails.user && productDetails.user.email) {
-              productOwnerEmail = productDetails.user.email;
-              productOwnerName = productDetails.user.name || productOwnerName;
-            } else {
-              console.warn(`Product owner or email not found for product ${firstItem.product} in order ${order._id}`);
-            }
-          } catch (prodError) {
-            console.error(`Error fetching product owner for order ${order._id}, product ${firstItem.product}:`, prodError);
-          }
-        }
-      }
-
-      // Fallback: If product owner email not found, should we send to a general admin/company email?
-      // For now, only send if productOwnerEmail is resolved.
-      // The requirement: "email should be sent to the product owner"
-      // If no specific owner, we could use req.user.email (admin performing refund) or a configured company email.
-      // Let's assume for now, if specific owner isn't found, we may not send or send to req.user.email.
-      // To strictly follow "product owner", we'll only send if productOwnerEmail is found.
-      // If that's not desired, this logic needs to be changed to a fallback email.
-
-      if (productOwnerEmail) {
-        const subject = `Order ${order.orderNumber || order._id} Refunded`;
+      // Send email to the customer about their refund
+      if (order.user && order.user.email) {
+        const subject = `Your Order ${order.orderNumber || order._id} Has Been Refunded`;
         const message_html = `
-          <p>Hi ${productOwnerName},</p>
-          <p>An order containing one of your products has been refunded.</p>
-          <p>Order ID: <strong>${order.orderNumber || order._id}</strong></p>
-          <p>Product Info (first item): ${refundedProductInfo}</p>
-          <p>Refund Details:</p>
+          <p>Hi ${order.user.name || 'Customer'},</p>
+          <p>We are writing to inform you that your order <strong>${order.orderNumber || order._id}</strong> has been successfully refunded.</p>
+          <p>The amount of ${order.totalPrice} ${order.currency || 'INR'} should be credited back to your original payment method within the next few business days, depending on your bank or card issuer.</p>
+          <p>Details of the refunded order:</p>
           <ul>
-            <li>User: ${order.user.name} (${order.user.email})</li>
-            <li>Total Amount Refunded (for the order): ${order.totalPrice}</li>
+            ${order.orderItems.map(item => `<li>${item.name} (Qty: ${item.qty}) - Price: ${item.price}</li>`).join('')}
           </ul>
-          <p>This is an automated notification.</p>
+          <p>Total Refunded Amount: ${order.totalPrice}</p>
+          <p>If you have any questions, please don\'t hesitate to contact our support team.</p>
+          <p>Thank you for your understanding.</p>
         `;
         const details = {
           orderId: order._id,
           orderNumber: order.orderNumber,
           refundedAmount: order.totalPrice,
-          customerName: order.user.name,
-          customerEmail: order.user.email,
-          productInfo: refundedProductInfo
+          currency: order.currency || 'INR',
+          items: order.orderItems.map(item => ({ name: item.name, qty: item.qty, price: item.price })),
         };
-
         try {
-          await sendEmail(productOwnerEmail, subject, message_html, details);
-          console.log(`Refund notification email sent to ${productOwnerEmail} for order ${order._id}`);
+          await sendEmail(order.user.email, subject, message_html, details);
+          console.log(`Refund confirmation email sent to customer ${order.user.email} for order ${order._id}`);
         } catch (emailError) {
-          console.error(`Failed to send refund email for order ${order._id} to ${productOwnerEmail}:`, emailError);
+          console.error(`Failed to send refund confirmation email to customer ${order.user.email} for order ${order._id}:`, emailError);
+          // Do not fail the entire request if email fails, just log it.
         }
       } else {
-         // If specific product owner email is not found, send to the admin who processed the refund.
-         // This is a fallback as "product owner" could not be determined for the first item.
-         // The admin (req.user) is likely involved or responsible.
-        if(req.user && req.user.email){
-            const subject = `Action Required: Order ${order.orderNumber || order._id} Refunded - Product Owner Not Identified`;
-            const message_html = `
-              <p>Hi ${req.user.name || 'Admin'},</p>
-              <p>Order <strong>${order.orderNumber || order._id}</strong> has been refunded by you (or another admin).</p>
-              <p>The specific product owner for the first item could not be determined for an automated email.</p>
-              <p>Order Details:</p>
-              <ul>
-                <li>User: ${order.user.name} (${order.user.email})</li>
-                <li>Total Amount Refunded: ${order.totalPrice}</li>
-                <li>Product Info (first item): ${refundedProductInfo}</li>
-              </ul>
-              <p>Please ensure the relevant product owner is informed if necessary.</p>
-            `;
-            const details = {
-              orderId: order._id,
-              orderNumber: order.orderNumber,
-              refundedAmount: order.totalPrice,
-              customerName: order.user.name,
-              customerEmail: order.user.email,
-              productInfo: refundedProductInfo,
-              note: "Product owner for the first item could not be identified. This email sent to processing admin."
-            };
-            try {
-              await sendEmail(req.user.email, subject, message_html, details);
-              console.log(`Refund notification (owner not found, sent to admin ${req.user.email}) for order ${order._id}`);
-            } catch (emailError) {
-              console.error(`Failed to send fallback refund email for order ${order._id} to admin ${req.user.email}:`, emailError);
-            }
-        } else {
-            console.warn(`Cannot send refund email: Product owner not found and admin email not available for order ${order._id}`);
-        }
+        console.warn(`Cannot send refund confirmation email: Customer email not found for order ${order._id}`);
       }
     }
 
