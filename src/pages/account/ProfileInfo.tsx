@@ -14,6 +14,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from "sonner";
+import axios from "axios";
 
 // Update schema to include admin fields
 const profileSchema = z.object({
@@ -99,11 +100,51 @@ const ProfileInfo = () => {
     }
   }, [navigate, isLoggedIn, form, user]);
 
-  const onSubmit = (data: ProfileFormValues) => {
-    // Save the profile data to localStorage
-    localStorage.setItem('userProfile', JSON.stringify(data));
-    setProfileData(data);
-    setIsEditing(false);
+  const onSubmit = async (data: ProfileFormValues) => {
+    try {
+      // Get the user token from localStorage
+      const userInfo = localStorage.getItem('userInfo');
+      let token = '';
+      if (userInfo) {
+        const parsedUserInfo = JSON.parse(userInfo);
+        token = parsedUserInfo.accessToken || '';
+      }
+
+      // Prepare the data for API call
+      const profileUpdateData = {
+        name: data.fullName,
+        email: data.email,
+        profile: {
+          gender: data.gender,
+          mobile: data.mobile,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          businessName: data.businessName,
+          gstNumber: data.gstNumber,
+          businessType: data.businessType,
+          panCardNumber: data.panCardNumber,
+          address: data.address
+        }
+      };
+
+      // Call the API to update profile in database
+      const response = await axios.put('/api/users/profile', profileUpdateData, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      // Also save to localStorage for backward compatibility
+      localStorage.setItem('userProfile', JSON.stringify(data));
+      setProfileData(data);
+      setIsEditing(false);
+      
+      // Show success message
+      toast.success("Profile updated successfully!");
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      toast.error("Failed to update profile. Please try again.");
+    }
   };
 
   const handleEdit = () => {

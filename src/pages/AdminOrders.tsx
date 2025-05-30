@@ -393,13 +393,13 @@ const AdminOrders = () => {
                             </TableCell>
                             <TableCell>
                               <div className="flex gap-2">
-                                <Button 
+                                {/* <Button 
                                   variant="outline" 
                                   size="sm"
                                   onClick={() => viewOrderDetails(order)}
                                 >
                                   View
-                                </Button>
+                                </Button> */}
                                 
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>

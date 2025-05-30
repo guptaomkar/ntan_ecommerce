@@ -645,12 +645,12 @@ Thank you for shopping with us!
                 <div className="space-y-3 w-full">
                   <h4 className="text-sm font-medium">Frequently Visited</h4>
                   <div className="grid grid-cols-2 gap-2 w-full">
-                    <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
+                    {/* <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
                       <Link to="/account/track-order">
                         <Truck className="mr-1 h-3 w-3" />
                         Track Order
                       </Link>
-                    </Button>
+                    </Button> */}
                     <Button variant="outline" size="sm" className="flex items-center justify-start text-xs" asChild>
                       <Link to="/help">
                         <HelpCircle className="mr-1 h-3 w-3" />
@@ -852,80 +852,18 @@ Thank you for shopping with us!
                     Payment History
                   </CardTitle>
                   <CardDescription>
-                    View your payment history and manage payment methods
+                    View your payment history
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   {/* Payment Methods Section */}
-                  <div className="mb-6">
-                    <h3 className="text-lg font-medium mb-4 flex items-center">
-                      <CardIcon className="mr-2 h-4 w-4" />
-                      Saved Payment Methods
-                    </h3>
-                    
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {savedPaymentMethods.map(method => (
-                        <div 
-                          key={method.id} 
-                          className="border rounded-lg p-4 flex flex-col relative"
-                        >
-                          <div className="flex items-center mb-2">
-                            {method.type === 'card' && (
-                              <div className="w-10 h-8 bg-blue-600 rounded text-white flex items-center justify-center text-xs mr-2">
-                                {method.details.cardType}
-                              </div>
-                            )}
-                            {method.type === 'upi' && (
-                              <div className="w-10 h-8 bg-green-600 rounded text-white flex items-center justify-center text-xs mr-2">
-                                UPI
-                              </div>
-                            )}
-                            {method.type === 'netbanking' && (
-                              <div className="w-10 h-8 bg-purple-600 rounded text-white flex items-center justify-center text-xs mr-2">
-                                NET
-                              </div>
-                            )}
-                            <div>
-                              <p className="font-medium">{displayPaymentMethod(method)}</p>
-                              {method.isDefault && (
-                                <span className="text-xs text-green-600">Default</span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex justify-end mt-2">
-                            <Button variant="ghost" size="sm" className="text-xs">
-                              Remove
-                            </Button>
-                            {!method.isDefault && (
-                              <Button variant="ghost" size="sm" className="text-xs">
-                                Set as Default
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      
-                      {/* Add New Payment Method Button */}
-                      <div 
-                        className="border border-dashed rounded-lg p-4 flex items-center justify-center cursor-pointer hover:bg-gray-50"
-                        onClick={() => navigate("/account/payment-methods/add")}
-                      >
-                        <div className="text-center">
-                          <CreditCard className="h-6 w-6 text-gray-400 mx-auto mb-2" />
-                          <p className="text-sm font-medium">Add Payment Method</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <Separator className="my-6" />
                   
                   {/* Payment History Section */}
                   <div>
-                    <h3 className="text-lg font-medium mb-4 flex items-center">
+                    {/* <h3 className="text-lg font-medium mb-4 flex items-center">
                       <Receipt className="mr-2 h-4 w-4" />
                       Transaction History
-                    </h3>
+                    </h3> */}
                     
                     {/* Filter Controls */}
                     <div className="mb-4 flex flex-wrap gap-2 bg-gray-50 p-3 rounded-lg">
@@ -986,7 +924,7 @@ Thank you for shopping with us!
                       </div>
                     ) : (
                       <div className="space-y-4">
-                        <div className="overflow-hidden border rounded-lg">
+                        <div className="overflow-x-auto border rounded-lg">
                           <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                               <tr>
@@ -1233,12 +1171,12 @@ Thank you for shopping with us!
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-3">
-                    <Button variant="outline" size="sm" className="justify-start" asChild>
+                    {/* <Button variant="outline" size="sm" className="justify-start" asChild>
                       <Link to="/account/track-order">
                         <Truck className="mr-2 h-4 w-4" />
                         Track Order
                       </Link>
-                    </Button>
+                    </Button> */}
                     <Button variant="outline" size="sm" className="justify-start" asChild>
                       <Link to="/help">
                         <HelpCircle className="mr-2 h-4 w-4" />
