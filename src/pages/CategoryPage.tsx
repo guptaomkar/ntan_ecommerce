@@ -191,9 +191,9 @@ const CategoryPage = () => {
             <h2 className="text-2xl font-semibold mb-6">
               {products.length} {products.length === 1 ? 'Product' : 'Products'} in {categoryName}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 mb-8">
               {products.map((product) => (
-                <div key={product.id}>
+                <div key={product.id} className="flex flex-col h-full mb-4">
                   <ProductCard product={product} />
                   <Button 
                     className="w-full mt-2" 
