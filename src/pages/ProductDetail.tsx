@@ -833,7 +833,36 @@ const ProductDetail = () => {
               />
               
               <Button variant="ghost" className="px-3">
-                <Share className="h-5 w-5" />
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="ghost" className="p-0 h-5 w-5">
+                      <Share className="h-5 w-5" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle>Share Product</DialogTitle>
+                    </DialogHeader>
+                    <div className="flex flex-col space-y-4 py-4">
+                      <div className="flex items-center space-x-2">
+                        <input 
+                          className="flex-1 px-3 py-2 border rounded-md" 
+                          value={window.location.href} 
+                          readOnly
+                        />
+                        <Button 
+                          onClick={() => {
+                            navigator.clipboard.writeText(window.location.href);
+                            toast.success("Link copied to clipboard!");
+                          }}
+                          size="sm"
+                        >
+                          Copy
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </Button>
             </div>
             

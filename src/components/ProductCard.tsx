@@ -90,11 +90,11 @@ const ProductCard = ({ product, onAddToCart }: ProductCardProps) => {
           <div className="flex items-center">
             {originalPrice ? (
               <div className="flex items-center gap-2">
-                <span className="font-bold text-joy-red">${price.toFixed(2)}</span>
-                <span className="text-gray-500 line-through text-sm">${originalPrice.toFixed(2)}</span>
+                <span className="font-bold text-joy-red">₹{price.toFixed(2)}</span>
+                <span className="text-gray-500 line-through text-sm">₹{originalPrice.toFixed(2)}</span>
               </div>
             ) : (
-              <span className="font-bold">${price.toFixed(2)}</span>
+              <span className="font-bold">₹{price.toFixed(2)}</span>
             )}
           </div>
           
