@@ -346,12 +346,80 @@ const UserDashboard = () => {
           
           console.log(`Processing transaction: ${txId}, Order ID: ${orderId}`);
           
+          // Extract and format payment method properly
+          let formattedMethod: PaymentMethod;
+          
+          if (transaction.method) {
+            // For API responses with method field
+            console.log("Transaction has method field:", transaction.method);
+            
+            // Check if type is missing or undefined
+            const methodType = transaction.method.type || 
+              (transaction.method.toLowerCase?.().includes('cod') ? 'cod' : 
+              transaction.method.toLowerCase?.().includes('card') ? 'card' : 
+              transaction.method.toLowerCase?.().includes('upi') ? 'upi' : 
+              transaction.method.toLowerCase?.().includes('net') ? 'netbanking' : 'card');
+            
+            formattedMethod = {
+              id: transaction.method.id || `method-${txId}`,
+              type: methodType as any,
+              details: transaction.method.details || {},
+              isDefault: transaction.method.isDefault || false
+            };
+          } else if (typeof transaction.paymentMethod === 'string') {
+            // For string payment methods
+            console.log("Transaction has string paymentMethod:", transaction.paymentMethod);
+            const methodLower = transaction.paymentMethod.toLowerCase();
+            
+            if (methodLower.includes('cod') || methodLower.includes('cash')) {
+              formattedMethod = {
+                id: `method-${txId}`,
+                type: 'cod',
+                details: {},
+                isDefault: false
+              };
+            } else if (methodLower.includes('card') || methodLower.includes('visa') || methodLower.includes('master')) {
+              formattedMethod = {
+                id: `method-${txId}`,
+                type: 'card',
+                details: { cardType: 'Card' },
+                isDefault: false
+              };
+            } else if (methodLower.includes('upi')) {
+              formattedMethod = {
+                id: `method-${txId}`,
+                type: 'upi',
+                details: {},
+                isDefault: false
+              };
+            } else {
+              // Default to card for unknown methods
+              formattedMethod = {
+                id: `method-${txId}`,
+                type: 'card',
+                details: {},
+                isDefault: false
+              };
+            }
+          } else {
+            // Default payment method when none provided
+            console.log("No payment method info found, using default");
+            formattedMethod = {
+              id: `method-${txId}`,
+              type: 'card',
+              details: {},
+              isDefault: false
+            };
+          }
+          
+          console.log("Formatted payment method:", formattedMethod);
+          
           return {
             id: txId,
             orderId: orderId,
             amount: transaction.amount,
             status: transaction.status,
-            method: transaction.method,
+            method: formattedMethod,
             date: transaction.createdAt,
             transactionId: transaction.transactionId,
             platformFee: transaction.platformFee,
@@ -751,10 +819,44 @@ const UserDashboard = () => {
 
   // Display a formatted payment method
   const displayPaymentMethod = (method: PaymentMethod | undefined) => {
-    if (!method || !method.type) {
-      return 'Unknown payment method';
+    console.log("Displaying payment method:", method);
+    
+    // Handle undefined or null method
+    if (!method) {
+      return 'Online Payment';
     }
     
+    // Handle string method (for backward compatibility)
+    if (typeof method === 'string') {
+      const methodLower = method.toLowerCase();
+      if (methodLower.includes('cod') || methodLower.includes('cash')) {
+        return 'Cash on Delivery';
+      } else if (methodLower.includes('upi')) {
+        return 'UPI Payment';
+      } else if (methodLower.includes('net')) {
+        return 'Net Banking';
+      } else {
+        return 'Online Payment';
+      }
+    }
+    
+    // Handle method without type
+    if (!method.type) {
+      // Try to guess from method object if it's a string-like
+      if (method.toString && typeof method.toString === 'function') {
+        const methodStr = method.toString().toLowerCase();
+        if (methodStr.includes('cod') || methodStr.includes('cash')) {
+          return 'Cash on Delivery';
+        } else if (methodStr.includes('upi')) {
+          return 'UPI Payment';
+        } else if (methodStr.includes('net')) {
+          return 'Net Banking';
+        }
+      }
+      return 'Online Payment';
+    }
+    
+    // Normal case handling by type
     switch (method.type) {
       case 'card':
         return `${method.details?.cardType || 'Card'} •••• ${method.details?.last4 || '****'}`;
@@ -767,7 +869,19 @@ const UserDashboard = () => {
       case 'cod':
         return 'Cash on Delivery';
       default:
-        return 'Unknown payment method';
+        // For any other type values
+        if (typeof method.type === 'string') {
+          if (method.type.toLowerCase().includes('cod') || method.type.toLowerCase().includes('cash')) {
+            return 'Cash on Delivery';
+          } else if (method.type.toLowerCase().includes('upi')) {
+            return 'UPI Payment';
+          } else if (method.type.toLowerCase().includes('net')) {
+            return 'Net Banking';
+          } else if (method.type.toLowerCase().includes('card')) {
+            return 'Card Payment';
+          }
+        }
+        return 'Online Payment';
     }
   };
 
