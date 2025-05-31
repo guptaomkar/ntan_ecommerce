@@ -875,10 +875,10 @@ Thank you for shopping with us!
                           onChange={(e) => setFilterStatus(e.target.value || null)}
                         >
                           <option value="">All</option>
-                          <option value="COMPLETED">Completed</option>
-                          <option value="PENDING">Pending</option>
-                          <option value="REFUNDED">Refunded</option>
-                          <option value="FAILED">Failed</option>
+                          <option value="completed">Completed</option>
+                          <option value="pending">Pending</option>
+                          <option value="refunded">Refunded</option>
+                          <option value="failed">Failed</option>
                         </select>
                       </div>
                       <div className="flex items-center">
