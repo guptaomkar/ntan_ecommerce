@@ -1,7 +1,9 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { toast } from "sonner";
-import { wishlistAPI } from "@/lib/api/apiService";
+import apiServices from "@/lib/api/apiServices";
 import { useAuth } from "@/contexts/AuthContext";
+
+const { wishlistAPI } = apiServices;
 
 type Product = {
   id: string | number;
@@ -57,7 +59,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             id: item.product?._id || item.product?.id || item.productId,
             name: item.product?.name || "Product Name",
             price: item.product?.price || 0,
-            image: item.product?.image || item.product?.images?.[0] || "https://via.placeholder.com/300",
+            image: item.product?.image || item.product?.images?.[0] || "/placeholder.svg",
             category: item.product?.category,
             description: item.product?.description,
           }));
@@ -69,7 +71,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             id: item._id || item.id,
             name: item.name || "Product Name",
             price: item.price || 0,
-            image: item.image || (item.images && item.images.length > 0 ? item.images[0] : "https://via.placeholder.com/300"),
+            image: item.image || (item.images && item.images.length > 0 ? item.images[0] : "/placeholder.svg"),
             category: item.category,
             description: item.description,
           }));
@@ -85,7 +87,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
               id: productId,
               name: "Product", // These would ideally be populated by a separate API call
               price: 0,
-              image: "https://via.placeholder.com/300",
+              image: "/placeholder.svg",
               category: "",
               description: "",
             }));

@@ -10,6 +10,9 @@ import { Heart, ShoppingCart, Trash2, ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/hooks/use-cart";
 
+// Placeholder image to use when product image is not available
+const PLACEHOLDER_IMAGE = "/placeholder-product.jpg";
+
 const Wishlist = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const navigate = useNavigate();
@@ -92,27 +95,31 @@ const Wishlist = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {wishlistItems.map((product) => (
               <Card key={product.id} className="overflow-hidden group">
-                <div className="relative">
-                  <img
-                    src={product.images?.[0] || "/placeholder-product.jpg"}
-                    alt={product.name}
-                    className="w-full aspect-square object-cover transition-transform group-hover:scale-105"
-                  />
+                <Link to={`/product/${product.id}`} className="block relative">
+                  <div className="w-full aspect-square bg-gray-100 overflow-hidden">
+                    {/* Image with fallback handling */}
+                    <img
+                      src={product.image || "/placeholder.svg"}
+                      alt={product.name}
+                      className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  </div>
                   {product.isOnSale && (
                     <Badge className="absolute top-2 left-2 bg-joy-red">Sale</Badge>
                   )}
                   {product.isNewArrival && (
                     <Badge className="absolute top-2 right-2">New</Badge>
                   )}
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    className="absolute top-2 right-2 w-8 h-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleRemoveFromWishlist(String(product.id))}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
+                </Link>
+                <Button
+                  variant="destructive"
+                  size="icon"
+                  className="absolute top-2 right-2 w-8 h-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                  onClick={() => handleRemoveFromWishlist(String(product.id))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+                
                 <CardContent className="p-4">
                   <Link to={`/product/${product.id}`} className="block">
                     <h3 className="font-semibold text-sm line-clamp-2 mb-1 hover:text-joy-red transition-colors">
