@@ -114,6 +114,17 @@ interface Review {
   images?: string[];
 }
 
+// Function to load script dynamically
+const loadScript = (src: string): Promise<void> => {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Failed to load script: ${src}`));
+    document.head.appendChild(script);
+  });
+};
+
 const UserDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -181,21 +192,32 @@ const UserDashboard = () => {
   // Load orders from API
   const loadUserOrders = async () => {
     try {
+      console.log("Loading user orders...");
       const response = await orderAPI.getMyOrders();
+      console.log("Order API response:", response);
+      
       if (response.data) {
         // Transform API orders to match our interface if needed
-        const formattedOrders = response.data.map(order => ({
-          id: order._id,
-          items: order.orderItems || [],
-          subtotal: order.itemsPrice || 0,
-          shipping: order.shippingPrice || 0,
-          tax: order.taxPrice || 0,
-          total: order.totalPrice || 0,
-          status: order.status,
-          createdAt: order.createdAt,
-          updatedAt: order.updatedAt,
-          statusHistory: order.statusHistory || []
-        }));
+        const formattedOrders = response.data.map(order => {
+          // Ensure we capture the order ID in multiple formats for better matching
+          const orderId = order._id || order.id;
+          console.log(`Processing order with ID: ${orderId}`);
+          
+          return {
+            id: orderId,
+            items: order.orderItems || [],
+            subtotal: order.itemsPrice || 0,
+            shipping: order.shippingPrice || 0,
+            tax: order.taxPrice || 0,
+            total: order.totalPrice || 0,
+            status: order.status,
+            createdAt: order.createdAt,
+            updatedAt: order.updatedAt,
+            statusHistory: order.statusHistory || []
+          };
+        });
+        
+        console.log("Formatted orders:", formattedOrders);
         setUserOrders(formattedOrders);
       }
     } catch (error) {
@@ -312,20 +334,32 @@ const UserDashboard = () => {
   // Load payment history from API
   const loadPaymentHistory = async () => {
     try {
+      console.log("Loading payment history...");
       const response = await transactionAPI.getUserTransactions();
+      console.log("Transaction API response:", response);
+      
       if (response.data) {
         // Transform API transactions to match our interface if needed
-        const formattedTransactions = response.data.map(transaction => ({
-          id: transaction._id,
-          orderId: transaction.orderId,
-          amount: transaction.amount,
-          status: transaction.status,
-          method: transaction.method,
-          date: transaction.createdAt,
-          transactionId: transaction.transactionId,
-          platformFee: transaction.platformFee,
-          sellerAmount: transaction.sellerAmount
-        }));
+        const formattedTransactions = response.data.map(transaction => {
+          const txId = transaction._id || transaction.id;
+          const orderId = transaction.orderId || transaction.order?._id || transaction.order?.id;
+          
+          console.log(`Processing transaction: ${txId}, Order ID: ${orderId}`);
+          
+          return {
+            id: txId,
+            orderId: orderId,
+            amount: transaction.amount,
+            status: transaction.status,
+            method: transaction.method,
+            date: transaction.createdAt,
+            transactionId: transaction.transactionId,
+            platformFee: transaction.platformFee,
+            sellerAmount: transaction.sellerAmount
+          };
+        });
+        
+        console.log("Formatted transactions:", formattedTransactions);
         setUserTransactions(formattedTransactions);
       }
     } catch (error) {
@@ -467,61 +501,232 @@ const UserDashboard = () => {
 
   // Function to generate and download invoice
   const downloadInvoice = (transaction: Transaction) => {
-    const order = userOrders.find(order => order.id === transaction.orderId);
-    if (!order) return;
+    console.log("Transaction:", transaction);
+    console.log("Available orders:", userOrders);
+    console.log("Looking for order with ID:", transaction.orderId);
     
-    // In a real app, this would generate a PDF invoice
-    // For now, we'll just create a text representation
-    const invoiceText = `
-INVOICE
--------
-Invoice #: INV-${transaction.id}
-Date: ${formatDate(transaction.date)}
-Transaction ID: ${transaction.transactionId || 'N/A'}
-
-CUSTOMER INFORMATION
--------------------
-Name: ${userName}
-Email: ${userEmail || 'Not provided'}
-
-ORDER DETAILS
-------------
-Order #: ${order.id}
-Items:
-${order.items.map(item => `- ${item.name} x ${item.quantity} = ₹${(item.price * item.quantity).toFixed(2)}`).join('\n')}
-
-PAYMENT SUMMARY
---------------
-Subtotal: ₹${order.subtotal.toFixed(2)}
-Shipping: ₹${order.shipping.toFixed(2)}
-Tax: ₹${order.tax.toFixed(2)}
-Total: ₹${order.total.toFixed(2)}
-
-Payment Method: ${!transaction.method ? 'Not specified' :
-                transaction.method.type === 'card' ? `${transaction.method.details?.cardType || 'Card'} ending in ${transaction.method.details?.last4 || '****'}` : 
-                transaction.method.type === 'upi' ? `UPI (${transaction.method.details?.upiId || 'Unknown'})` : 
-                transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details?.bankName || 'Unknown'})` : 
-                'Cash on Delivery'}
-Payment Status: ${transaction.status || 'Unknown'}
-
-Thank you for shopping with us!
+    // Try multiple ways to find the matching order
+    let order = userOrders.find(order => order.id === transaction.orderId) || 
+                userOrders.find(order => order.id.toString() === transaction.orderId.toString()) ||
+                userOrders.find(order => order.id.toString() === transaction.orderId) ||
+                userOrders.find(order => order.id === transaction.orderId.toString());
+    
+    // If still not found, try one more approach
+    if (!order) {
+      // If orderId is an ObjectId, try to match just the ObjectId part
+      const orderIdStr = transaction.orderId.toString();
+      for (const o of userOrders) {
+        const idStr = o.id.toString();
+        console.log(`Comparing order ID ${idStr} with transaction.orderId ${orderIdStr}`);
+        // Check if either is a substring of the other
+        if (idStr.includes(orderIdStr) || orderIdStr.includes(idStr)) {
+          order = o;
+          console.log("Found matching order by substring:", order);
+          break;
+        }
+      }
+    }
+    
+    if (!order) {
+      console.error("Order not found for transaction:", transaction);
+      // If no order found, let's create a minimal one based on transaction data
+      order = {
+        id: transaction.orderId,
+        items: [{ 
+          id: "unknown", 
+          name: "Product", 
+          price: transaction.amount, 
+          quantity: 1,
+          image: "/placeholder.svg",
+          category: "Unknown"
+        }],
+        subtotal: transaction.amount,
+        shipping: 0,
+        tax: 0,
+        total: transaction.amount,
+        status: "Unknown" as OrderStatus,
+        createdAt: transaction.date,
+        updatedAt: transaction.date,
+        statusHistory: []
+      };
+      console.log("Created fallback order:", order);
+      
+      toast({
+        variant: "default",
+        title: "Limited order details",
+        description: "Showing invoice with limited order details."
+      });
+    }
+    
+    // Format the payment method for display
+    const paymentMethodDisplay = !transaction.method ? 'Not specified' :
+      transaction.method.type === 'cod' ? 'Cash on Delivery' : 'Online Payment';
+    
+    // Format payment details if available
+    const paymentDetails = !transaction.method ? '' :
+      transaction.method.type === 'card' ? `${transaction.method.details?.cardType || 'Card'} ending in ${transaction.method.details?.last4 || '****'}` : 
+      transaction.method.type === 'upi' ? `UPI (${transaction.method.details?.upiId || 'Unknown'})` : 
+      transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details?.bankName || 'Unknown'})` : 
+      transaction.method.type === 'cod' ? 'Pay when delivered' : '';
+    
+    // Create HTML content for the invoice
+    const invoiceContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Invoice for Order #${order.id}</title>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f9f9f9; }
+            .receipt { max-width: 800px; margin: 20px auto; padding: 40px; background-color: white; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border-radius: 8px; }
+            .header { display: flex; justify-content: space-between; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 2px solid #eee; }
+            .company-info { max-width: 60%; }
+            .logo { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #4F46E5; }
+            .invoice-details { text-align: right; }
+            .title { font-size: 24px; margin-bottom: 5px; color: #1F2937; font-weight: bold; }
+            .invoice-id { color: #6B7280; font-size: 16px; margin-bottom: 5px; }
+            .invoice-date { color: #6B7280; font-size: 14px; }
+            .details-container { display: flex; justify-content: space-between; margin-bottom: 30px; }
+            .detail-box { padding: 15px; background-color: #f9f9f9; border-radius: 6px; flex: 1; margin: 0 10px; }
+            .detail-box:first-child { margin-left: 0; }
+            .detail-box:last-child { margin-right: 0; }
+            .detail-title { font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee; color: #4B5563; }
+            .items-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+            .items-table th, .items-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+            .items-table th { background-color: #f3f4f6; font-weight: bold; color: #4B5563; }
+            .item-total { text-align: right; }
+            .summary-box { margin-left: auto; width: 300px; background-color: #f3f4f6; padding: 20px; border-radius: 6px; }
+            .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+            .summary-row.total { font-weight: bold; border-top: 2px solid #ddd; padding-top: 12px; margin-top: 8px; font-size: 18px; color: #1F2937; }
+            .footer { text-align: center; margin-top: 40px; font-size: 14px; color: #6B7280; padding-top: 20px; border-top: 1px solid #eee; }
+            .transaction-info { background-color: #EFF6FF; padding: 15px; border-radius: 6px; margin-top: 20px; border-left: 4px solid #3B82F6; }
+            @media print {
+              body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              .receipt { box-shadow: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="receipt">
+            <div class="header">
+              <div class="company-info">
+                <div class="logo">NTAN Store</div>
+                <div>123 Commerce Street, Business Hub</div>
+                <div>contact@ntanstore.com</div>
+              </div>
+              <div class="invoice-details">
+                <div class="title">INVOICE</div>
+                <div class="invoice-id">Invoice #INV-${transaction.id.substring(0, 8)}</div>
+                <div class="invoice-date">Date: ${formatDate(transaction.date)}</div>
+                <div class="invoice-date">Order #: ${order.id}</div>
+              </div>
+            </div>
+            
+            <div class="details-container">
+              <div class="detail-box">
+                <div class="detail-title">Bill To</div>
+                <div>${userName}</div>
+                <div>${userEmail || 'Not provided'}</div>
+              </div>
+              <div class="detail-box">
+                <div class="detail-title">Payment Method</div>
+                <div>${paymentMethodDisplay}</div>
+                <div>${paymentDetails}</div>
+              </div>
+              <div class="detail-box">
+                <div class="detail-title">Order Status</div>
+                <div>${order.status}</div>
+              </div>
+            </div>
+            
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Price</th>
+                  <th>Quantity</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${order.items.map(item => `
+                  <tr>
+                    <td>${item.name}</td>
+                    <td>₹${item.price.toFixed(2)}</td>
+                    <td>${item.quantity}</td>
+                    <td>₹${(item.price * item.quantity).toFixed(2)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+            
+            <div class="summary-box">
+              <div class="summary-row">
+                <span>Subtotal</span>
+                <span>₹${order.subtotal.toFixed(2)}</span>
+              </div>
+              <div class="summary-row">
+                <span>Shipping</span>
+                <span>₹${order.shipping.toFixed(2)}</span>
+              </div>
+              <div class="summary-row">
+                <span>Tax</span>
+                <span>₹${order.tax.toFixed(2)}</span>
+              </div>
+              <div class="summary-row total">
+                <span>Total</span>
+                <span>₹${order.total.toFixed(2)}</span>
+              </div>
+            </div>
+            
+            <div class="transaction-info">
+              <div><strong>Transaction ID:</strong> ${transaction.transactionId || 'N/A'}</div>
+              <div><strong>Transaction Date:</strong> ${new Date(transaction.date).toLocaleString()}</div>
+              <div><strong>Payment Status:</strong> ${transaction.status || 'Unknown'}</div>
+            </div>
+            
+            <div class="footer">
+              <p>Thank you for your business!</p>
+              <p>For any questions, please contact support@ntanstore.com</p>
+            </div>
+          </div>
+        </body>
+      </html>
     `;
     
-    // Create a blob and download it
-    const blob = new Blob([invoiceText], {type: 'text/plain'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `invoice-${order.id}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    
-    toast({
-      title: "Invoice downloaded",
-      description: `Invoice for order #${order.id} has been downloaded.`,
-    });
+    try {
+      // Create a Blob with the HTML content
+      const blob = new Blob([invoiceContent], { type: 'text/html' });
+      
+      // Create a URL for the blob
+      const url = URL.createObjectURL(blob);
+      
+      // Create an anchor element and set its attributes for download
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `invoice-${order.id}.html`;
+      
+      // Append to the document, click it to trigger download, then remove it
+      document.body.appendChild(a);
+      a.click();
+      
+      // Clean up
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 100);
+      
+      toast({
+        title: "Invoice downloaded",
+        description: `Invoice for order #${order.id} has been downloaded.`,
+      });
+    } catch (error) {
+      console.error("Error generating invoice:", error);
+      toast({
+        variant: "destructive",
+        title: "Download failed",
+        description: "There was an error downloading the invoice. Please try again.",
+      });
+    }
   };
   
   // Filter transactions by status and date range
@@ -976,15 +1181,17 @@ Thank you for shopping with us!
                                     </span>
                                   </td>
                                   <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="text-xs flex items-center"
-                                      onClick={() => downloadInvoice(transaction)}
-                                    >
-                                      <Download className="h-3 w-3 mr-1" />
-                                      Invoice
-                                    </Button>
+                                    <div className="flex space-x-2">
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="text-xs flex items-center"
+                                        onClick={() => downloadInvoice(transaction)}
+                                      >
+                                        <Download className="h-3 w-3 mr-1" />
+                                        Download Invoice
+                                      </Button>
+                                    </div>
                                   </td>
                                 </tr>
                               ))}
