@@ -172,10 +172,8 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
             paymentMethod: order.paymentMethod || 'Razorpay',
             transactionId: `txn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             method: {
-              type: order.paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
-              details: order.paymentMethod === 'Cash on Delivery' 
-                ? { provider: 'COD' } 
-                : { cardType: 'Unknown', last4: '****' }
+              type: 'card',
+              details: { cardType: 'Unknown', last4: '****' }
             }
           });
           

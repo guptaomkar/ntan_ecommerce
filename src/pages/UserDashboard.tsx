@@ -59,6 +59,7 @@ interface Order {
   subtotal: number;
   shipping: number;
   tax: number;
+  platformFee?: number;
   total: number;
   status: OrderStatus;
   createdAt: string;
@@ -72,7 +73,7 @@ interface Order {
 // Define payment method interface
 interface PaymentMethod {
   id: string;
-  type: 'card' | 'upi' | 'netbanking' | 'wallet' | 'cod';
+  type: 'card' | 'upi' | 'netbanking' | 'wallet';
   details: {
     cardType?: string;
     last4?: string;
@@ -205,15 +206,15 @@ const UserDashboard = () => {
           
           return {
             id: orderId,
-            items: order.orderItems || [],
-            subtotal: order.itemsPrice || 0,
-            shipping: order.shippingPrice || 0,
-            tax: order.taxPrice || 0,
-            total: order.totalPrice || 0,
-            status: order.status,
-            createdAt: order.createdAt,
-            updatedAt: order.updatedAt,
-            statusHistory: order.statusHistory || []
+          items: order.orderItems || [],
+          subtotal: order.itemsPrice || 0,
+          shipping: order.shippingPrice || 0,
+          tax: order.taxPrice || 0,
+          total: order.totalPrice || 0,
+          status: order.status,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+          statusHistory: order.statusHistory || []
           };
         });
         
@@ -355,8 +356,7 @@ const UserDashboard = () => {
             
             // Check if type is missing or undefined
             const methodType = transaction.method.type || 
-              (transaction.method.toLowerCase?.().includes('cod') ? 'cod' : 
-              transaction.method.toLowerCase?.().includes('card') ? 'card' : 
+              (transaction.method.toLowerCase?.().includes('card') ? 'card' : 
               transaction.method.toLowerCase?.().includes('upi') ? 'upi' : 
               transaction.method.toLowerCase?.().includes('net') ? 'netbanking' : 'card');
             
@@ -371,14 +371,7 @@ const UserDashboard = () => {
             console.log("Transaction has string paymentMethod:", transaction.paymentMethod);
             const methodLower = transaction.paymentMethod.toLowerCase();
             
-            if (methodLower.includes('cod') || methodLower.includes('cash')) {
-              formattedMethod = {
-                id: `method-${txId}`,
-                type: 'cod',
-                details: {},
-                isDefault: false
-              };
-            } else if (methodLower.includes('card') || methodLower.includes('visa') || methodLower.includes('master')) {
+            if (methodLower.includes('card') || methodLower.includes('visa') || methodLower.includes('master')) {
               formattedMethod = {
                 id: `method-${txId}`,
                 type: 'card',
@@ -417,13 +410,13 @@ const UserDashboard = () => {
           return {
             id: txId,
             orderId: orderId,
-            amount: transaction.amount,
-            status: transaction.status,
+          amount: transaction.amount,
+          status: transaction.status,
             method: formattedMethod,
-            date: transaction.createdAt,
-            transactionId: transaction.transactionId,
-            platformFee: transaction.platformFee,
-            sellerAmount: transaction.sellerAmount
+          date: transaction.createdAt,
+          transactionId: transaction.transactionId,
+          platformFee: transaction.platformFee,
+          sellerAmount: transaction.sellerAmount
           };
         });
         
@@ -611,6 +604,7 @@ const UserDashboard = () => {
         subtotal: transaction.amount,
         shipping: 0,
         tax: 0,
+        platformFee: transaction.platformFee || transaction.amount * 0.05, // Add platform fee (5% if not available)
         total: transaction.amount,
         status: "Unknown" as OrderStatus,
         createdAt: transaction.date,
@@ -626,16 +620,23 @@ const UserDashboard = () => {
       });
     }
     
-    // Format the payment method for display
-    const paymentMethodDisplay = !transaction.method ? 'Not specified' :
-      transaction.method.type === 'cod' ? 'Cash on Delivery' : 'Online Payment';
+    // Handle payment method display
+    let paymentMethodDisplay = 'Not specified';
+    let paymentDetails = '';
     
-    // Format payment details if available
-    const paymentDetails = !transaction.method ? '' :
-      transaction.method.type === 'card' ? `${transaction.method.details?.cardType || 'Card'} ending in ${transaction.method.details?.last4 || '****'}` : 
-      transaction.method.type === 'upi' ? `UPI (${transaction.method.details?.upiId || 'Unknown'})` : 
-      transaction.method.type === 'netbanking' ? `Net Banking (${transaction.method.details?.bankName || 'Unknown'})` : 
-      transaction.method.type === 'cod' ? 'Pay when delivered' : '';
+    if (transaction.method && typeof transaction.method === 'object') {
+      const methodType = transaction.method.type as string;
+      paymentMethodDisplay = 'Online Payment';
+      
+      // Format payment details if available
+      if (methodType === 'card' && transaction.method.details) {
+        paymentDetails = `${transaction.method.details.cardType || 'Card'} ending in ${transaction.method.details.last4 || '****'}`;
+      } else if (methodType === 'upi' && transaction.method.details) {
+        paymentDetails = `UPI (${transaction.method.details.upiId || 'Unknown'})`;
+      } else if (methodType === 'netbanking' && transaction.method.details) {
+        paymentDetails = `Net Banking (${transaction.method.details.bankName || 'Unknown'})`;
+      }
+    }
     
     // Create HTML content for the invoice
     const invoiceContent = `
@@ -740,6 +741,10 @@ const UserDashboard = () => {
                 <span>Tax</span>
                 <span>₹${order.tax.toFixed(2)}</span>
               </div>
+              <div class="summary-row">
+                <span>Platform Fee (5%)</span>
+                <span>₹${(order.platformFee || order.subtotal * 0.05).toFixed(2)}</span>
+              </div>
               <div class="summary-row total">
                 <span>Total</span>
                 <span>₹${order.total.toFixed(2)}</span>
@@ -766,27 +771,27 @@ const UserDashboard = () => {
       const blob = new Blob([invoiceContent], { type: 'text/html' });
       
       // Create a URL for the blob
-      const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
       
       // Create an anchor element and set its attributes for download
-      const a = document.createElement('a');
-      a.href = url;
+    const a = document.createElement('a');
+    a.href = url;
       a.download = `invoice-${order.id}.html`;
       
       // Append to the document, click it to trigger download, then remove it
-      document.body.appendChild(a);
-      a.click();
+    document.body.appendChild(a);
+    a.click();
       
       // Clean up
       setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
       }, 100);
-      
-      toast({
-        title: "Invoice downloaded",
-        description: `Invoice for order #${order.id} has been downloaded.`,
-      });
+    
+    toast({
+      title: "Invoice downloaded",
+      description: `Invoice for order #${order.id} has been downloaded.`,
+    });
     } catch (error) {
       console.error("Error generating invoice:", error);
       toast({
@@ -828,12 +833,10 @@ const UserDashboard = () => {
     
     // Handle string method (for backward compatibility)
     if (typeof method === 'string') {
-      const methodLower = method.toLowerCase();
-      if (methodLower.includes('cod') || methodLower.includes('cash')) {
-        return 'Cash on Delivery';
-      } else if (methodLower.includes('upi')) {
+      const methodString = String(method);
+      if (methodString.toLowerCase().includes('upi')) {
         return 'UPI Payment';
-      } else if (methodLower.includes('net')) {
+      } else if (methodString.toLowerCase().includes('net')) {
         return 'Net Banking';
       } else {
         return 'Online Payment';
@@ -845,9 +848,7 @@ const UserDashboard = () => {
       // Try to guess from method object if it's a string-like
       if (method.toString && typeof method.toString === 'function') {
         const methodStr = method.toString().toLowerCase();
-        if (methodStr.includes('cod') || methodStr.includes('cash')) {
-          return 'Cash on Delivery';
-        } else if (methodStr.includes('upi')) {
+        if (methodStr.includes('upi')) {
           return 'UPI Payment';
         } else if (methodStr.includes('net')) {
           return 'Net Banking';
@@ -866,23 +867,26 @@ const UserDashboard = () => {
         return `Net Banking (${method.details?.bankName || 'Unknown'})`;
       case 'wallet':
         return `${method.details?.walletName || 'Unknown'} Wallet`;
-      case 'cod':
-        return 'Cash on Delivery';
       default:
         // For any other type values
         if (typeof method.type === 'string') {
-          if (method.type.toLowerCase().includes('cod') || method.type.toLowerCase().includes('cash')) {
-            return 'Cash on Delivery';
-          } else if (method.type.toLowerCase().includes('upi')) {
+          const typeString = String(method.type);
+          if (typeString.toLowerCase().includes('upi')) {
             return 'UPI Payment';
-          } else if (method.type.toLowerCase().includes('net')) {
+          } else if (typeString.toLowerCase().includes('net')) {
             return 'Net Banking';
-          } else if (method.type.toLowerCase().includes('card')) {
+          } else if (typeString.toLowerCase().includes('card')) {
             return 'Card Payment';
           }
         }
         return 'Online Payment';
     }
+  };
+
+  // Find a saved payment method by ID
+  const findById = (id: string): PaymentMethod | undefined => {
+    const method = savedPaymentMethods.find(m => m.id === id);
+    return method;
   };
 
   if (!isLoggedIn) {
@@ -1296,15 +1300,15 @@ const UserDashboard = () => {
                                   </td>
                                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                                     <div className="flex space-x-2">
-                                      <Button
+                                    <Button
                                         variant="outline"
-                                        size="sm"
-                                        className="text-xs flex items-center"
-                                        onClick={() => downloadInvoice(transaction)}
-                                      >
-                                        <Download className="h-3 w-3 mr-1" />
+                                      size="sm"
+                                      className="text-xs flex items-center"
+                                      onClick={() => downloadInvoice(transaction)}
+                                    >
+                                      <Download className="h-3 w-3 mr-1" />
                                         Download Invoice
-                                      </Button>
+                                    </Button>
                                     </div>
                                   </td>
                                 </tr>

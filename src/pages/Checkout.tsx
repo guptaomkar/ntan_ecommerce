@@ -61,7 +61,7 @@ const Checkout = () => {
   const [isBuyNowMode, setIsBuyNowMode] = useState(false);
   const [buyNowItem, setBuyNowItem] = useState<CheckoutItem | null>(null);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "razorpay">("razorpay");
+  const [paymentMethod, setPaymentMethod] = useState<"razorpay">("razorpay");
   const [shippingAddress, setShippingAddress] = useState({
     fullName: user?.name || "",
     address: "123 Main St",
@@ -150,7 +150,8 @@ const Checkout = () => {
   
   const shipping = subtotal > 0 ? 10.00 : 0; // Value in rupees (₹)
   const tax = subtotal * 0.07;
-  const total = subtotal + shipping + tax;
+  const platformFee = subtotal * 0.05; // 5% platform fee
+  const total = subtotal + shipping + tax + platformFee;
 
   // Check if there are any stock issues
   const hasStockIssues = !isBuyNowMode && Object.values(stockWarnings).some(warning => warning);
@@ -212,12 +213,13 @@ const Checkout = () => {
           product: item.productId
         })),
         shippingAddress: shippingAddress,
-        paymentMethod: paymentMethod === "cod" ? "Cash on Delivery" : "Razorpay",
+        paymentMethod: "Razorpay",
         itemsPrice: subtotal,
         taxPrice: tax,
         shippingPrice: shipping,
+        platformFee: platformFee,
         totalPrice: total,
-        isPaid: paymentMethod === "razorpay" // Set isPaid based on payment method
+        isPaid: true
       };
       
       console.log('Creating order with data:', orderData);
@@ -227,54 +229,7 @@ const Checkout = () => {
       const orderId = response.data._id || response.data.id;
       console.log('Order created:', orderId);
       
-      // Handle Cash on Delivery flow
-      if (paymentMethod === "cod") {
-        console.log('Processing Cash on Delivery order');
-        
-        // Handle cart cleanup
-        if (isBuyNowMode) {
-          sessionStorage.removeItem('buyNowProduct');
-          console.log('Buy Now session data cleared');
-        } else {
-          await clearCart();
-          console.log('Cart cleared after checkout');
-        }
-        
-        // Create order notification with pending payment status
-        createOrderNotification(orderId, OrderStatus.PROCESSING, {
-          items: checkoutItems,
-          total: total,
-          paymentMethod: "Cash on Delivery"
-        });
-        
-        // Create admin notification
-        try {
-          await api.post('/notifications', {
-            type: NotificationType.ADMIN_ORDER,
-            title: "New Order Request (COD)",
-            message: `New Cash on Delivery order #${orderId} has been placed`,
-            meta: {
-              orderId: orderId,
-              orderStatus: OrderStatus.PROCESSING,
-              paymentMethod: "Cash on Delivery",
-              paymentStatus: "Pending"
-            }
-          });
-        } catch (notificationError) {
-          console.error('Failed to create admin notification:', notificationError);
-        }
-        
-        // Navigate to order confirmation
-        toast.success("Order placed successfully! Payment will be collected upon delivery.");
-        setTimeout(() => {
-          navigate(`/account/track-order?id=${orderId}`);
-        }, 1500);
-        
-        setIsProcessing(false);
-        return;
-      }
-      
-      // Continue with Razorpay payment for "Pay Now" option
+      // Handle Razorpay payment
       console.log('Creating Razorpay order for amount:', Math.round(total * 100));
       const razorpayResponse = await api.post('/orders/razorpay', {
         amount: Math.round(total * 100),
@@ -582,24 +537,11 @@ const Checkout = () => {
                         id="pay-now"
                         name="payment-method"
                         className="h-4 w-4 text-joy-red focus:ring-joy-red"
-                        checked={paymentMethod === "razorpay"}
-                        onChange={() => setPaymentMethod("razorpay")}
+                        checked={true}
+                        onChange={() => {}}
                       />
                       <label htmlFor="pay-now" className="ml-3 block text-sm font-medium">
                         Pay Now (Credit Card, Debit Card, UPI, etc.)
-                      </label>
-                    </div>
-                    <div className="flex items-center">
-                      <input
-                        type="radio"
-                        id="cod"
-                        name="payment-method"
-                        className="h-4 w-4 text-joy-red focus:ring-joy-red"
-                        checked={paymentMethod === "cod"}
-                        onChange={() => setPaymentMethod("cod")}
-                      />
-                      <label htmlFor="cod" className="ml-3 block text-sm font-medium">
-                        Cash on Delivery (Pay when you receive your order)
                       </label>
                     </div>
                   </div>
@@ -621,6 +563,10 @@ const Checkout = () => {
                       <span className="text-gray-600">Tax</span>
                       <span>₹{tax.toFixed(2)}</span>
                     </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Platform Fee (5%)</span>
+                      <span>₹{platformFee.toFixed(2)}</span>
+                    </div>
                     <div className="border-t pt-3 mt-3">
                       <div className="flex justify-between font-semibold text-lg">
                         <span>Total</span>
@@ -637,9 +583,7 @@ const Checkout = () => {
                   >
                     {isProcessing 
                       ? "Processing..." 
-                      : paymentMethod === "cod" 
-                        ? "Place Order" 
-                        : "Pay Now"}
+                      : "Pay Now"}
                   </Button>
                   
                   {hasStockIssues && (

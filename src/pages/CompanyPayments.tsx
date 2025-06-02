@@ -45,12 +45,7 @@ const formatTransactionData = (transactions) => {
     // Determine payment status based on order status first, then fall back to transaction status
     let paymentStatus;
     
-    // Check if this is a Cash on Delivery order
-    const isCashOnDelivery = 
-      (transaction.paymentMethod && transaction.paymentMethod.toLowerCase() === 'cash on delivery') || 
-      (order.paymentMethod && order.paymentMethod.toLowerCase() === 'cash on delivery') ||
-      (transaction.method && transaction.method.type === 'cod');
-    
+    // Get order status first
     if (order.status) {
       const orderStatus = order.status.toUpperCase();
       switch (orderStatus) {
@@ -89,18 +84,8 @@ const formatTransactionData = (transactions) => {
       else paymentStatus = "Pending"; // Default to pending if unknown status
     }
     
-    // For Cash on Delivery, keep status as Pending until delivered
-    if (isCashOnDelivery && order.status && order.status.toUpperCase() !== "DELIVERED" 
-        && order.status.toUpperCase() !== "CANCELLED" && order.status.toUpperCase() !== "REFUNDED") {
-      paymentStatus = "Pending";
-    }
-    
     // Format payment method details
     let methodType = transaction.method?.type || "card";
-    // Check if this is a Cash on Delivery order based on payment method
-    if (isCashOnDelivery) {
-      methodType = "cod";
-    }
     
     let methodDetails = "";
     
@@ -111,8 +96,6 @@ const formatTransactionData = (transactions) => {
       methodDetails = transaction.method.details.upiId || "";
     } else if (methodType === "netbanking" && transaction.method?.details) {
       methodDetails = transaction.method.details.bankName || "";
-    } else if (methodType === "cod") {
-      methodDetails = "Cash payment on delivery";
     }
     
     // Extract product information from order items
@@ -165,8 +148,6 @@ const formatTransactionData = (transactions) => {
       product: productInfo,
       // Include admin's total for this order if available
       adminTotal: order.adminTotal || amount,
-      // Add a flag to identify Cash on Delivery orders
-      isCashOnDelivery: isCashOnDelivery,
       // Add seller information (admin who owns the product)
       seller: transaction.seller || { name: "Unknown Seller" }
     };

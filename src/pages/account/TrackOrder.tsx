@@ -40,6 +40,7 @@ interface Order {
   subtotal: number;
   shipping: number;
   tax: number;
+  platformFee?: number;
   total: number;
   status: OrderStatus;
   createdAt: string;
@@ -110,6 +111,7 @@ const TrackOrder = () => {
           subtotal: orderData.itemsPrice || 0,
           shipping: orderData.shippingPrice || 0,
           tax: orderData.taxPrice || 0,
+          platformFee: orderData.platformFee || 0,
           total: orderData.totalPrice || 0,
           status: orderData.status,
           createdAt: orderData.createdAt,
@@ -210,6 +212,21 @@ const TrackOrder = () => {
     });
   };
 
+  // Get transaction ID or payment information
+  const getTransactionInfo = () => {
+    if (!order) return 'N/A';
+    
+    if (order.paymentResult && order.paymentResult.id) {
+      return `Transaction ID: ${order.paymentResult.id}`;
+    }
+    
+    if (order.paymentMethod === 'Razorpay') {
+      return 'Online Payment (Razorpay)';
+    }
+    
+    return order.paymentMethod || 'N/A';
+  };
+
   // Update order status (for demonstration purposes)
   const updateOrderStatus = async (newStatus: OrderStatus) => {
     if (!order) return;
@@ -243,23 +260,6 @@ const TrackOrder = () => {
         month: 'long',
         day: 'numeric'
       });
-    };
-    
-    // Get transaction ID or payment information
-    const getTransactionInfo = () => {
-      if (order.paymentMethod === 'Cash on Delivery') {
-        return 'Cash on Delivery (Payment pending)';
-      }
-      
-      if (order.paymentResult && order.paymentResult.id) {
-        return `Transaction ID: ${order.paymentResult.id}`;
-      }
-      
-      if (order.paymentMethod === 'Razorpay') {
-        return 'Online Payment (Razorpay)';
-      }
-      
-      return order.paymentMethod || 'N/A';
     };
     
     const printReceipt = () => {
@@ -408,6 +408,10 @@ const TrackOrder = () => {
             <div className="flex justify-between mb-2">
               <span>Tax:</span>
               <span>₹{order.tax.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between mb-2">
+              <span>Platform Fee (5%):</span>
+              <span>₹{(order.platformFee || order.subtotal * 0.05).toFixed(2)}</span>
             </div>
             <div className="flex justify-between font-bold pt-2 mt-2 border-t">
               <span>Total:</span>
@@ -658,6 +662,10 @@ const TrackOrder = () => {
                       <span className="text-gray-600">Tax</span>
                       <span>₹{order.tax.toFixed(2)}</span>
                     </div>
+                    <div className="flex justify-between mb-2">
+                      <span>Platform Fee (5%):</span>
+                      <span>₹{(order.platformFee || order.subtotal * 0.05).toFixed(2)}</span>
+                    </div>
                     <div className="border-t pt-2 mt-2">
                       <div className="flex justify-between font-semibold">
                         <span>Total</span>
@@ -882,14 +890,7 @@ const TrackOrder = () => {
                   
                   {/* Transaction information */}
                   <div className="mt-3 bg-blue-50 p-2 rounded border-l-2 border-blue-500">
-                    <p><strong>Payment Info:</strong> {order.paymentMethod === 'Cash on Delivery' 
-                      ? 'Cash on Delivery (Payment pending)'
-                      : order.paymentResult && order.paymentResult.id
-                        ? `Transaction ID: ${order.paymentResult.id}`
-                        : order.paymentMethod === 'Razorpay'
-                          ? 'Online Payment (Razorpay)'
-                          : order.paymentMethod || 'N/A'
-                    }</p>
+                    <p><strong>Payment Info:</strong> {getTransactionInfo()}</p>
                   </div>
                 </div>
                 
@@ -942,6 +943,10 @@ const TrackOrder = () => {
                 <div className="flex justify-between mb-2">
                   <span>Tax:</span>
                   <span>₹{order.tax.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between mb-2">
+                  <span>Platform Fee (5%):</span>
+                  <span>₹{(order.platformFee || order.subtotal * 0.05).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-bold pt-2 mt-2 border-t">
                   <span>Total:</span>

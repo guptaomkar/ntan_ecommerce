@@ -80,8 +80,7 @@ router.post('/', protect, async (req, res) => {
     }
 
     // Set payment status based on payment method
-    const paymentStatus = paymentMethod === 'Cash on Delivery' ? 'Pending' : 
-                         (paymentMethod === 'Razorpay' ? 'Completed' : 'Pending');
+    const paymentStatus = 'Completed';
 
     const order = new Order({
       user: req.user._id,
@@ -110,7 +109,7 @@ router.post('/', protect, async (req, res) => {
     const createdOrder = await order.save();
 
     // Create a transaction record regardless of payment method to show in Payments section
-    const transactionStatus = paymentMethod === 'Cash on Delivery' ? 'pending' : 'completed';
+    const transactionStatus = 'completed';
     
     // Generate a mock transaction ID for the order
     const mockTransactionId = `txn_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
@@ -124,16 +123,14 @@ router.post('/', protect, async (req, res) => {
       signature: 'auto-generated',
       amount: totalPrice,
       status: transactionStatus, // 'pending' for COD, 'completed' for other methods
-      paymentMethod: paymentMethod,
+      paymentMethod: 'card',
       transactionId: mockTransactionId,
       method: {
-        type: paymentMethod === 'Cash on Delivery' ? 'cod' : 'card',
-        details: paymentMethod === 'Cash on Delivery' 
-          ? { provider: 'COD' } 
-          : { cardType: 'Unknown', last4: '****' }
+        type: 'card',
+        details: { cardType: 'Unknown', last4: '****' }
       },
       paymentDetails: {
-        method: paymentMethod,
+        method: 'card',
         email: req.user.email,
         timestamp: new Date().toISOString()
       }
@@ -357,10 +354,10 @@ router.put('/:id/status', protect, admin, async (req, res) => {
           signature: 'auto-generated',
           amount: order.totalPrice || 0,
           status: status === 'Cancelled' ? 'failed' : 'refunded', // Match the enum values
-          paymentMethod: order.paymentMethod || 'Cash on Delivery',
+          paymentMethod: 'card',
           transactionId: mockTransactionId,
           paymentDetails: {
-            method: order.paymentMethod || 'Cash on Delivery',
+            method: 'card',
             timestamp: new Date().toISOString()
           }
         });
@@ -712,10 +709,10 @@ router.post('/verify-payment', protect, async (req, res) => {
       signature: razorpaySignature || 'mock_signature',
       amount: order.totalPrice,
       status: 'completed', // lowercase to match enum values
-      paymentMethod: order.paymentMethod,
+      paymentMethod: 'card',
       transactionId: razorpayPaymentId || `mock_payment_${Date.now()}`,
       paymentDetails: {
-        method: order.paymentMethod,
+        method: 'card',
         email: req.user.email,
         timestamp: new Date().toISOString()
       }
