@@ -27,6 +27,20 @@ const transactionSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    platformFeeRate: {
+      type: Number,
+      default: 0.05,
+      min: 0,
+      max: 1
+    },
+    platformFee: {
+      type: Number,
+      default: 0
+    },
+    sellerAmount: {
+      type: Number,
+      default: 0
+    },
     currency: {
       type: String,
       required: true,

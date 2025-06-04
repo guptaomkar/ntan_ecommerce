@@ -36,18 +36,22 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
     const sellerId = req.user._id.toString();
     console.log(`Finding transactions for seller/admin ID: ${sellerId}`);
     
-    // Find all products created by this seller
+    // Get all products created by this seller
     const Product = mongoose.model('Product');
-    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProducts = await Product.find({ user: req.user._id }).select('_id user');
     console.log(`Found seller products: ${sellerProducts.length}`);
-    
+
     if (sellerProducts.length === 0) {
       console.log('No products found for this seller');
       return res.json([]); // Return empty array if seller has no products
     }
-    
+
     const sellerProductIds = sellerProducts.map(product => product._id);
     
+    // Get seller information including platform charge rate
+    const sellerInfo = await User.findById(req.user._id).select('platformChargeRate');
+    const platformChargeRate = sellerInfo?.platformChargeRate || 0.05; // Default to 5% if not set
+
     // Find all orders that contain any of the seller's products
     const Order = mongoose.model('Order');
     const orders = await Order.find({
@@ -68,10 +72,24 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
     const orderIds = orders.map(order => order._id);
     const orderAmountMap = {};
     
+    // Fetch all admin users to get their platformChargeRate
+    const adminUsers = await User.find({ 
+      isAdmin: true, 
+      _id: { $in: sellerProductIds.map(product => product.user).filter(Boolean) } 
+    }).select('_id name email platformChargeRate');
+    
+    // Create a map of admin IDs to admin details
+    const adminMap = {};
+    for (const admin of adminUsers) {
+      adminMap[admin._id.toString()] = admin;
+    }
+
     for (const order of orders) {
       let adminTotal = 0;
       let orderTotal = 0;
       let adminItems = [];
+      let adminId = null;
+      let adminDetails = null;
       
       // Calculate the portion of the order total that belongs to this admin
       for (const item of order.orderItems) {
@@ -86,12 +104,26 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
         
         if (productId) {
           const isAdminProduct = productUserId 
-            ? productUserId.toString() === sellerId.toString()
+            ? productUserId.toString() === req.user._id.toString()
             : sellerProductIds.some(id => id.toString() === productId.toString());
             
           if (isAdminProduct) {
             adminTotal += itemTotal;
             adminItems.push(item);
+            
+            // Store the admin ID if available
+            if (productUserId) {
+              adminId = productUserId.toString();
+              adminDetails = adminMap[adminId] || {
+                platformChargeRate: platformChargeRate // Use the seller's platform charge rate
+              };
+            } else {
+              // Use the current seller's info if product user is not available
+              adminId = req.user._id.toString();
+              adminDetails = {
+                platformChargeRate: platformChargeRate
+              };
+            }
           }
         }
       }
@@ -101,7 +133,9 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
         ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
         adminAmount: adminTotal,
         adminItems: adminItems,
-        user: order.user
+        user: order.user,
+        adminId: adminId,
+        adminDetails: adminDetails
       };
     }
     
@@ -177,6 +211,19 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
             }
           });
           
+          // If admin details are available, set platform fee information
+          if (orderData.adminDetails && typeof orderData.adminDetails.platformChargeRate === 'number') {
+            const platformChargeRate = orderData.adminDetails.platformChargeRate;
+            newTransaction.platformFeeRate = platformChargeRate;
+            newTransaction.platformFee = adminAmount * platformChargeRate;
+            newTransaction.sellerAmount = adminAmount * (1 - platformChargeRate);
+          } else {
+            // Default to 5% if not specified
+            newTransaction.platformFeeRate = 0.05;
+            newTransaction.platformFee = adminAmount * 0.05;
+            newTransaction.sellerAmount = adminAmount * 0.95;
+          }
+          
           const savedTransaction = await newTransaction.save();
           console.log('Created transaction record for order:', order._id);
           newTransactions.push(savedTransaction._id);
@@ -216,10 +263,22 @@ router.get('/seller-transactions', protect, admin, async (req, res) => {
         // Adjust the amount to reflect only this admin's portion
         const adminAmount = orderAmountMap[orderId].adminAmount;
         
-        // Calculate platform fee based on admin's portion
-        const platformFeeRate = 0.05; // 5% platform fee
+        // Get the admin's specific platform charge rate, defaulting to 5% if not set
+        const User = mongoose.model('User');
+        let platformFeeRate = 0.05; // Default 5% platform fee
+        
+        // Find and use the admin-specific platform charge rate if available
+        if (orderAmountMap[orderId].adminId) {
+          const adminId = orderAmountMap[orderId].adminId;
+          const admin = orderAmountMap[orderId].adminDetails;
+          
+          if (admin && admin.platformChargeRate !== undefined) {
+            platformFeeRate = admin.platformChargeRate;
+          }
+        }
         
         transObj.amount = adminAmount;
+        transObj.platformFeeRate = platformFeeRate;
         transObj.platformFee = adminAmount * platformFeeRate;
         transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
         
@@ -259,9 +318,9 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
     
     console.log(`Finding transactions for seller/admin ID: ${sellerId}`);
     
-    // Find all products created by this seller
+    // Get all products created by this seller
     const Product = mongoose.model('Product');
-    const sellerProducts = await Product.find({ user: sellerId }).select('_id');
+    const sellerProducts = await Product.find({ user: sellerId }).select('_id user');
     console.log(`Found seller products: ${sellerProducts.length}`);
     
     if (sellerProducts.length === 0) {
@@ -271,6 +330,10 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
     
     const sellerProductIds = sellerProducts.map(product => product._id);
     
+    // Get seller information including platform charge rate
+    const sellerInfo = await User.findById(sellerId).select('platformChargeRate');
+    const platformChargeRate = sellerInfo?.platformChargeRate || 0.05; // Default to 5% if not set
+
     // Find all orders that contain any of the seller's products
     const Order = mongoose.model('Order');
     const orders = await Order.find({
@@ -291,6 +354,18 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
     const orderIds = orders.map(order => order._id);
     const orderAmountMap = {};
     
+    // Fetch all admin users to get their platformChargeRate
+    const adminUsers = await User.find({ 
+      isAdmin: true, 
+      _id: sellerId
+    }).select('_id name email platformChargeRate');
+    
+    // Create a map of admin IDs to admin details
+    const adminMap = {};
+    for (const admin of adminUsers) {
+      adminMap[admin._id.toString()] = admin;
+    }
+
     for (const order of orders) {
       let adminTotal = 0;
       let orderTotal = 0;
@@ -324,7 +399,11 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
         ratio: orderTotal > 0 ? adminTotal / orderTotal : 0,
         adminAmount: adminTotal,
         adminItems: adminItems,
-        user: order.user
+        user: order.user,
+        adminId: sellerId,
+        adminDetails: adminMap[sellerId] || {
+          platformChargeRate: platformChargeRate // Use the seller's platform charge rate
+        }
       };
     }
     
@@ -354,10 +433,18 @@ router.get('/seller/:sellerId', protect, admin, async (req, res) => {
         // Adjust the amount to reflect only this admin's portion
         const adminAmount = orderAmountMap[orderId].adminAmount;
         
-        // Calculate platform fee based on admin's portion
-        const platformFeeRate = 0.05; // 5% platform fee
+        // Get admin's custom platform fee rate
+        const User = mongoose.model('User');
+        let platformFeeRate = 0.05; // Default 5% platform fee
+        
+        // Try to get the admin's specific platform charge rate
+        const admin = orderAmountMap[orderId].adminDetails;
+        if (admin && admin.platformChargeRate !== undefined) {
+          platformFeeRate = admin.platformChargeRate;
+        }
         
         transObj.amount = adminAmount;
+        transObj.platformFeeRate = platformFeeRate;
         transObj.platformFee = adminAmount * platformFeeRate;
         transObj.sellerAmount = adminAmount * (1 - platformFeeRate);
         

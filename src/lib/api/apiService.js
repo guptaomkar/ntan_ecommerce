@@ -29,13 +29,33 @@ const processQueue = (error, token = null) => {
 // Add request interceptor to include auth token in requests
 api.interceptors.request.use(
   (config) => {
+    // First try userInfo (original implementation)
     const userInfo = localStorage.getItem('userInfo');
     if (userInfo) {
-      const parsedUserInfo = JSON.parse(userInfo);
-      if (parsedUserInfo.accessToken) {
-        config.headers.Authorization = `Bearer ${parsedUserInfo.accessToken}`;
+      try {
+        const parsedUserInfo = JSON.parse(userInfo);
+        if (parsedUserInfo.accessToken) {
+          config.headers.Authorization = `Bearer ${parsedUserInfo.accessToken}`;
+          return config;
+        }
+      } catch (error) {
+        console.error('Error parsing userInfo:', error);
       }
     }
+    
+    // If userInfo doesn't have a token, try userSession (as used in CompanyDashboard)
+    const userSession = localStorage.getItem('userSession');
+    if (userSession) {
+      try {
+        const parsedUserSession = JSON.parse(userSession);
+        if (parsedUserSession.user?.accessToken) {
+          config.headers.Authorization = `Bearer ${parsedUserSession.user.accessToken}`;
+        }
+      } catch (error) {
+        console.error('Error parsing userSession:', error);
+      }
+    }
+    
     return config;
   },
   (error) => {
@@ -178,6 +198,10 @@ export const userAPI = {
   // Get total user count (admin only)
   getUserCount: () => 
     api.get('/users/count'),
+    
+  // Update platform charge rate for an admin (company owner only)
+  updatePlatformCharge: (userId, platformChargeRate) => 
+    api.put(`/users/platform-charge/${userId}`, { platformChargeRate }),
 };
 
 // Product API Services

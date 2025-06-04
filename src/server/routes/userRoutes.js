@@ -90,7 +90,8 @@ router.post('/', async (req, res) => {
         refreshToken,
       accountStatus: tempUser.accountStatus,
       isEmailVerified: tempUser.isEmailVerified,
-      isPhoneVerified: tempUser.isPhoneVerified
+      isPhoneVerified: tempUser.isPhoneVerified,
+      platformChargeRate: tempUser.platformChargeRate
       });
   } catch (error) {
     console.error('Registration error:', error);
@@ -126,13 +127,18 @@ router.post('/login', async (req, res) => {
       const accessToken = generateToken(user._id);
       const refreshToken = generateRefreshToken(user._id);
 
+      // Add relevant user data to response
       res.json({
         _id: user._id,
         name: user.name,
         email: user.email,
         isAdmin: user.isAdmin,
         isCompany: user.isCompany,
-        profile: user.profile || {},
+        isEmailVerified: user.isEmailVerified,
+        phoneNumber: user.phoneNumber,
+        isPhoneVerified: user.isPhoneVerified,
+        profile: user.profile,
+        platformChargeRate: user.platformChargeRate,
         accessToken,
         refreshToken,
       });
@@ -144,7 +150,7 @@ router.post('/login', async (req, res) => {
         return res.status(401).json({ message: 'Account locked due to too many failed attempts' });
       }
       
-      res.status(401).json({ message: 'Invalid password' });
+      res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
     console.error(error);
@@ -412,7 +418,12 @@ router.put('/:id', protect, admin, async (req, res) => {
         email: updatedUser.email,
         isAdmin: updatedUser.isAdmin,
         isCompany: updatedUser.isCompany,
+        isEmailVerified: updatedUser.isEmailVerified,
+        phoneNumber: updatedUser.phoneNumber,
+        isPhoneVerified: updatedUser.isPhoneVerified,
         profile: updatedUser.profile,
+        platformChargeRate: updatedUser.platformChargeRate,
+        token: generateToken(updatedUser._id)
       });
     } else {
       res.status(404).json({ message: 'User not found' });
@@ -776,7 +787,10 @@ router.post('/login-with-otp', async (req, res) => {
       phoneNumber: user.phoneNumber,
       isAdmin: user.isAdmin,
       isCompany: user.isCompany,
+      isEmailVerified: user.isEmailVerified,
+      isPhoneVerified: user.isPhoneVerified,
       profile: user.profile || {},
+      platformChargeRate: user.platformChargeRate,
       accessToken,
       refreshToken,
     });
@@ -784,6 +798,84 @@ router.post('/login-with-otp', async (req, res) => {
   } catch (error) {
     console.error('Login with OTP error:', error);
     res.status(500).json({ message: 'Server error during OTP login' });
+  }
+});
+
+// Update platform charge rate for an admin
+// PUT /api/users/platform-charge/:userId
+router.put('/platform-charge/:userId', protect, async (req, res) => {
+  try {
+    console.log('========== PLATFORM CHARGE RATE UPDATE ==========');
+    console.log('Request body:', req.body);
+    console.log('User ID param:', req.params.userId);
+    console.log('Requesting user:', {
+      id: req.user._id,
+      isAdmin: req.user.isAdmin,
+      isCompany: req.user.isCompany
+    });
+    
+    // Check if the current user is a company owner (isAdmin=true AND isCompany=true)
+    if (!req.user.isAdmin || !req.user.isCompany) {
+      console.log('Access denied: User is not a company owner');
+      return res.status(403).json({
+        message: 'Access denied: Only company owners can update platform charge rates'
+      });
+    }
+
+    const userId = req.params.userId;
+    const { platformChargeRate } = req.body;
+
+    console.log('Received platform charge rate:', platformChargeRate, typeof platformChargeRate);
+
+    // Validate the platform charge rate (ensure it's a valid number)
+    const chargeRate = parseFloat(platformChargeRate);
+    console.log('Parsed charge rate:', chargeRate, typeof chargeRate);
+    
+    if (isNaN(chargeRate) || chargeRate < 0 || chargeRate > 1) {
+      console.log('Invalid charge rate value:', chargeRate);
+      return res.status(400).json({
+        message: `Platform charge rate must be a value between 0 and 1 (representing 0% to 100%). Received: ${platformChargeRate} (${typeof platformChargeRate})`
+      });
+    }
+
+    // Find the user and ensure they are a seller (either admin or company)
+    const user = await User.findById(userId);
+    console.log('Target user found:', !!user);
+    
+    if (!user) {
+      console.log('User not found with ID:', userId);
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    console.log('Target user roles:', {
+      id: user._id,
+      isAdmin: user.isAdmin,
+      isCompany: user.isCompany
+    });
+
+    // Allow setting platform charge for any seller account (isAdmin OR isCompany)
+    if (!user.isAdmin && !user.isCompany) {
+      console.log('Target user is not a seller account');
+      return res.status(400).json({ message: 'Platform charge rates can only be set for seller accounts (admin or company users)' });
+    }
+
+    // Update the platform charge rate with the validated value
+    user.platformChargeRate = chargeRate;
+    await user.save();
+    console.log('Platform charge rate updated successfully to:', chargeRate);
+
+    res.json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      isAdmin: user.isAdmin,
+      isCompany: user.isCompany,
+      platformChargeRate: user.platformChargeRate,
+      message: 'Platform charge rate updated successfully'
+    });
+  } catch (error) {
+    console.error('Error updating platform charge rate:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 

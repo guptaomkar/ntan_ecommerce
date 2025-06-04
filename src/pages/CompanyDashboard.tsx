@@ -1,5 +1,6 @@
 import React from "react";
 import { useState, useEffect, useMemo, Fragment } from "react";
+import axios from 'axios';
 import { PlusCircle, Pencil, Trash2, BarChart3, Users, ShoppingBag, CreditCard, LayersIcon, CheckCircle, XCircle, Store } from "lucide-react";
 import { Link } from "react-router-dom";
 import Navbar from "@/components/Navbar";
@@ -28,7 +29,6 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
-import axios from 'axios';
 import apiServices from "@/lib/api/apiServices";
 
 // Create a simple inline implementation of the required API methods
@@ -82,6 +82,14 @@ const CompanyDashboard = () => {
   
   // For chart data
   const [productsByCategory, setProductsByCategory] = useState<any[]>([]);
+  
+  // State for platform charge management
+  const [platformChargeForm, setPlatformChargeForm] = useState({
+    adminId: '',
+    platformChargeRate: 0.05, // Default 5%
+  });
+  const [isUpdatingCharge, setIsUpdatingCharge] = useState(false);
+  const [showPlatformChargeModal, setShowPlatformChargeModal] = useState(false);
   
   useEffect(() => {
     // Load pending admin requests from database
@@ -150,14 +158,34 @@ const CompanyDashboard = () => {
       // Get token from session
       const userSessionString = localStorage.getItem('userSession');
       let accessToken = '';
+      let currentUserId = '';
+      let currentUserData = null;
       
       if (userSessionString) {
         const userSession = JSON.parse(userSessionString);
         accessToken = userSession?.user?.accessToken;
+        currentUserId = userSession?.user?._id;
+        currentUserData = userSession?.user;
+        
+        console.log('Current user data:', {
+          id: currentUserId,
+          isAdmin: currentUserData?.isAdmin,
+          isCompany: currentUserData?.isCompany
+        });
       }
       
       if (!accessToken) {
-        throw new Error('No authorization token available');
+        console.error('No authorization token available in session');
+        toast.error('Authentication error: Please log in again');
+        return;
+      }
+      
+      // Check if current user has company owner permissions
+      if (!currentUserData?.isAdmin || !currentUserData?.isCompany) {
+        console.warn('Current user may not have company owner permissions', {
+          isAdmin: currentUserData?.isAdmin, 
+          isCompany: currentUserData?.isCompany
+        });
       }
       
       // Fetch all users - remove duplicate /api prefix
@@ -167,15 +195,19 @@ const CompanyDashboard = () => {
         }
       });
       
-      // Filter users who are approved admins (isCompany=true, isAdmin=false)
+      console.log('All users from API:', response.data);
+      
+      // Filter users who are seller accounts (isCompany=true)
+      // We need to set platform charges for all sellers
       const admins = response.data.filter((user: any) => 
-        user.isCompany === true && user.isAdmin === false
+        user.isCompany === true && user._id !== currentUserId // Exclude current user
       );
       
-      console.log('Approved admins:', admins);
+      console.log('Filtered seller accounts:', admins);
       setApprovedAdmins(admins);
     } catch (err) {
       console.error("Error fetching approved admins:", err);
+      toast.error('Failed to load seller accounts');
     } finally {
       setIsLoading(false);
     }
@@ -539,6 +571,183 @@ const CompanyDashboard = () => {
   // Use the pendingAdmins state directly since we're now fetching only pending requests from the API
   const pendingAdminRequests = pendingAdmins;
 
+  // Function to promote a seller to admin status
+  const promoteToAdmin = async (userId) => {
+    try {
+      // Get authorization token
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
+      }
+      
+      if (!accessToken) {
+        toast.error('Authentication error: Please log in again');
+        return false;
+      }
+      
+      console.log('Promoting user to admin:', userId);
+      
+      // Call the convert-to-admin endpoint
+      const response = await axios.put(
+        `/api/users/convert-to-admin/${userId}`,
+        {},
+        {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      console.log('Promotion response:', response);
+      
+      if (response.status === 200) {
+        console.log('User successfully promoted to admin');
+        return true;
+      } else {
+        console.error('Failed to promote user to admin:', response);
+        return false;
+      }
+    } catch (error) {
+      console.error('Error promoting user to admin:', error);
+      return false;
+    }
+  };
+
+  // Function to update platform charge rate for an admin
+  const updatePlatformCharge = async () => {
+    try {
+      setIsUpdatingCharge(true);
+      
+      console.log('----------- UPDATING PLATFORM CHARGE -----------');
+      console.log('Form data:', platformChargeForm);
+      
+      // Validate admin ID
+      if (!platformChargeForm.adminId) {
+        console.error('Missing admin ID');
+        toast.error('Cannot update platform charge: Missing admin ID');
+        return;
+      }
+      
+      // Validate platform charge rate (ensure it's a number between 0 and 1)
+      const chargeRate = parseFloat(platformChargeForm.platformChargeRate.toString());
+      console.log('Parsed charge rate:', chargeRate, typeof chargeRate);
+      
+      if (isNaN(chargeRate) || chargeRate < 0 || chargeRate > 1) {
+        toast.error('Platform charge rate must be between 0 and 1 (0% to 100%)');
+        return;
+      }
+      
+      // First ensure the user has admin status
+      console.log('Ensuring user has admin status...');
+      const isPromoted = await promoteToAdmin(platformChargeForm.adminId);
+      
+      if (!isPromoted) {
+        console.log('User already has admin status or promotion succeeded');
+      }
+      
+      // Get authorization token
+      const userSessionString = localStorage.getItem('userSession');
+      let accessToken = '';
+      
+      if (userSessionString) {
+        const userSession = JSON.parse(userSessionString);
+        accessToken = userSession?.user?.accessToken;
+      }
+      
+      if (!accessToken) {
+        toast.error('Authentication error: Please log in again');
+        return;
+      }
+      
+      // Direct API call
+      console.log('Making direct API call to update platform charge rate');
+      const response = await axios.put(
+        `/api/users/platform-charge/${platformChargeForm.adminId}`,
+        { platformChargeRate: chargeRate },
+        {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      console.log('API response:', response);
+      
+      if (response.status === 200) {
+        toast.success('Platform charge rate updated successfully');
+        setShowPlatformChargeModal(false);
+        
+        // Refresh the admin list to show updated platform charge rates
+        fetchApprovedAdmins();
+      }
+    } catch (error) {
+      console.error('Error updating platform charge rate:', error);
+      
+      // More detailed error logging
+      if (error.response) {
+        console.error('Response data:', error.response.data);
+        console.error('Response status:', error.response.status);
+        console.error('Response headers:', error.response.headers);
+        
+        // Show more specific error message if available
+        const errorMessage = error.response.data?.message || 'Unknown error';
+        toast.error(`Failed to update platform charge rate: ${errorMessage}`);
+      } else if (error.request) {
+        // The request was made but no response was received
+        console.error('No response received:', error.request);
+        toast.error('Failed to update platform charge rate: No response from server');
+      } else {
+        // Something happened in setting up the request
+        toast.error('Failed to update platform charge rate: ' + error.message);
+      }
+    } finally {
+      setIsUpdatingCharge(false);
+    }
+  };
+
+  // Handler for platform charge form input changes
+  const handlePlatformChargeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = parseFloat(e.target.value);
+    setPlatformChargeForm(prev => ({
+      ...prev,
+      platformChargeRate: isNaN(value) ? 0 : value / 100
+    }));
+  };
+
+  // Open platform charge modal for a specific admin
+  const openPlatformChargeModal = (admin: any) => {
+    // Verify admin object has required fields
+    if (!admin || !admin._id) {
+      console.error('Invalid admin object:', admin);
+      toast.error('Cannot edit platform charge: Invalid admin account');
+      return;
+    }
+    
+    console.log('Opening platform charge modal for admin:', admin);
+    
+    // Ensure we have a valid platform charge rate (default to 0.05 if undefined or not a number)
+    let platformRate = 0.05; // Default 5%
+    
+    if (admin.platformChargeRate !== undefined) {
+      const rate = parseFloat(admin.platformChargeRate);
+      if (!isNaN(rate) && rate >= 0 && rate <= 1) {
+        platformRate = rate;
+      }
+    }
+    
+    setPlatformChargeForm({
+      adminId: admin._id,
+      platformChargeRate: platformRate
+    });
+    
+    setShowPlatformChargeModal(true);
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
@@ -608,7 +817,7 @@ const CompanyDashboard = () => {
             <TabsList className="w-full">
               <TabsTrigger value="categories">Category Management</TabsTrigger>
               <TabsTrigger value="admins">Admin Approval Workflow</TabsTrigger>
-              <TabsTrigger value="approved-admins">Approved Admins</TabsTrigger>
+              <TabsTrigger value="approved-admins">Seller Accounts</TabsTrigger>
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
               <Link to="/company/payments" className="ml-auto">
                 <Button variant="outline" className="bg-joy-red hover:bg-joy-red/90 text-white">
@@ -853,115 +1062,113 @@ const CompanyDashboard = () => {
             
             {/* Approved Admins Tab */}
             <TabsContent value="approved-admins" className="space-y-4">
-              <h2 className="text-xl font-semibold mb-4">Approved Admins</h2>
+              <h2 className="text-xl font-semibold mb-4">Seller Accounts</h2>
               
-              {approvedAdmins.length === 0 ? (
-                <Card>
-                  <CardContent className="p-6">
-                    <p className="text-center text-muted-foreground py-8">No approved admins in the system</p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <div className="space-y-4">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Admin Users</CardTitle>
-                      <CardDescription>List of all approved admin users in the system</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Email</TableHead>
-                            <TableHead>Joined</TableHead>
-                            <TableHead>Actions</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {approvedAdmins.map((admin) => (
-                            <React.Fragment key={admin._id}>
-                              <TableRow>
-                                <TableCell className="font-medium">{admin.name}</TableCell>
-                                <TableCell>{admin.email}</TableCell>
-                                <TableCell>{new Date(admin.createdAt).toLocaleDateString()}</TableCell>
-                                <TableCell>
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm"
-                                    onClick={() => toggleAdminDetails(admin._id)}
-                                  >
-                                    {expandedAdminId === admin._id ? 'Show Less' : 'See More'}
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                              {expandedAdminId === admin._id && (
-                                <TableRow className="bg-muted/50">
-                                  <TableCell colSpan={4} className="p-4">
-                                    <div className="space-y-3">
-                                      <h4 className="font-semibold text-sm">Detailed Information</h4>
-                                      <div className="grid grid-cols-2 gap-4 text-sm">
-                                        <div>
-                                          <p><strong>User ID:</strong> {admin._id}</p>
-                                          <p><strong>Full Name:</strong> {admin.name}</p>
-                                          <p><strong>Email:</strong> {admin.email}</p>
-                                          <p><strong>Role:</strong> Admin</p>
-                                          <p><strong>Total Sales:</strong> ${adminSalesData[admin._id] ? adminSalesData[admin._id].toFixed(2) : '0.00'}</p>
-                                        </div>
-                                        <div>
-                                          <p><strong>Account Created:</strong> {new Date(admin.createdAt).toLocaleString()}</p>
-                                          <p><strong>Last Login:</strong> {admin.lastLogin ? new Date(admin.lastLogin).toLocaleString() : 'Never'}</p>
-                                          <p><strong>Status:</strong> <span className="inline-block px-2 py-1 rounded-full bg-green-100 text-green-800 text-xs font-medium">Active</span></p>
-                                        </div>
-                                      </div>
-                                      
-                                      {admin.profile && (
-                                        <div className="mt-3">
-                                          <h4 className="font-semibold text-sm mb-2">Profile Information</h4>
-                                          <div className="grid grid-cols-2 gap-4 text-sm">
-                                            {admin.profile.phone && (
-                                              <p><strong>Phone:</strong> {admin.profile.phone}</p>
-                                            )}
-                                            {admin.profile.address && (
-                                              <p><strong>Address:</strong> {admin.profile.address}</p>
-                                            )}
-                                            {admin.profile.company && (
-                                              <p><strong>Company:</strong> {admin.profile.company}</p>
-                                            )}
-                                            {admin.profile.position && (
-                                              <p><strong>Position:</strong> {admin.profile.position}</p>
-                                            )}
-                                          </div>
-                                        </div>
-                                      )}
-                                      
-                                      <div className="flex justify-end space-x-2 mt-4">
-                                        <Button 
-                                          variant="outline" 
-                                          size="sm" 
-                                          className="bg-blue-100 hover:bg-blue-200 text-blue-800 border-blue-300"
-                                        >
-                                          Contact Admin
-                                        </Button>
-                                        <Button 
-                                          variant="outline" 
-                                          size="sm" 
-                                          className="bg-red-100 hover:bg-red-200 text-red-800 border-red-300"
-                                        >
-                                          Revoke Access
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  </TableCell>
-                                </TableRow>
-                              )}
-                            </React.Fragment>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </CardContent>
-                  </Card>
-                </div>
+              {/* Admin list with platform charge management */}
+              <div className="bg-white rounded-lg p-6 shadow-md">
+                <h3 className="text-xl font-semibold mb-4">Seller Accounts and Platform Charges</h3>
+                {approvedAdmins.length === 0 ? (
+                  <p className="text-gray-500">No seller accounts found. Seller accounts need to be created before you can set platform charges.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full bg-white">
+                      <thead>
+                        <tr>
+                          <th className="py-2 px-4 border-b border-gray-200 bg-gray-50 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                            Name
+                          </th>
+                          <th className="py-2 px-4 border-b border-gray-200 bg-gray-50 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                            Email
+                          </th>
+                          <th className="py-2 px-4 border-b border-gray-200 bg-gray-50 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                            Platform Charge
+                          </th>
+                          <th className="py-2 px-4 border-b border-gray-200 bg-gray-50 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {approvedAdmins.map((admin: any) => (
+                          <tr key={admin._id}>
+                            <td className="py-2 px-4 border-b border-gray-200">
+                              {admin.name}
+                            </td>
+                            <td className="py-2 px-4 border-b border-gray-200">
+                              {admin.email}
+                            </td>
+                            <td className="py-2 px-4 border-b border-gray-200">
+                              {admin.platformChargeRate ? 
+                                `${(admin.platformChargeRate * 100).toFixed(1)}%` : 
+                                '5.0% (Default)'}
+                            </td>
+                            <td className="py-2 px-4 border-b border-gray-200">
+                              <Button
+                                onClick={() => openPlatformChargeModal(admin)}
+                                size="sm"
+                                variant="outline"
+                              >
+                                Edit Charge
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Platform Charge Modal */}
+              {showPlatformChargeModal && (
+                <Dialog open={showPlatformChargeModal} onOpenChange={setShowPlatformChargeModal}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Update Platform Charge Rate</DialogTitle>
+                      <DialogDescription>
+                        Set the platform charge percentage for this admin. This is the percentage that will be
+                        deducted from the admin's transactions as platform fees.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                      <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="platformChargeRate" className="text-right">
+                          Charge Rate (%)
+                        </Label>
+                        <Input
+                          id="platformChargeRate"
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          value={(platformChargeForm.platformChargeRate * 100).toFixed(1)}
+                          onChange={(e) => {
+                            const percentValue = parseFloat(e.target.value);
+                            setPlatformChargeForm(prev => ({
+                              ...prev,
+                              platformChargeRate: isNaN(percentValue) ? 0 : percentValue / 100
+                            }));
+                          }}
+                          className="col-span-3"
+                        />
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button 
+                        variant="outline" 
+                        onClick={() => setShowPlatformChargeModal(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        onClick={updatePlatformCharge} 
+                        disabled={isUpdatingCharge}
+                      >
+                        {isUpdatingCharge ? 'Updating...' : 'Update'}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               )}
             </TabsContent>
             

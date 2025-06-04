@@ -98,6 +98,13 @@ const userSchema = new mongoose.Schema(
       default: false,
       index: true // Added index for role-based queries
     },
+    // Add platform charge rate for admin users
+    platformChargeRate: {
+      type: Number,
+      default: 0.05, // Default 5% platform fee
+      min: 0,
+      max: 1 // Representing 0% to 100% as decimal
+    },
     profile: profileSchema,
     // Add cart field to user schema
     cart: [cartItemSchema],
