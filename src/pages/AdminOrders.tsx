@@ -360,15 +360,15 @@ const AdminOrders = () => {
                                 </div>
                               ) : (
                                 <div className="flex flex-col gap-1">
-                                  {/* Special override for Razorpay payments */}
-                                  {order.paymentMethod === 'Razorpay' ? (
+                                  {/* Special override for PhonePe payments */}
+                                  {order.paymentMethod === 'PhonePe' ? (
                                     <>
                                       <span className="px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 bg-green-100 text-green-800">
                                         <CheckCircle className="h-3 w-3" />
                                         Completed
                                       </span>
                                       <span className="text-xs text-gray-500">
-                                        Razorpay • ₹{order.totalPrice?.toFixed(2)}
+                                        PhonePe • ₹{order.totalPrice?.toFixed(2)}
                                       </span>
                                     </>
                                   ) : (

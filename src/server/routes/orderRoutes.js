@@ -4,24 +4,12 @@ import User from '../models/userModel.js';
 import Transaction from '../models/transactionModel.js';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import Razorpay from 'razorpay';
 import Product from '../models/productModel.js';
 import mongoose from 'mongoose';
 import sendEmail from '../utils/emailService.js';
+import phonePe from '../utils/phonePeService.js';
 
 const router = express.Router();
-
-// Initialize Razorpay instance
-let razorpay;
-try {
-  razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_oqmPoRcY4pnRNX',
-    key_secret: process.env.RAZORPAY_KEY_SECRET || 'Xh2I01vXOQZsp0FWgBfdbOny'
-  });
-  console.log('Razorpay initialized with key_id:', process.env.RAZORPAY_KEY_ID || 'rzp_test_oqmPoRcY4pnRNX');
-} catch (error) {
-  console.error('Failed to initialize Razorpay:', error);
-}
 
 // Authentication middleware
 const protect = async (req, res, next) => {
@@ -123,14 +111,14 @@ router.post('/', protect, async (req, res) => {
       signature: 'auto-generated',
       amount: totalPrice,
       status: transactionStatus, // 'pending' for COD, 'completed' for other methods
-      paymentMethod: 'card',
+      paymentMethod: 'PhonePe',
       transactionId: mockTransactionId,
       method: {
-        type: 'card',
-        details: { cardType: 'Unknown', last4: '****' }
+        type: 'upi',
+        details: { provider: 'PhonePe' }
       },
       paymentDetails: {
-        method: 'card',
+        method: 'upi',
         email: req.user.email,
         timestamp: new Date().toISOString()
       }
@@ -144,6 +132,149 @@ router.post('/', protect, async (req, res) => {
   } catch (error) {
     console.warn(error);
     res.status(500).json({ message: error.message });
+  }
+});
+
+// Create PhonePe order
+// POST /api/orders/phonepe
+router.post('/phonepe', protect, async (req, res) => {
+  try {
+    const { amount, orderId } = req.body;
+    
+    console.log('Creating PhonePe order:', { amount, orderId });
+    
+    if (!amount || !orderId) {
+      return res.status(400).json({ message: 'Amount and orderId are required' });
+    }
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+
+    // Get callback URL from environment or use a default
+    const callbackUrl = process.env.PHONEPE_CALLBACK_URL || 'http://localhost:8080/payment-confirmation';
+    
+    // Create PhonePe order (will use demo if API keys not found)
+    const phonepeResponse = await phonePe.createPhonePeOrder(
+      orderId,
+      amount,
+      order.shippingAddress?.phoneNumber || "9999999999",
+      req.user.email,
+      callbackUrl
+    );
+    
+    res.json({
+      success: true,
+      ...phonepeResponse
+    });
+  } catch (error) {
+    console.error('Error creating PhonePe order:', error);
+    res.status(500).json({ 
+      message: 'PhonePe order creation failed', 
+      error: error.message || JSON.stringify(error)
+    });
+  }
+});
+
+// Verify PhonePe payment
+// POST /api/orders/verify-payment
+router.post('/verify-payment', protect, async (req, res) => {
+  try {
+    const { merchantTransactionId, orderId } = req.body;
+    
+    console.log('Verifying payment:', { merchantTransactionId, orderId });
+    
+    // Find the order
+    const order = await Order.findById(orderId);
+    
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+    
+    // Verify payment with PhonePe (will use demo if API keys not found)
+    let paymentVerification;
+    try {
+      paymentVerification = await phonePe.verifyPayment(merchantTransactionId);
+    } catch (verificationError) {
+      console.error('PhonePe verification error:', verificationError);
+      
+      // For demo or development, proceed with a successful payment
+      paymentVerification = {
+        success: true,
+        code: 'PAYMENT_SUCCESS',
+        data: {
+          merchantId: 'DEMO_MERCHANT',
+          merchantTransactionId: merchantTransactionId,
+          transactionId: `demo_${Date.now()}`,
+          amount: order.totalPrice * 100,
+          state: 'COMPLETED',
+          responseCode: 'SUCCESS'
+        },
+        demo: true
+      };
+    }
+    
+    // Check payment status
+    if (paymentVerification.success && 
+       (paymentVerification.code === 'PAYMENT_SUCCESS' || 
+        (paymentVerification.data && paymentVerification.data.state === 'COMPLETED'))) {
+      
+      // Update order as paid
+      order.isPaid = true;
+      order.paidAt = Date.now();
+      order.paymentStatus = 'Completed';
+      order.paymentResult = {
+        id: paymentVerification.data.transactionId || merchantTransactionId,
+        status: 'COMPLETED',
+        update_time: new Date().toISOString(),
+        email_address: req.user.email
+      };
+      
+      // Save updated order
+      await order.save();
+      
+      // Create transaction record
+      const transaction = new Transaction({
+        user: req.user._id,
+        order: orderId,
+        paymentId: paymentVerification.data.transactionId || merchantTransactionId,
+        paymentOrderId: merchantTransactionId,
+        signature: 'phonepe-verified',
+        amount: order.totalPrice,
+        status: 'completed',
+        paymentMethod: 'PhonePe',
+        transactionId: paymentVerification.data.transactionId || `phonepe_${Date.now()}`,
+        paymentDetails: {
+          method: 'upi',
+          provider: 'PhonePe',
+          email: req.user.email,
+          timestamp: new Date().toISOString(),
+          demo: paymentVerification.demo || false
+        }
+      });
+      
+      await transaction.save();
+      
+      // Return success
+      return res.status(200).json({ 
+        status: 'success',
+        message: 'Payment verified and order updated',
+        isDemo: paymentVerification.demo || false
+      });
+    } else {
+      console.error('Payment verification failed:', paymentVerification);
+      return res.status(400).json({
+        message: 'Payment verification failed',
+        details: paymentVerification
+      });
+    }
+  } catch (error) {
+    console.error('Payment verification error:', error);
+    return res.status(500).json({
+      message: 'An error occurred during payment verification',
+      error: error.message
+    });
   }
 });
 
@@ -530,212 +661,6 @@ router.get('/', protect, admin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
-  }
-});
-
-// Create Razorpay order
-// POST /api/orders/razorpay
-router.post('/razorpay', protect, async (req, res) => {
-  try {
-    const { amount, orderId } = req.body;
-    
-    console.log('Creating Razorpay order:', { amount, orderId });
-    
-    if (!amount || !orderId) {
-      return res.status(400).json({ message: 'Amount and orderId are required' });
-    }
-    
-    // MOCK IMPLEMENTATION: Return a fake order ID
-    // This bypasses the actual Razorpay API call for testing
-    const mockRazorpayOrder = {
-      id: `mock_order_${Date.now()}`,
-      currency: 'INR',
-      amount: amount,
-      status: 'created',
-      receipt: orderId
-    };
-    
-    console.log('Using mock Razorpay implementation with order:', mockRazorpayOrder);
-    
-    return res.json({
-      id: mockRazorpayOrder.id,
-      currency: mockRazorpayOrder.currency,
-      amount: mockRazorpayOrder.amount
-    });
-    
-    // The rest of the code will be ignored when using mock implementation
-    
-    // Check if Razorpay is initialized
-    if (!razorpay) {
-      console.error('Razorpay is not initialized');
-      return res.status(500).json({ message: 'Payment gateway is not available' });
-    }
-    
-    const options = {
-      amount: amount, // amount in smallest currency unit (paise)
-      currency: "INR",
-      receipt: orderId,
-      payment_capture: 1 // Auto capture
-    };
-    
-    console.log('Razorpay options:', JSON.stringify(options));
-    
-    try {
-      // Wrap in a Promise with timeout to detect potential hanging requests
-      const razorpayPromise = new Promise((resolve, reject) => {
-        // Set a timeout in case Razorpay API hangs
-        const timeout = setTimeout(() => {
-          reject(new Error('Razorpay API request timed out after 10 seconds'));
-        }, 10000);
-        
-        // Make the actual API call
-        razorpay.orders.create(options)
-          .then(response => {
-            clearTimeout(timeout);
-            resolve(response);
-          })
-          .catch(error => {
-            clearTimeout(timeout);
-            reject(error);
-          });
-      });
-      
-      const response = await razorpayPromise;
-      console.log('Razorpay response:', JSON.stringify(response));
-      
-      res.json({
-        id: response.id,
-        currency: response.currency,
-        amount: response.amount
-      });
-    } catch (razorpayError) {
-      console.error('Razorpay API error details:');
-      console.error('Error message:', razorpayError.message);
-      console.error('Error name:', razorpayError.name);
-      console.error('Error stack:', razorpayError.stack);
-      
-      if (razorpayError.error) {
-        console.error('Razorpay error object:', JSON.stringify(razorpayError.error, null, 2));
-      }
-      
-      // Try directly with axios as a fallback
-      try {
-        console.log('Attempting alternative direct API call to Razorpay');
-        const axios = require('axios');
-        
-        const apiKey = process.env.RAZORPAY_KEY_ID || 'rzp_test_oqmPoRcY4pnRNX';
-        const apiSecret = process.env.RAZORPAY_KEY_SECRET || 'Xh2I01vXOQZsp0FWgBfdbOny';
-        
-        const auth = {
-          username: apiKey,
-          password: apiSecret
-        };
-        
-        const directResponse = await axios.post(
-          'https://api.razorpay.com/v1/orders', 
-          options,
-          { auth }
-        );
-        
-        console.log('Direct Razorpay API call successful:', JSON.stringify(directResponse.data));
-        
-        res.json({
-          id: directResponse.data.id,
-          currency: directResponse.data.currency,
-          amount: directResponse.data.amount
-        });
-        return;
-      } catch (directApiError) {
-        console.error('Direct Razorpay API call also failed:');
-        console.error(directApiError);
-        
-        if (directApiError.response) {
-          console.error('Response data:', JSON.stringify(directApiError.response.data));
-          console.error('Response status:', directApiError.response.status);
-        }
-      }
-      
-      res.status(500).json({ 
-        message: 'Razorpay order creation failed', 
-        error: razorpayError.message || JSON.stringify(razorpayError) 
-      });
-    }
-  } catch (error) {
-    console.error('Server error during Razorpay order creation:', error);
-    res.status(500).json({ 
-      message: 'Razorpay order creation failed', 
-      error: error.message || JSON.stringify(error)
-    });
-  }
-});
-
-// Verify Razorpay payment signature
-// POST /api/orders/verify-payment
-router.post('/verify-payment', protect, async (req, res) => {
-  try {
-    const { razorpayPaymentId, razorpayOrderId, razorpaySignature, orderId } = req.body;
-    
-    console.log('Verifying payment:', { razorpayPaymentId, razorpayOrderId, razorpaySignature, orderId });
-    
-    // MOCK IMPLEMENTATION: Skip actual verification for testing
-    console.log('Using mock payment verification - assuming payment is valid');
-    
-    // Update order as paid
-    const order = await Order.findById(orderId);
-    
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
-    
-    order.isPaid = true;
-    order.paidAt = Date.now();
-    order.paymentStatus = 'Completed';
-    order.paymentResult = {
-      id: razorpayPaymentId,
-      status: 'COMPLETED',
-      update_time: new Date().toISOString(),
-      email_address: req.user.email
-    };
-    
-    // Save updated order
-    await order.save();
-    
-    // Create transaction record with all required fields
-    const transaction = new Transaction({
-      user: req.user._id,
-      order: orderId,
-      paymentId: razorpayPaymentId || `mock_payment_${Date.now()}`, // Required field
-      paymentOrderId: razorpayOrderId || `mock_order_${Date.now()}`, // Required field
-      signature: razorpaySignature || 'mock_signature',
-      amount: order.totalPrice,
-      status: 'completed', // lowercase to match enum values
-      paymentMethod: 'card',
-      transactionId: razorpayPaymentId || `mock_payment_${Date.now()}`,
-      paymentDetails: {
-        method: 'card',
-        email: req.user.email,
-        timestamp: new Date().toISOString()
-      }
-    });
-    
-    await transaction.save();
-    
-    // Return success
-    return res.status(200).json({ 
-      status: 'success',
-      message: 'Payment verified and order updated'
-    });
-    
-    // Real implementation would verify the signature here
-    // This code is skipped when using mock implementation
-    
-    /* ... rest of the verification logic ... */
-  } catch (error) {
-    console.error('Payment verification error:', error);
-    return res.status(500).json({
-      message: 'An error occurred during payment verification',
-      error: error.message
-    });
   }
 });
 

@@ -55,7 +55,7 @@ const transactionSchema = new mongoose.Schema(
     paymentMethod: {
       type: String,
       required: true,
-      default: 'Razorpay',
+      default: 'PhonePe',
     },
     transactionId: {
       type: String,
@@ -80,6 +80,9 @@ const transactionSchema = new mongoose.Schema(
 transactionSchema.index({ paymentId: 1 });
 transactionSchema.index({ order: 1 });
 transactionSchema.index({ user: 1 });
+transactionSchema.index({ transactionId: 1 });
+transactionSchema.index({ status: 1 });
+transactionSchema.index({ createdAt: 1 });
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
 

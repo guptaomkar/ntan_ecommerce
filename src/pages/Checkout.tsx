@@ -61,7 +61,7 @@ const Checkout = () => {
   const [isBuyNowMode, setIsBuyNowMode] = useState(false);
   const [buyNowItem, setBuyNowItem] = useState<CheckoutItem | null>(null);
   const [stockWarnings, setStockWarnings] = useState<{[key: string]: boolean}>({});
-  const [paymentMethod, setPaymentMethod] = useState<"razorpay">("razorpay");
+  const [paymentMethod, setPaymentMethod] = useState<"phonepe">("phonepe");
   const [shippingAddress, setShippingAddress] = useState({
     fullName: user?.name || "",
     address: "123 Main St",
@@ -164,29 +164,95 @@ const Checkout = () => {
     }));
   };
 
-  // Create mock Razorpay handler for testing
-  const createMockRazorpayHandler = (options: any) => {
-    console.log('Creating mock Razorpay handler with options:', options);
-    
-    return {
-      open: () => {
-        console.log('Mock Razorpay payment form opened');
+  // Create PhonePe handler with automatic demo fallback
+  const handlePhonePePayment = async (orderId: string, amount: number) => {
+    try {
+      console.log('Creating PhonePe order for amount:', Math.round(amount * 100));
+      
+      const phonePeResponse = await api.post('/orders/phonepe', {
+        amount: Math.round(amount * 100), 
+        orderId: orderId
+      });
+      
+      console.log('PhonePe order response:', phonePeResponse.data);
+      
+      // Check if it's a demo payment (API key not found)
+      if (phonePeResponse.data.demo) {
+        console.log('Using demo payment flow');
+        
+        // Simulate payment processing
+        toast.info("Processing demo payment...");
         
         setTimeout(async () => {
-          console.log('Mock payment successful, calling handler');
-          
-          if (typeof options.handler === 'function') {
-            const mockPaymentData = {
-              razorpay_payment_id: `mock_pay_${Date.now()}`,
-              razorpay_order_id: options.order_id,
-              razorpay_signature: 'mock_signature_not_verified'
-            };
+          try {
+            // Auto-verify demo payment
+            const paymentVerification = await api.post('/orders/verify-payment', {
+              merchantTransactionId: phonePeResponse.data.data.merchantTransactionId,
+              orderId: orderId
+            });
             
-            await options.handler(mockPaymentData);
+            console.log('Demo payment verified:', paymentVerification.data);
+            
+            // Handle success like real payment
+            if (isBuyNowMode) {
+              sessionStorage.removeItem('buyNowProduct');
+              console.log('Buy Now session data cleared');
+            } else {
+              await clearCart();
+              console.log('Cart cleared after checkout');
+            }
+            
+            // Create order notification
+            createOrderNotification(orderId, OrderStatus.PROCESSING, {
+              items: checkoutItems,
+              total: total
+            });
+            
+            // Create admin notification
+            try {
+              await api.post('/notifications', {
+                type: NotificationType.ADMIN_ORDER,
+                title: "New Order Request",
+                message: `New order #${orderId} has been placed`,
+                meta: {
+                  orderId: orderId,
+                  orderStatus: OrderStatus.PROCESSING,
+                  paymentMethod: "PhonePe",
+                  paymentStatus: "Completed"
+                }
+              });
+            } catch (notificationError) {
+              console.error('Failed to create admin notification:', notificationError);
+            }
+            
+            toast.success("Demo payment successful! Order placed.");
+            setTimeout(() => {
+              navigate(`/account/track-order?id=${orderId}`);
+            }, 1500);
+          } catch (error) {
+            console.error('Error verifying demo payment:', error);
+            toast.error("Demo payment verification failed");
+            setIsProcessing(false);
           }
         }, 2000);
+      } else {
+        // Real PhonePe flow - redirect to PhonePe page
+        if (phonePeResponse.data.data.instrumentResponse.redirectInfo) {
+          // Store orderId in sessionStorage for verification after redirect
+          sessionStorage.setItem('pendingOrderId', orderId);
+          sessionStorage.setItem('pendingTransactionId', phonePeResponse.data.data.merchantTransactionId);
+          
+          // Open PhonePe payment page 
+          window.location.href = phonePeResponse.data.data.instrumentResponse.redirectInfo.url;
+        } else {
+          throw new Error('Invalid PhonePe response format');
+        }
       }
-    };
+    } catch (error) {
+      console.error('PhonePe payment error:', error);
+      toast.error("Payment initialization failed");
+      setIsProcessing(false);
+    }
   };
 
   const processCheckout = async () => {
@@ -213,13 +279,13 @@ const Checkout = () => {
           product: item.productId
         })),
         shippingAddress: shippingAddress,
-        paymentMethod: "Razorpay",
+        paymentMethod: "PhonePe",
         itemsPrice: subtotal,
         taxPrice: tax,
         shippingPrice: shipping,
         platformFee: platformFee,
         totalPrice: total,
-        isPaid: true
+        isPaid: false // Will be updated after payment
       };
       
       console.log('Creating order with data:', orderData);
@@ -229,139 +295,69 @@ const Checkout = () => {
       const orderId = response.data._id || response.data.id;
       console.log('Order created:', orderId);
       
-      // Handle Razorpay payment
-      console.log('Creating Razorpay order for amount:', Math.round(total * 100));
-      const razorpayResponse = await api.post('/orders/razorpay', {
-        amount: Math.round(total * 100),
-        orderId: orderId
-      });
-      
-      console.log('Razorpay order created:', razorpayResponse.data);
-      
-      const razorpayOptions = {
-        key: "rzp_test_oqmPoRcY4pnRNX",
-        amount: Math.round(total * 100),
-        currency: "INR",
-        name: "Your Store Name",
-        description: "Purchase",
-        order_id: razorpayResponse.data.id,
-        handler: async function (response: any) {
-          try {
-            console.log('Payment successful, verifying payment:', response);
-            
-            // Verify payment with backend
-            const paymentData = {
-              orderId: orderId,
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpayOrderId: response.razorpay_order_id,
-              razorpaySignature: response.razorpay_signature
-            };
-            
-            try {
-              await api.post('/orders/verify-payment', paymentData);
-              
-              // Handle cart cleanup after successful payment
-              if (isBuyNowMode) {
-                // In Buy Now mode, just clear the session storage item
-                sessionStorage.removeItem('buyNowProduct');
-                console.log('Buy Now session data cleared');
-              } else {
-                // In regular mode, clear the entire cart
-                await clearCart();
-                console.log('Cart cleared after checkout');
-              }
-              
-              // Create order notification
-              createOrderNotification(orderId, OrderStatus.PROCESSING, {
-                items: checkoutItems,
-                total: total
-              });
-              
-              // Create admin notification
-              try {
-                await api.post('/notifications', {
-                  type: NotificationType.ADMIN_ORDER,
-                  title: "New Order Request",
-                  message: `New order #${orderId} has been placed`,
-                  meta: {
-                    orderId: orderId,
-                    orderStatus: OrderStatus.PROCESSING,
-                    paymentMethod: "Razorpay",
-                    paymentStatus: "Completed"
-                  }
-                });
-              } catch (notificationError) {
-                console.error('Failed to create admin notification:', notificationError);
-              }
-              
-              // Navigate to order confirmation
-              toast.success("Payment successful! Order placed.");
-              setTimeout(() => {
-                navigate(`/account/track-order?id=${orderId}`);
-              }, 1500);
-            } catch (verificationError: any) {
-              console.error('Payment verification failed:', verificationError);
-              
-              // Log detailed error information for debugging
-              if (verificationError.response) {
-                console.error('Error response data:', verificationError.response.data);
-                console.error('Error response status:', verificationError.response.status);
-                console.error('Error response headers:', verificationError.response.headers);
-              } else if (verificationError.request) {
-                console.error('Error request:', verificationError.request);
-              } else {
-                console.error('Error message:', verificationError.message);
-              }
-              
-              // Show user-friendly error message
-              toast.error("There was a problem confirming your payment. Please contact customer support with order #" + orderId);
-              
-              // Navigate to order tracking page anyway so user can see their order
-              setTimeout(() => {
-                navigate(`/account/track-order?id=${orderId}`);
-              }, 2000);
-            }
-          } catch (error: any) {
-            console.error('Payment verification failed:', error);
-            toast.error(error.response?.data?.message || 'Payment verification failed');
-          } finally {
-            setIsProcessing(false);
-          }
-        },
-        prefill: {
-          name: user.name,
-          email: user.email,
-          contact: shippingAddress.phoneNumber
-        },
-        notes: {
-          address: `${shippingAddress.address}, ${shippingAddress.city}, ${shippingAddress.postalCode}, ${shippingAddress.country}`
-        },
-        theme: {
-          color: "#FF385C"
-        },
-        modal: {
-          ondismiss: function() {
-            setIsProcessing(false);
-            console.log('Checkout cancelled by user');
-          }
-        }
-      };
-      
-      console.log('Opening Razorpay payment form');
-      
-      // Use mock implementation for testing
-      const paymentObject = createMockRazorpayHandler(razorpayOptions);
-      paymentObject.open();
-      
-    } catch (error: any) {
+      // Process payment with PhonePe
+      await handlePhonePePayment(orderId, total);
+    } catch (error) {
       console.error("Error creating order:", error);
       const errorMessage = error.response?.data?.message || 
-                           error.response?.data?.error || 
-                           "Failed to place order. Please try again.";
+                         error.response?.data?.error || 
+                         "Failed to place order. Please try again.";
       toast.error(errorMessage);
       setIsProcessing(false);
     }
   };
+
+  // Check for pending payments after redirect from PhonePe
+  useEffect(() => {
+    const verifyPendingPayment = async () => {
+      // Check URL for payment status
+      const searchParams = new URLSearchParams(location.search);
+      const paymentStatus = searchParams.get('status');
+      
+      // If there's a pending order and the URL has payment status
+      const pendingOrderId = sessionStorage.getItem('pendingOrderId');
+      const pendingTransactionId = sessionStorage.getItem('pendingTransactionId');
+      
+      if (pendingOrderId && pendingTransactionId && paymentStatus) {
+        try {
+          setIsProcessing(true);
+          toast.info("Verifying payment...");
+          
+          // Clear pending data
+          sessionStorage.removeItem('pendingOrderId');
+          sessionStorage.removeItem('pendingTransactionId');
+          
+          // Verify payment with backend
+          const paymentVerification = await api.post('/orders/verify-payment', {
+            merchantTransactionId: pendingTransactionId,
+            orderId: pendingOrderId
+          });
+          
+          console.log('Payment verification:', paymentVerification.data);
+          
+          if (paymentVerification.data.status === 'success') {
+            // Clear cart
+            await clearCart();
+            
+            toast.success("Payment successful! Order placed.");
+            setTimeout(() => {
+              navigate(`/account/track-order?id=${pendingOrderId}`);
+            }, 1500);
+          } else {
+            toast.error("Payment verification failed");
+            navigate(`/account/track-order?id=${pendingOrderId}`);
+          }
+        } catch (error) {
+          console.error('Error verifying payment:', error);
+          toast.error("Payment verification failed");
+        } finally {
+          setIsProcessing(false);
+        }
+      }
+    };
+    
+    verifyPendingPayment();
+  }, [location.search, navigate, clearCart]);
 
   // Clean up Buy Now data when unmounting if not completed
   useEffect(() => {
@@ -534,14 +530,14 @@ const Checkout = () => {
                     <div className="flex items-center">
                       <input
                         type="radio"
-                        id="pay-now"
+                        id="phonepe"
                         name="payment-method"
                         className="h-4 w-4 text-joy-red focus:ring-joy-red"
                         checked={true}
                         onChange={() => {}}
                       />
-                      <label htmlFor="pay-now" className="ml-3 block text-sm font-medium">
-                        Pay Now (Credit Card, Debit Card, UPI, etc.)
+                      <label htmlFor="phonepe" className="ml-3 block text-sm font-medium">
+                        Pay with PhonePe (UPI, Cards, Wallets)
                       </label>
                     </div>
                   </div>

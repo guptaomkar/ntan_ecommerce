@@ -220,8 +220,8 @@ const TrackOrder = () => {
       return `Transaction ID: ${order.paymentResult.id}`;
     }
     
-    if (order.paymentMethod === 'Razorpay') {
-      return 'Online Payment (Razorpay)';
+    if (order.paymentMethod === 'PhonePe') {
+      return 'Online Payment (PhonePe UPI)';
     }
     
     return order.paymentMethod || 'N/A';
