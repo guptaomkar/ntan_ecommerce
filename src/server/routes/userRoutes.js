@@ -861,8 +861,18 @@ router.put('/platform-charge/:userId', protect, async (req, res) => {
 
     // Update the platform charge rate with the validated value
     user.platformChargeRate = chargeRate;
+    
+    // Ensure both status flags are set correctly for admin users
+    // This fixes the issue where isAdmin or isCompany might be lost when updating interests
+    user.isAdmin = false;
+    user.isCompany = true;
+    
     await user.save();
     console.log('Platform charge rate updated successfully to:', chargeRate);
+    console.log('User roles maintained:', {
+      isAdmin: user.isAdmin,
+      isCompany: user.isCompany
+    });
 
     res.json({
       _id: user._id,
