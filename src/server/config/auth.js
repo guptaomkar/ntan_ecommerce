@@ -29,8 +29,15 @@ const FALLBACK_JWT_SECRET = '4f3eaa4f6c38e98625c7a97b83e1edcf7852b2b1a3e5d8c43fb
 const FALLBACK_REFRESH_TOKEN_SECRET = '7a9b4d2c6e8f0321b5d7c9a4f6e3d1b2a8c5b3d9f7e4a2c1b3d5f8e7a6c4d9b';
 
 // Get JWT secrets from environment variables or use fallbacks
-const JWT_SECRET = process.env.JWT_SECRET || FALLBACK_JWT_SECRET;
-const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || FALLBACK_REFRESH_TOKEN_SECRET;
+// In production, environment variables should always be set
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? null : FALLBACK_JWT_SECRET);
+const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || (process.env.NODE_ENV === 'production' ? null : FALLBACK_REFRESH_TOKEN_SECRET);
+
+// Validate required secrets in production
+if (process.env.NODE_ENV === 'production' && (!JWT_SECRET || !REFRESH_TOKEN_SECRET)) {
+  console.error('FATAL ERROR: JWT_SECRET and REFRESH_TOKEN_SECRET must be set in production');
+  process.exit(1);
+}
 
 // Log config loading status (helpful for debugging)
 console.log(`JWT config loaded: JWT_SECRET=${JWT_SECRET ? '[SECRET LOADED]' : 'MISSING'}`);

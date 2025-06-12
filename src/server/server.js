@@ -42,10 +42,14 @@ import reviewRoutes from './routes/reviewRoutes.js';
 // Try to connect to MongoDB, but continue if it fails
 try {
   await connectDB();
-  console.log('MongoDB connected');
+  console.log('MongoDB connected successfully');
 } catch (error) {
   console.error('MongoDB connection error:', error.message);
-  console.log('Continuing without database connection');
+  if (process.env.NODE_ENV === 'production') {
+    console.error('FATAL: Cannot start production server without database connection');
+    process.exit(1);
+  }
+  console.log('Continuing without database connection (development mode)');
 }
 
 const app = express();
@@ -103,6 +107,15 @@ if (process.env.NODE_ENV === 'production') {
 // Basic route for testing
 app.get('/api/test', (req, res) => {
   res.json({ message: 'API is working!' });
+});
+
+// Health check endpoint for Render
+app.get('/health', (req, res) => {
+  res.status(200).json({ 
+    status: 'OK', 
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development'
+  });
 });
 
 // Error handling middleware
