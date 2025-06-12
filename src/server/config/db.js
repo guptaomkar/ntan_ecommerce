@@ -2,8 +2,9 @@ import mongoose from 'mongoose';
 
 const connectDB = async () => {
   try {
-    // Replace with your actual MongoDB URI
-    const conn = await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/ntan', {
+    // Use MONGO_URI for consistency with environment variables
+    const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/ntan';
+    const conn = await mongoose.connect(mongoUri, {
       // Options are now included by default in mongoose 6+
     });
 

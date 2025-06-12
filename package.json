@@ -2,8 +2,7 @@
   "name": "vite_react_shadcn_ts",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
-  "scripts": {
+  "type": "module",  "scripts": {
     "dev": "vite",
     "server": "node src/server/server.js",
     "dev:full": "concurrently \"npm run server\" \"npm run dev\"",
@@ -13,7 +12,9 @@
     "preview": "vite preview",
     "setup:owner": "node setupCompanyOwner.js",
     "clear:db": "node clearDatabase.js",
-    "reset:db": "node clearDatabase.js && node setupCompanyOwner.js"
+    "reset:db": "node clearDatabase.js && node setupCompanyOwner.js",
+    "start": "node src/server/server.js",
+    "postbuild": "node setupCompanyOwner.js"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
