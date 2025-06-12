@@ -13,8 +13,7 @@ const __dirname = path.dirname(__filename);
 console.log('Current working directory:', process.cwd());
 console.log('Script directory:', __dirname);
 
-try {
-  // Check if vite is installed and available
+try {    // Check if vite is installed and available
   console.log('Checking for Vite...');
   
   try {
@@ -23,7 +22,7 @@ try {
     console.log('✓ Vite is installed and accessible');
   } catch (err) {
     console.log('⚠️ Vite not found or not accessible, installing explicitly...');
-    execSync('npm install vite@5.4.1 --no-save', { stdio: 'inherit' });
+    execSync('npm install vite@5.4.1 @vitejs/plugin-react-swc postcss autoprefixer tailwindcss --no-save', { stdio: 'inherit' });
   }
   // Make sure the build dependencies are available
   const buildDeps = [
@@ -58,11 +57,10 @@ export default defineConfig({
   }
 });
 `;
-
   try {
-    // Run the build with explicit npx path
-    console.log('Running Vite build...');
-    execSync('npx --no-install vite build', { 
+    // Run the build with explicit npx path and extra parameters
+    console.log('Running Vite build with extra safety measures...');
+    execSync('NODE_ENV=production npx --no-install vite build --emptyOutDir', { 
       stdio: 'inherit',
       env: { ...process.env, NODE_ENV: 'production' }
     });

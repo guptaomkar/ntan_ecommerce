@@ -28,7 +28,7 @@ Your NTAN app is **READY FOR DEPLOYMENT** to Render! Here's what's confirmed wor
 2. Connect your GitHub repository
 3. Create a new Web Service
 4. Use these settings:
-   - Build Command: npm install && npm run build:render
+   - Build Command: npm install && npm run build:render && npm run postbuild
    - Start Command: npm start
    - Environment: Node
 ```
