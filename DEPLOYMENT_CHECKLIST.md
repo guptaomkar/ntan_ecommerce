@@ -28,7 +28,7 @@ Your NTAN app is **READY FOR DEPLOYMENT** to Render! Here's what's confirmed wor
 2. Connect your GitHub repository
 3. Create a new Web Service
 4. Use these settings:
-   - Build Command: npm install && npm run build
+   - Build Command: npm install && npm run build:render && npm run postbuild
    - Start Command: npm start
    - Environment: Node
 ```
@@ -46,7 +46,7 @@ REFRESH_TOKEN_EXPIRE=30d
 MAX_LOGIN_ATTEMPTS=5
 LOGIN_LOCKOUT_TIME=30m
 COMPANY_OWNER_EMAIL=owner@company.com
-COMPANY_OWNER_PASSWORD=your_secure_password
+COMPANY_OWNER_PASSWORD=company123
 CLEAR_DATABASE=false
 
 Optional (for SMS/Payments):
