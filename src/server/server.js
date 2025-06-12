@@ -98,7 +98,10 @@ app.get('/api/debug/reviews/:productId', async (req, res) => {
 
 // For production: Serve React frontend
 if (process.env.NODE_ENV === 'production') {
+  // Serve static files from dist directory
   app.use(express.static(path.join(__dirname, '../../dist')));
+  
+  // Serve the index.html for any route not handled by API endpoints
   app.get('*', (req, res) => {
     res.sendFile(path.resolve(__dirname, '../../', 'dist', 'index.html'));
   });
@@ -120,7 +123,17 @@ app.get('/health', (req, res) => {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
-  console.error(err.stack);
+  // Log detailed error information
+  console.error('Error Handler:', {
+    message: err.message,
+    url: req.originalUrl,
+    method: req.method,
+    body: req.body,
+    query: req.query,
+    headers: req.headers,
+    stack: err.stack
+  });
+  
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
   res.status(statusCode).json({
     message: err.message,
@@ -128,10 +141,29 @@ app.use((err, req, res, next) => {
   });
 });
 
+// Import route debugger in development mode
+if (process.env.NODE_ENV !== 'production') {
+  import('./utils/routeDebugger.js')
+    .then(module => {
+      const logRoutes = module.default;
+      logRoutes(app);
+    })
+    .catch(err => console.error('Could not load route debugger:', err));
+}
+
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+// Import mongoose for connection status check
+const mongoosePromise = import('mongoose').then(module => module.default);
+
+app.listen(PORT, async () => {
   console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+  try {
+    const mongoose = await mongoosePromise;
+    console.log(`MongoDB connection status: ${mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'}`);
+  } catch (error) {
+    console.log('Could not check MongoDB connection status');
+  }
 });
 
 export default app;
