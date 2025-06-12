@@ -3,7 +3,7 @@ services:
     name: ntan-app
     env: node
     plan: free
-    buildCommand: npm install && npm install vite @vitejs/plugin-react-swc postcss autoprefixer tailwindcss --save-dev && npm run build
+    buildCommand: npm install && npm run build:render
     startCommand: npm start
     envVars:
       - key: NODE_ENV
