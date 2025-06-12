@@ -6,18 +6,25 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-try {  // Check if vite is installed
+// Ensure we're using __dirname correctly in ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+console.log('Current working directory:', process.cwd());
+console.log('Script directory:', __dirname);
+
+try {
+  // Check if vite is installed and available
   console.log('Checking for Vite...');
   
   try {
     // Just check if vite is accessible
     execSync('npx vite --version', { stdio: 'pipe' });
-    console.log('✓ Vite is installed');
+    console.log('✓ Vite is installed and accessible');
   } catch (err) {
-    console.log('⚠️ Vite not found, installing...');
+    console.log('⚠️ Vite not found or not accessible, installing explicitly...');
     execSync('npm install vite@5.4.1 --no-save', { stdio: 'inherit' });
   }
-
   // Make sure the build dependencies are available
   const buildDeps = [
     '@vitejs/plugin-react-swc',
@@ -25,30 +32,75 @@ try {  // Check if vite is installed
     'autoprefixer',
     'tailwindcss'
   ];
-    for (const dep of buildDeps) {
-    try {
-      // Use a different approach to check if packages are installed
-      execSync(`npm list ${dep} || true`, { stdio: 'pipe' });
-      console.log(`✓ ${dep} is installed`);
-    } catch (err) {
-      console.log(`⚠️ ${dep} not found, installing...`);
-      execSync(`npm install ${dep} --no-save`, { stdio: 'inherit' });
-    }
-  }
 
-  // Run the build
-  console.log('Running Vite build...');
-  execSync('npx vite build', { stdio: 'inherit' });
+  console.log('Ensuring all build dependencies are installed...');
   
-  // Verify the build output
-  const distDir = path.join(__dirname, 'dist');
-  if (fs.existsSync(distDir)) {
-    console.log('✓ Build completed successfully! Dist directory created.');
-    const files = fs.readdirSync(distDir);
-    console.log(`Files in dist: ${files.join(', ')}`);
-  } else {
-    console.error('❌ Build failed! No dist directory found.');
-    process.exit(1);
+  // Install all dependencies at once to avoid individual package resolution issues
+  execSync('npm install --no-save ' + buildDeps.join(' '), { 
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'development' }
+  });
+  
+  console.log('✓ All build dependencies installed');
+  // Create minimal vite.config.js if it doesn't exist or has issues
+  const viteConfigPath = path.join(__dirname, 'vite.config.js');
+  const fallbackConfig = `
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react-swc';
+
+// https://vitejs.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  build: {
+    outDir: 'dist',
+    assetsDir: 'assets',
+    emptyOutDir: true,
+  }
+});
+`;
+
+  try {
+    // Run the build with explicit npx path
+    console.log('Running Vite build...');
+    execSync('npx --no-install vite build', { 
+      stdio: 'inherit',
+      env: { ...process.env, NODE_ENV: 'production' }
+    });
+    
+    // Verify the build output
+    const distDir = path.join(__dirname, 'dist');
+    if (fs.existsSync(distDir)) {
+      console.log('✓ Build completed successfully! Dist directory created.');
+      const files = fs.readdirSync(distDir);
+      console.log(`Files in dist: ${files.join(', ')}`);
+    } else {
+      console.error('❌ Build failed! No dist directory found.');
+      process.exit(1);
+    }
+  } catch (error) {
+    console.error('❌ Build command failed, attempting fallback approach...');
+    
+    // Create fallback vite config
+    fs.writeFileSync(viteConfigPath + '.fallback.js', fallbackConfig, 'utf8');
+    
+    // Try with fallback config
+    try {
+      execSync('npx --no-install vite build --config vite.config.js.fallback.js', { 
+        stdio: 'inherit',
+        env: { ...process.env, NODE_ENV: 'production' }
+      });
+      
+      const distDir = path.join(__dirname, 'dist');
+      if (fs.existsSync(distDir)) {
+        console.log('✓ Build completed with fallback config! Dist directory created.');
+      } else {
+        console.error('❌ Build failed with fallback config! No dist directory found.');
+        process.exit(1);
+      }
+    } catch (fallbackError) {
+      console.error('❌ All build attempts failed:', fallbackError);
+      process.exit(1);
+    }
   }
 
   console.log('Build process complete! 🎉');

@@ -16,8 +16,7 @@
     "reset:db": "node clearDatabase.js && node setupCompanyOwner.js",
     "start": "node src/server/server.js",
     "postbuild": "node setupCompanyOwner.js"
-  },
-  "dependencies": {
+  },  "dependencies": {
     "@emailjs/browser": "^4.4.1",
     "@hookform/resolvers": "^3.9.0",
     "@radix-ui/react-accordion": "^1.2.0",
