@@ -57,10 +57,11 @@ export default defineConfig({
   }
 });
 `;
-  try {
-    // Run the build with explicit npx path and extra parameters
+  try {    // Run the build with explicit npx path and extra parameters
     console.log('Running Vite build with extra safety measures...');
-    execSync('NODE_ENV=production npx --no-install vite build --emptyOutDir', { 
+    // Use platform-agnostic way to set NODE_ENV for Windows compatibility on local dev
+    // but this maintains the direct environment variable setting for Linux (Render) too
+    execSync('npx --no-install vite build --emptyOutDir', { 
       stdio: 'inherit',
       env: { ...process.env, NODE_ENV: 'production' }
     });
