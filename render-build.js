@@ -58,10 +58,13 @@ export default defineConfig({
 });
 `;
   try {    // Run the build with explicit npx path and extra parameters
-    console.log('Running Vite build with extra safety measures...');
+    console.log('Running Vite build with extra safety measures and memory optimizations...');
+    // Set Node.js memory limit explicitly to avoid out-of-memory issues
+    const maxOldSpaceSize = 512; // Limit to 512MB to stay within free tier constraints
+    
     // Use platform-agnostic way to set NODE_ENV for Windows compatibility on local dev
     // but this maintains the direct environment variable setting for Linux (Render) too
-    execSync('npx --no-install vite build --emptyOutDir', { 
+    execSync(`node --max-old-space-size=${maxOldSpaceSize} ./node_modules/.bin/vite build --emptyOutDir`, { 
       stdio: 'inherit',
       env: { ...process.env, NODE_ENV: 'production' }
     });

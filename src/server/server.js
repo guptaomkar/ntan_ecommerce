@@ -7,6 +7,24 @@ import cors from 'cors';
 import connectDB from './config/db.js';
 import { companyOwnerBypass } from './middleware/companyOwnerMiddleware.js';
 
+// Memory usage monitoring and optimization
+const memoryMonitoring = setInterval(() => {
+  const memUsage = process.memoryUsage();
+  const memoryUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
+  const memoryTotalMB = Math.round(memUsage.heapTotal / 1024 / 1024);
+  
+  console.log(`Memory usage: ${memoryUsedMB}MB / ${memoryTotalMB}MB`);
+  
+  // If memory usage gets too high, suggest garbage collection
+  if (memoryUsedMB > 400) { // Approaching Render's free tier limit
+    console.log('Memory usage high, suggesting garbage collection');
+    if (global.gc) {
+      global.gc();
+      console.log('Garbage collection completed');
+    }
+  }
+}, 60000); // Check every minute
+
 // Get the directory name
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
