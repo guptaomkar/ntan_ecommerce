@@ -3,7 +3,7 @@ services:
     name: ntan-app
     env: node
     plan: free
-    buildCommand: npm install && npm run build:render && npm run postbuild
+    buildCommand: npm config set fetch-retries 5 && npm config set fetch-retry-mintimeout 60000 && npm config set fetch-retry-maxtimeout 120000 && npm install && npm run build:render && npm run postbuild
     startCommand: npm start
     envVars:
       - key: NODE_ENV
