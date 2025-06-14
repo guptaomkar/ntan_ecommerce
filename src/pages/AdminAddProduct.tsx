@@ -874,9 +874,8 @@ const AdminAddProduct = () => {
                               )
                               .map((image, index) => (
                                 <div 
-                                  key={index} 
-                                  className={`relative rounded-md overflow-hidden border ${
-                                    image.isDefault ? 'border-joy-red' : 'border-gray-200'
+                                  key={index}                                  className={`relative rounded-md overflow-hidden border ${
+                                    image.isDefault ? 'border-ntan-red' : 'border-gray-200'
                                   }`}
                                 >
                                   <img 
@@ -901,7 +900,7 @@ const AdminAddProduct = () => {
                                           }));
                                           setProductImages(updatedImages);
                                         }}
-                                        className={`bg-white p-1 rounded-full ${image.isDefault ? 'text-joy-red' : 'text-gray-600'}`}
+                                        className={`bg-white p-1 rounded-full ${image.isDefault ? 'text-ntan-red' : 'text-gray-600'}`}
                                         disabled={image.isDefault}
                                         title="Set as default image"
                                       >
@@ -923,7 +922,7 @@ const AdminAddProduct = () => {
                                     </div>
                                   </div>
                                   {image.isDefault && (
-                                    <div className="absolute top-0 left-0 bg-joy-red text-white text-xs px-2 py-1 rounded-br-md">
+                                    <div className="absolute top-0 left-0 bg-ntan-red text-white text-xs px-2 py-1 rounded-br-md">
                                       Default
                                     </div>
                                   )}

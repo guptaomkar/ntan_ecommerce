@@ -63,4 +63,36 @@
   .badge-joy {
     @apply bg-joy-red text-white text-xs font-semibold px-2.5 py-0.5 rounded-full;
   }
+
+  .btn-ntan {
+    @apply bg-ntan-red hover:bg-ntan-red/90 text-white font-semibold py-2 px-6 rounded-full transition-all duration-300 shadow-md hover:shadow-lg transform hover:-translate-y-0.5;
+  }
+  
+  .card-ntan {
+    @apply bg-white rounded-2xl shadow-md hover:shadow-lg transition-all duration-300 overflow-hidden;
+  }
+  
+  .nav-ntan {
+    @apply text-gray-700 hover:text-ntan-red transition-colors duration-200 font-medium;
+  }
+  
+  .badge-ntan {
+    @apply bg-ntan-red text-white text-xs font-semibold px-2.5 py-0.5 rounded-full;
+  }
+    .variant-button {
+    @apply border-2 rounded-full px-4 py-1 text-sm font-medium transition-all duration-200;
+  }
+  
+  .variant-button-active {
+    @apply border-ntan-red text-ntan-red bg-ntan-light/30;
+  }
+  
+  .variant-button-inactive {
+    @apply border-gray-200 text-gray-700 hover:border-ntan-red hover:text-ntan-red;
+  }
+  
+  /* Enhanced hover effects for variant buttons */
+  .variant-button:hover {
+    @apply shadow-sm;
+  }
 }

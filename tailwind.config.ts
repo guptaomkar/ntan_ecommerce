@@ -24,14 +24,19 @@ export default {
     extend: {
       screens: {
         'xs': '480px',
-      },
-      colors: {
+      },      colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         joy: {
+          red: '#ea384c',
+          pink: '#D946EF',
+          orange: '#F97316',
+          light: '#FFE4E6',
+        },
+        ntan: {
           red: '#ea384c',
           pink: '#D946EF',
           orange: '#F97316',

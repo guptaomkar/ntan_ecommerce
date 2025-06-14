@@ -356,24 +356,47 @@ router.put('/:id', protect, async (req, res) => {
 // DELETE /api/products/:id
 router.delete('/:id', protect, async (req, res) => {
   try {
+    console.log(`DELETE request for product ID: ${req.params.id}`);
+    console.log(`Request user:`, {
+      id: req.user._id,
+      email: req.user.email,
+      isAdmin: req.user.isAdmin,
+      isCompany: req.user.isCompany
+    });
+
     const product = await Product.findById(req.params.id);
 
     if (!product) {
+      console.log('Product not found');
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    // Check if user is admin or product seller
+    console.log(`Product found:`, {
+      id: product._id,
+      name: product.name,
+      owner: product.user
+    });
+
+    // Check if user is admin or product owner
     if (
       !req.user.isAdmin &&
-      (!product.seller || product.seller.toString() !== req.user._id.toString())
+      (!product.user || product.user.toString() !== req.user._id.toString())
     ) {
+      console.log('Authorization failed:', {
+        userIsAdmin: req.user.isAdmin,
+        productUser: product.user,
+        requestUserId: req.user._id,
+        isOwner: product.user && product.user.toString() === req.user._id.toString()
+      });
       return res.status(401).json({ message: 'Not authorized' });
     }
 
+    console.log('Authorization successful - deleting product');
     await product.deleteOne();
+    console.log('Product deleted successfully');
     res.json({ message: 'Product removed' });
   } catch (error) {
-    console.error(error);
+    console.error('Error in product deletion:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

@@ -370,8 +370,7 @@ const ProductDetail = () => {
             if (productImages.length === 0 && foundProduct.image) {
               productImages = [foundProduct.image];
             }
-            
-            // Set initial selected image to default image if available
+              // Set initial selected image to default image if available
             const initialSelectedImage = 
               foundProduct.defaultImageIndex !== undefined && 
               foundProduct.defaultImageIndex >= 0 && 
@@ -435,38 +434,187 @@ const ProductDetail = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
-  
-  // Update selected color and variant when product changes
+    // Update selected color and variant when product changes
   useEffect(() => {
-    if (product.colors && product.colors.length > 0) {
+    if (product.colors && product.colors.length > 0 && !selectedColor) {
+      console.log("🔧 Initializing color:", product.colors[0]);
       setSelectedColor(product.colors[0]);
     }
     
     // Set variant based on product structure
-    if (product.variants && product.variants.length > 0) {
-      setSelectedVariant(product.variants[0]);
-    } else if (product.sizes && product.sizes.length > 0) {
-      setSelectedVariant(product.sizes[0]);
-    }
-  }, [product]);
-  
-  // Update product image when color or variant changes
-  useEffect(() => {
-    // If product has variantImages structure, try to update the displayed image
-    if (
-      product.variantImages && 
-      product.variantImages[selectedColor] && 
-      product.variantImages[selectedColor][selectedVariant] &&
-      product.variantImages[selectedColor][selectedVariant].length > 0
-    ) {
-      // Find the image for this color-variant combination in the full product.images array
-      const variantImageUrl = product.variantImages[selectedColor][selectedVariant][0];
-      const imageIndex = product.images.findIndex(img => img === variantImageUrl);
-      if (imageIndex >= 0) {
-        setSelectedImage(imageIndex);
+    if (!selectedVariant) {
+      if (product.variants && product.variants.length > 0) {
+        console.log("🔧 Initializing variant:", product.variants[0]);
+        setSelectedVariant(product.variants[0]);
+      } else if (product.sizes && product.sizes.length > 0) {
+        console.log("🔧 Initializing size:", product.sizes[0]);
+        setSelectedVariant(product.sizes[0]);
       }
     }
-  }, [selectedColor, selectedVariant, product.variantImages]);
+  }, [product, selectedColor, selectedVariant]);// Update product image when color or variant changes
+  useEffect(() => {
+    // Skip updates if product isn't fully loaded yet
+    if (!product || !product.images || product.images.length === 0) {
+      return;
+    }
+    
+    // Skip if we don't have a selected color and variant
+    if (!selectedColor || !selectedVariant) {
+      return;
+    }
+    
+    // Debug logs for troubleshooting
+    console.log("Image switching triggered:", { selectedColor, selectedVariant });
+    console.log("Product images array length:", product.images.length);
+    console.log("Product variant images structure:", product.variantImages);
+    
+    // ENHANCED STRATEGY 1: Use the variantImages structure if available
+    if (product.variantImages && Object.keys(product.variantImages).length > 0) {
+      console.log("Using variantImages structure for image matching");
+      
+      // First try exact color + variant match
+      if (
+        product.variantImages[selectedColor] && 
+        product.variantImages[selectedColor][selectedVariant] &&
+        product.variantImages[selectedColor][selectedVariant].length > 0
+      ) {
+        const variantImages = product.variantImages[selectedColor][selectedVariant];
+        const variantImageUrl = variantImages[0];
+        console.log("Found exact variant image URL:", variantImageUrl);
+        
+        const imageIndex = product.images.findIndex(img => img === variantImageUrl);
+        if (imageIndex >= 0) {
+          console.log("✅ SUCCESS: Setting image to index", imageIndex);
+          setSelectedImage(imageIndex);
+          return;
+        }
+      }
+      
+      // STRATEGY 2: Case-insensitive matching
+      const normalizedSelectedColor = selectedColor.toLowerCase().trim();
+      const normalizedSelectedVariant = selectedVariant.toLowerCase().trim();
+      
+      const colorKeys = Object.keys(product.variantImages);
+      const matchingColorKey = colorKeys.find(colorKey => 
+        colorKey.toLowerCase().trim() === normalizedSelectedColor
+      );
+      
+      if (matchingColorKey) {
+        const colorVariants = product.variantImages[matchingColorKey];
+        const variantKeys = Object.keys(colorVariants);
+        const matchingVariantKey = variantKeys.find(variantKey => 
+          variantKey.toLowerCase().trim() === normalizedSelectedVariant
+        );
+        
+        if (matchingVariantKey && colorVariants[matchingVariantKey].length > 0) {
+          const matchedImageUrl = colorVariants[matchingVariantKey][0];
+          const matchedImageIndex = product.images.findIndex(img => img === matchedImageUrl);
+          
+          if (matchedImageIndex >= 0) {
+            console.log("✅ SUCCESS: Case-insensitive match at index", matchedImageIndex);
+            setSelectedImage(matchedImageIndex);
+            return;
+          }
+        }
+        
+        // Fallback: use first variant for this color
+        const anyVariant = variantKeys[0];
+        if (anyVariant && colorVariants[anyVariant] && colorVariants[anyVariant].length > 0) {
+          const colorImageUrl = colorVariants[anyVariant][0];
+          const colorImageIndex = product.images.findIndex(img => img === colorImageUrl);
+          
+          if (colorImageIndex >= 0) {
+            console.log("✅ SUCCESS: Color fallback at index", colorImageIndex);
+            setSelectedImage(colorImageIndex);
+            return;
+          }
+        }
+      }
+    }
+    
+    // STRATEGY 3: URL-based color matching (enhanced)
+    const normalizedColor = selectedColor.toLowerCase().trim();
+    const colorBasedIndex = product.images.findIndex(img => {
+      const imgLower = img.toLowerCase();
+      return imgLower.includes(normalizedColor) || 
+             (normalizedColor === 'black' && (imgLower.includes('blk') || imgLower.includes('black'))) ||
+             (normalizedColor === 'white' && (imgLower.includes('wht') || imgLower.includes('white'))) ||
+             (normalizedColor === 'blue' && (imgLower.includes('blu') || imgLower.includes('blue'))) ||
+             (normalizedColor === 'red' && imgLower.includes('red')) ||
+             (normalizedColor === 'green' && imgLower.includes('green')) ||
+             (normalizedColor === 'olive' && imgLower.includes('olive'));
+    });
+    
+    if (colorBasedIndex >= 0) {
+      console.log("✅ SUCCESS: Color URL match at index", colorBasedIndex);
+      setSelectedImage(colorBasedIndex);
+      return;
+    }
+    
+    // STRATEGY 4: Enhanced variant/weight matching in URL
+    const normalizedVariant = selectedVariant.toLowerCase().trim();
+    const variantBasedIndex = product.images.findIndex(img => {
+      const imgLower = img.toLowerCase();
+      return imgLower.includes(normalizedVariant) || 
+             // Weight patterns: 200g, 200gm, 200gram, 240ml, etc.
+             (normalizedVariant === '200' && (/200(g|gm|gram|ml|mm|cm|kg)/i.test(imgLower))) ||
+             (normalizedVariant === '240' && (/240(g|gm|gram|ml|mm|cm|kg)/i.test(imgLower))) ||
+             // Size patterns: M, L, XL, etc.
+             (normalizedVariant === 'm' && (/[^a-z]m[^a-z]/i.test(imgLower))) ||
+             (normalizedVariant === 'l' && (/[^a-z]l[^a-z]/i.test(imgLower))) ||
+             (normalizedVariant === 'xl' && imgLower.includes('xl')) ||
+             // Inches patterns: 24", 24-inch, etc.
+             (normalizedVariant.match(/^\d+$/) && 
+              (imgLower.includes(normalizedVariant + '"') || 
+               imgLower.includes(normalizedVariant + 'in') || 
+               imgLower.includes(normalizedVariant + '-inch')));
+    });
+    
+    if (variantBasedIndex >= 0) {
+      console.log("✅ SUCCESS: Variant URL match at index", variantBasedIndex);
+      setSelectedImage(variantBasedIndex);
+      return;
+    }
+    
+    // STRATEGY 5: Combined color + variant in URL
+    if (selectedColor && selectedVariant) {
+      const combinedIndex = product.images.findIndex(img => {
+        const imgLower = img.toLowerCase();
+        const hasColor = imgLower.includes(normalizedColor) || 
+                        (normalizedColor === 'black' && imgLower.includes('blk')) ||
+                        (normalizedColor === 'white' && imgLower.includes('wht'));
+        const hasVariant = imgLower.includes(normalizedVariant) || 
+                          (normalizedVariant.match(/^\d+$/) && imgLower.includes(normalizedVariant));
+        return hasColor && hasVariant;
+      });
+      
+      if (combinedIndex >= 0) {
+        console.log("✅ SUCCESS: Combined color+variant match at index", combinedIndex);
+        setSelectedImage(combinedIndex);
+        return;
+      }
+    }
+    
+    // STRATEGY 6: Position-based matching
+    const colorIndex = product.colors.findIndex(c => 
+      c.toLowerCase() === selectedColor.toLowerCase()
+    );
+    
+    if (colorIndex >= 0 && colorIndex < product.images.length) {
+      console.log("✅ SUCCESS: Position-based match at index", colorIndex);
+      setSelectedImage(colorIndex);
+      return;
+    }
+    
+    // STRATEGY 7: Always provide visual feedback
+    if (product.images.length > 1) {
+      console.log("🔄 FALLBACK: Cycling through images for visual feedback");
+      const currentIndex = selectedImage;
+      const newIndex = (currentIndex + 1) % product.images.length;
+      setSelectedImage(newIndex);
+    }
+    
+  }, [selectedColor, selectedVariant, product.images, product.variantImages]); // Removed selectedImage from deps to prevent infinite loop
   
   const handleAddToCart = () => {
     // Check if product is in stock
@@ -612,17 +760,25 @@ const ProductDetail = () => {
         {/* Breadcrumbs */}
         <div className="mb-8">
           <div className="flex items-center gap-1 text-sm text-gray-500">
-            <span className="hover:text-joy-red"><Link to="/">Home</Link></span>
+            <span className="hover:text-ntan-red"><Link to="/">Home</Link></span>
             <ChevronRight className="h-4 w-4" />
-            <span className="hover:text-joy-red"><Link to={`/category/${product.category}`}>{product.category}</Link></span>
+            <span className="hover:text-ntan-red"><Link to={`/category/${product.category}`}>{product.category}</Link></span>
             <ChevronRight className="h-4 w-4" />
             <span className="text-gray-700 font-medium">{product.name}</span>
           </div>
         </div>
         
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-16">
-          {/* Product Images */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-16">          {/* Product Images */}
           <div>
+            {/* Debug info - remove this in production */}
+            {process.env.NODE_ENV === 'development' && (
+              <div className="mb-2 p-2 bg-gray-100 rounded text-xs">
+                <div>Selected: {selectedColor} - {selectedVariant}</div>
+                <div>Image {selectedImage + 1} of {product.images.length}</div>
+                <div>Has variantImages: {product.variantImages ? 'Yes' : 'No'}</div>
+              </div>
+            )}
+            
             <div className="mb-4 aspect-square relative overflow-hidden rounded-xl border border-gray-200">
               {product.images && product.images.length > 0 ? (
                 <img
@@ -652,7 +808,7 @@ const ProductDetail = () => {
                     onClick={() => setSelectedImage(idx)}
                     className={`aspect-square rounded-md overflow-hidden border-2 ${
                       selectedImage === idx
-                        ? "border-joy-red"
+                        ? "border-ntan-red"
                         : "border-transparent hover:border-gray-300"
                     }`}
                   >
@@ -689,14 +845,14 @@ const ProductDetail = () => {
             <div className="mb-6">
               {product.originalPrice && product.originalPrice > product.price ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-bold text-joy-red">₹{product.price.toFixed(2)}</span>
+                  <span className="text-2xl font-bold text-ntan-red">₹{product.price.toFixed(2)}</span>
                   <span className="text-gray-500 line-through">₹{product.originalPrice.toFixed(2)}</span>
-                  <span className="bg-joy-red text-white text-xs px-2 py-1 rounded">
+                  <span className="bg-ntan-red text-white text-xs px-2 py-1 rounded">
                     {Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}% OFF
                   </span>
                 </div>
               ) : (
-                <span className="text-2xl font-bold text-joy-red">₹{product.price.toFixed(2)}</span>
+                <span className="text-2xl font-bold text-ntan-red">₹{product.price.toFixed(2)}</span>
               )}
               <p className="text-sm text-gray-500 mt-1">Inclusive of all taxes</p>
             </div>
@@ -709,7 +865,7 @@ const ProductDetail = () => {
               </p>
               <button
                 onClick={openDescriptionModal}
-                className="text-joy-red text-sm mt-1 hover:underline"
+                className="text-ntan-red text-sm mt-1 hover:underline"
               >
                 Read More
               </button>
@@ -729,21 +885,42 @@ const ProductDetail = () => {
                 </span>
               )}
             </div>
-            
-            {/* Color Selection */}
-            {product.colors && product.colors.length > 0 && (
-              <div className="mb-6">
+              {/* Color Selection */}
+            {product.colors && product.colors.length > 0 && (              <div className="mb-6">
                 <h3 className="font-medium mb-2">Color:</h3>
-                <div className="flex flex-wrap gap-2">
-                  {product.colors.map((color) => (
+                <div className="flex flex-wrap gap-2">                  {product.colors.map((color) => (
                     <button
                       key={color}
-                      onClick={() => setSelectedColor(color)}
-                      className={`px-3 py-1 border rounded-full ${
+                      onClick={() => {
+                        console.log(`🎨 Color selected: ${color}`);
+                        
+                        // Set the selected color first
+                        setSelectedColor(color);
+                        
+                        // Auto-select appropriate variant for this color if available
+                        if (product.variantImages && product.variantImages[color]) {
+                          const availableVariants = Object.keys(product.variantImages[color]);
+                          if (availableVariants.length > 0) {
+                            // If current variant doesn't exist for this color, pick the first available one
+                            if (!selectedVariant || !product.variantImages[color][selectedVariant]) {
+                              console.log(`🔄 Auto-selecting variant for color ${color}:`, availableVariants[0]);
+                              setSelectedVariant(availableVariants[0]);
+                            }
+                          }
+                        } else {
+                          // If no variant images structure, ensure we have a selected variant
+                          if (!selectedVariant && product.variants && product.variants.length > 0) {
+                            setSelectedVariant(product.variants[0]);
+                          } else if (!selectedVariant && product.sizes && product.sizes.length > 0) {
+                            setSelectedVariant(product.sizes[0]);
+                          }
+                        }
+                      }}
+                      className={
                         selectedColor === color
-                          ? "border-joy-red text-joy-red"
-                          : "border-gray-300 hover:border-gray-400"
-                      }`}
+                          ? "variant-button variant-button-active"
+                          : "variant-button variant-button-inactive"
+                      }
                     >
                       {color}
                     </button>
@@ -754,19 +931,21 @@ const ProductDetail = () => {
             
             {/* Size/Variant Selection */}
             {((product.variants && product.variants.length > 0) || 
-              (product.sizes && product.sizes.length > 0)) && (
-              <div className="mb-6">
+              (product.sizes && product.sizes.length > 0)) && (              <div className="mb-6">
                 <h3 className="font-medium mb-2">{getVariantLabel()}:</h3>
-                <div className="flex flex-wrap gap-2">
-                  {(product.variants || product.sizes || []).map((variant) => (
+                <div className="flex flex-wrap gap-2">                  {(product.variants || product.sizes || []).map((variant) => (
                     <button
                       key={variant}
-                      onClick={() => setSelectedVariant(variant)}
-                      className={`px-4 py-2 border rounded-md ${
+                      onClick={() => {
+                        console.log(`⚖️ Variant selected: ${variant}`);
+                        // Set the variant selection immediately
+                        setSelectedVariant(variant);
+                      }}
+                      className={
                         selectedVariant === variant
-                          ? "border-joy-red text-joy-red"
-                          : "border-gray-300 hover:border-gray-400"
-                      }`}
+                          ? "variant-button variant-button-active"
+                          : "variant-button variant-button-inactive"
+                      }
                     >
                       {variant}
                     </button>
@@ -778,18 +957,16 @@ const ProductDetail = () => {
             {/* Quantity */}
             <div>
               <h3 className="font-medium mb-2">Quantity:</h3>
-              <div className="flex items-center border border-gray-300 rounded-full w-fit">
-                <button 
+              <div className="flex items-center border border-gray-300 rounded-full w-fit">                <button 
                   onClick={decrementQuantity}
-                  className="px-3 py-2 text-gray-600 hover:text-joy-red disabled:opacity-50"
+                  className="px-3 py-2 text-gray-600 hover:text-ntan-red disabled:opacity-50"
                   disabled={quantity <= 1}
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="px-4 font-medium">{quantity}</span>
-                <button 
+                <span className="px-4 font-medium">{quantity}</span>                <button 
                   onClick={incrementQuantity}
-                  className="px-3 py-2 text-gray-600 hover:text-joy-red disabled:opacity-50"
+                  className="px-3 py-2 text-gray-600 hover:text-ntan-red disabled:opacity-50"
                   disabled={quantity >= product.stock}
                 >
                   <Plus className="h-4 w-4" />
@@ -802,10 +979,9 @@ const ProductDetail = () => {
               )}
             </div>
             
-            {/* Action Buttons */}
-            <div className="mt-8 flex flex-wrap gap-4">
+            {/* Action Buttons */}            <div className="mt-8 flex flex-wrap gap-4">
               <Button
-                className="bg-joy-red hover:bg-joy-red/90 px-6"
+                className="bg-ntan-red hover:bg-ntan-red/90 px-6"
                 onClick={handleAddToCart}
                 disabled={product.stock <= 0}
               >
@@ -815,7 +991,7 @@ const ProductDetail = () => {
               
               <Button
                 variant="outline"
-                className="border-joy-red text-joy-red hover:bg-joy-red/5"
+                className="border-ntan-red text-ntan-red hover:bg-ntan-red/5"
                 onClick={handleBuyNow}
                 disabled={product.stock <= 0}
               >

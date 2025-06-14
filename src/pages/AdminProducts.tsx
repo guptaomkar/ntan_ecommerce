@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useAuth } from "@/contexts/AuthContext";
-import axios from "axios";
+import apiServices from "@/lib/api/apiServices";
 import { useToast } from "@/hooks/use-toast";
 
 interface Product {
@@ -79,16 +79,8 @@ const AdminProducts = () => {
     
     setLoading(true);
     try {
-      console.log("Fetching products for admin user:", user._id);
-      
-      // Create auth header with user token
-      const headers = {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${user.accessToken}`
-      };
-      
-      // Fetch products from MongoDB through API using the specific endpoint for authenticated user's products
-      const response = await axios.get('/api/products/my-products?page=1&pageSize=100', { headers });
+      console.log("Fetching products for admin user:", user._id);      // Fetch products from MongoDB through API using the specific endpoint for authenticated user's products
+      const response = await apiServices.productAPI.getMyProducts('', '', 1, 100);
       
       if (response.data && response.data.products) {
         console.log(`Found ${response.data.products.length} products for user ${user._id}`);
@@ -126,19 +118,46 @@ const AdminProducts = () => {
     setProductToDelete(product);
     setIsDeleteDialogOpen(true);
   };
-  
-  const confirmDeleteProduct = async () => {
+    const confirmDeleteProduct = async () => {
     if (!productToDelete) return;
     
-    try {
+    try {      // Debug: Log user and token information
+      console.log('Delete Product Debug:', {
+        user: user,
+        accessToken: user?.accessToken ? 'Token exists' : 'No token',
+        productId: productToDelete.id,
+        userRole: user?.isAdmin ? 'Admin' : 'Regular user'
+      });
+      
+      // Also check localStorage for debugging
+      const userInfo = localStorage.getItem('userInfo');
+      const userSession = localStorage.getItem('userSession');
+      console.log('localStorage debug:', {
+        userInfo: userInfo ? 'exists' : 'missing',
+        userSession: userSession ? 'exists' : 'missing'
+      });
+      
+      if (userInfo) {
+        try {
+          const parsed = JSON.parse(userInfo);
+          console.log('userInfo has accessToken:', !!parsed.accessToken);
+        } catch (e) {
+          console.error('Error parsing userInfo:', e);
+        }
+      }
+      
       // Create auth header with user token
       const headers = {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${user?.accessToken}`
       };
       
-      // Delete product from MongoDB through API
-      await axios.delete(`/api/products/${productToDelete.id}`, { headers });
+      console.log('Request headers:', {
+        'Content-Type': headers['Content-Type'],
+        'Authorization': headers.Authorization ? 'Bearer [token exists]' : 'Missing'
+      });      // Try deletion using the API service which handles auth automatically
+      console.log('Attempting delete with apiServices...');
+      await apiServices.productAPI.deleteProduct(productToDelete.id);
       
       // Update products state
       setProducts(prevProducts => 

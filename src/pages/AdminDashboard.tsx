@@ -821,7 +821,7 @@ const AdminDashboard = () => {
       <div className="container mx-auto px-4 py-8">
         <RoleIndicator requiredRole="admin" />
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <h1 className="text-3xl font-bold">Admin Dashboard</h1>
+          <h1 className="text-3xl font-bold">Seller Dashboard</h1>
           <div className="flex flex-wrap gap-2 justify-end">
               <Button asChild variant="default" className="bg-joy-red hover:bg-joy-red/90 whitespace-nowrap">
                 <Link to="/admin/products" className="flex items-center gap-2">
