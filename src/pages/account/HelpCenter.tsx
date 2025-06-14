@@ -91,7 +91,7 @@ const HelpCenter = () => {
                   <Mail className="h-5 w-5 mr-3 text-gray-500 mt-0.5" />
                   <div>
                     <h3 className="font-medium">Email Support</h3>
-                    <p className="text-sm text-gray-500">support@joyred.com</p>
+                    <p className="text-sm text-gray-500">noreply@ntan.in</p>
                     <p className="text-xs text-gray-500">24/7, response within 24 hours</p>
                   </div>
                 </div>

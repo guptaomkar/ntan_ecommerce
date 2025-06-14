@@ -189,20 +189,20 @@ const Navbar = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo - redirects to /admin for admins, / for regular users */}
-          <Link to={isAdminUser() ? "/admin" : "/"} className="flex items-center">
+          <Link to={isAdminUser() ? "/admin" : "/"} className="flex items-center xl:">
           {/* we have given absolute position to the logo so that it is always on the left side of the navbar */}
-            <img src={logo_ntan} alt="ntan" className="h-16 scale-125 xl:ml-48 xl:absolute" />
+            {/* <img src={logo_ntan} alt="ntan" className="h-16 scale-125 xl:ml-48 xl:absolute" /> */}
+            <img src={logo_ntan} alt="ntan" className="h-16 scale-125 xl:ml- xl:" />
             {/* <img src={logo_ntan} alt="ntan" className="h-16 scale-125" /> */}
           </Link>
           
           {/* Search Bar - hide for admin users and users with pending admin requests */}
           {!isAdminUser() && !hasPendingAdminRequest && (
-          <div className="flex-1 mx-4 search-container relative">
+          <div className="flex-1 mx-4 search-container relative xl:-ml">
             <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md mx-auto">
               <Input
-                type="text"
-                placeholder="Search for products..."
-                className="pl-9 focus:border-joy-red focus:ring-joy-red w-full"
+                type="text"              placeholder="Search for products..."
+              className="pl-9 focus:border-ntan-red focus:ring-ntan-red w-full"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onFocus={handleSearchFocus}
@@ -343,7 +343,7 @@ const Navbar = () => {
             <Link to="/cart" className="text-gray-700 hover:text-joy-red relative">
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (
-                <Badge className="absolute -top-2 -right-2 bg-joy-red" variant="destructive">
+                <Badge className="absolute -top-4 -right-4 bg-joy-red" variant="destructive">
                   {totalItems}
                 </Badge>
               )}

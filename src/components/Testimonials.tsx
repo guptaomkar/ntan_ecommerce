@@ -6,21 +6,21 @@ const Testimonials = () => {
       name: "Sarah Johnson",
       role: "Regular Customer",
       image: "https://randomuser.me/api/portraits/women/44.jpg",
-      content: "I've been shopping with JoyRed for over a year now, and I'm consistently impressed by the quality of their products and the exceptional customer service. The website is easy to navigate, and shipping is always fast!"
+      content: "I've been shopping with ntan for over a year now, and I'm consistently impressed by the quality of their products and the exceptional customer service. The website is easy to navigate, and shipping is always fast!"
     },
     {
       id: 2,
       name: "Michael Chen",
       role: "Fashion Enthusiast",
       image: "https://randomuser.me/api/portraits/men/32.jpg",
-      content: "JoyRed has become my go-to store for trendy clothes and accessories. Their selection is always up-to-date with the latest styles, and the prices are reasonable for the quality you receive."
+      content: "ntan has become my go-to store for trendy clothes and accessories. Their selection is always up-to-date with the latest styles, and the prices are reasonable for the quality you receive."
     },
     {
       id: 3,
       name: "Emma Rodriguez",
       role: "Verified Buyer",
       image: "https://randomuser.me/api/portraits/women/63.jpg",
-      content: "As someone who values both style and comfort, I appreciate how JoyRed curates products that meet both criteria. Their return policy is hassle-free, which gives me confidence when trying new styles."
+      content: "As someone who values both style and comfort, I appreciate how ntan curates products that meet both criteria. Their return policy is hassle-free, which gives me confidence when trying new styles."
     }
   ];
   
