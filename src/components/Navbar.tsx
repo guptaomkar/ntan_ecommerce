@@ -21,21 +21,36 @@ import logo_ntan from "./logo_ntan.png"
 
 
 const Navbar = () => {
-  const { user, isLoggedIn, isAdminUser, logout, hasPendingAdminRequest } = useAuth();
-  const [searchTerm, setSearchTerm] = useState("");
+  const { user, isLoggedIn, isAdminUser, logout, hasPendingAdminRequest } = useAuth();  const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedResultIndex, setSelectedResultIndex] = useState(-1);
   const [sellerModalOpen, setSellerModalOpen] = useState(false);
   const isMobile = useIsMobile();
   const { totalItems } = useCart();
   const { unreadCount } = useNotifications();
   const navigate = useNavigate();
-
   const handleLogout = () => {
     logout();
     navigate("/");
   };
-
+  
+  // Function to highlight search terms in text
+  const highlightSearchTerms = (text: string, searchQuery: string): string => {
+    if (!text || !searchQuery) return text;
+    
+    const queryWords = searchQuery.toLowerCase().trim().split(/\s+/).filter(word => word.length > 0);
+    let highlightedText = text;
+    
+    queryWords.forEach(word => {
+      const regex = new RegExp(`(${word})`, 'gi');
+      highlightedText = highlightedText.replace(regex, '<mark class="bg-yellow-200 px-1 rounded">$1</mark>');
+    });
+    
+    return highlightedText;
+  };
+  // Enhanced product fetching function
   const getAllProducts = () => {
     const productsDataString = localStorage.getItem("productsData");
     
@@ -44,7 +59,11 @@ const Navbar = () => {
       if (productsDataString) {
         const parsedProducts = JSON.parse(productsDataString);
         if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
-          adminProducts = parsedProducts;
+          adminProducts = parsedProducts.map(product => ({
+            ...product,
+            id: product._id || product.id,
+            image: product.images?.[0] || product.image || '/placeholder.svg'
+          }));
           return adminProducts;
         }
       }
@@ -53,95 +72,165 @@ const Navbar = () => {
     }
     
     return [];
+  };  // Enhanced search function with better partial matching
+  const searchProducts = (searchQuery: string, products: any[]) => {
+    const query = searchQuery.toLowerCase().trim();
+    
+    if (!query) return [];
+    
+    // Split search query into individual words for partial matching
+    const queryWords = query.split(/\s+/).filter(word => word.length > 0);
+    
+    console.log("🔍 Search query words:", queryWords);
+    
+    const scoredResults = products.map(product => {
+      let score = 0;
+      const productName = (product.name || '').toLowerCase();
+      const productCategory = (product.category || '').toLowerCase();
+      const productBrand = (product.brand || '').toLowerCase();
+      const productDescription = (product.description || '').toLowerCase();
+      
+      // Split product name into words for better matching
+      const productNameWords = productName.split(/\s+/).filter(word => word.length > 0);
+      
+      // SCORING SYSTEM for better relevance
+      
+      // 1. Exact phrase match in name (highest score)
+      if (productName.includes(query)) {
+        score += 100;
+        console.log(`🎯 Exact phrase match for "${product.name}": +100`);
+      }
+      
+      // 2. All query words found in product name
+      const nameWordsMatched = queryWords.filter(queryWord => 
+        productNameWords.some(nameWord => nameWord.includes(queryWord))
+      );
+      if (nameWordsMatched.length === queryWords.length) {
+        score += 80;
+        console.log(`🎯 All words match for "${product.name}": +80`);
+      } else if (nameWordsMatched.length > 0) {
+        score += nameWordsMatched.length * 20; // Partial word matches
+        console.log(`🎯 Partial words match for "${product.name}": +${nameWordsMatched.length * 20} (${nameWordsMatched.length}/${queryWords.length} words)`);
+      }
+      
+      // 3. Individual word matching (for cases like "vivo t3 zynex")
+      queryWords.forEach(queryWord => {
+        // Check if any product name word starts with query word
+        if (productNameWords.some(nameWord => nameWord.startsWith(queryWord))) {
+          score += 30;
+          console.log(`🎯 Word starts with "${queryWord}" in "${product.name}": +30`);
+        }
+        // Check if any product name word contains query word
+        else if (productNameWords.some(nameWord => nameWord.includes(queryWord))) {
+          score += 20;
+          console.log(`🎯 Word contains "${queryWord}" in "${product.name}": +20`);
+        }
+        // Check if product name contains query word anywhere
+        else if (productName.includes(queryWord)) {
+          score += 15;
+          console.log(`🎯 Name contains "${queryWord}" in "${product.name}": +15`);
+        }
+      });
+      
+      // 4. Brand matching
+      if (productBrand && queryWords.some(word => productBrand.includes(word))) {
+        score += 25;
+        console.log(`🎯 Brand match for "${product.name}": +25`);
+      }
+      
+      // 5. Category matching
+      if (productCategory && queryWords.some(word => productCategory.includes(word))) {
+        score += 15;
+        console.log(`🎯 Category match for "${product.name}": +15`);
+      }
+      
+      // 6. Description matching (lower priority)
+      if (productDescription && queryWords.some(word => productDescription.includes(word))) {
+        score += 5;
+      }
+      
+      // 7. Check tags if available
+      if (Array.isArray(product.tags)) {
+        const tagsText = product.tags.join(' ').toLowerCase();
+        if (queryWords.some(word => tagsText.includes(word))) {
+          score += 10;
+        }
+      }
+      
+      // 8. Check specifications
+      if (Array.isArray(product.specifications)) {
+        const specsText = product.specifications
+          .map(spec => `${spec.name || ''} ${spec.value || ''}`)
+          .join(' ')
+          .toLowerCase();
+        if (queryWords.some(word => specsText.includes(word))) {
+          score += 8;
+        }
+      }
+      
+      // 9. Check features if available
+      if (Array.isArray(product.features)) {
+        const featuresText = product.features.join(' ').toLowerCase();
+        if (queryWords.some(word => featuresText.includes(word))) {
+          score += 8;
+        }
+      }
+      
+      return { ...product, searchScore: score };
+    });
+    
+    // Filter products with score > 0 and sort by relevance
+    const filteredResults = scoredResults
+      .filter(product => product.searchScore > 0)
+      .sort((a, b) => b.searchScore - a.searchScore);
+    
+    console.log("🏆 Top search results:", filteredResults.slice(0, 5).map(p => ({ 
+      name: p.name, 
+      score: p.searchScore 
+    })));
+    
+    return filteredResults;
   };
-
+  // Debounced search function
   useEffect(() => {
     if (searchTerm.trim() === "") {
       setSearchResults([]);
       setShowResults(false);
+      setIsSearching(false);
       return;
     }
 
-    const allProducts = getAllProducts();
-    const searchTermLower = searchTerm.toLowerCase();
-    
-    const filtered = allProducts.filter(product => {
-      const nameMatch = product.name?.toLowerCase().includes(searchTermLower) || false;
-      const categoryMatch = product.category?.toLowerCase().includes(searchTermLower) || false;
-      const brandMatch = product.brand?.toLowerCase().includes(searchTermLower) || false;
-      
-      // Check for matches in specs/details
-      let specsMatch = false;
-      
-      // Check description
-      if (product.description && product.description.toLowerCase().includes(searchTermLower)) {
-        specsMatch = true;
-      }
-      
-      // Check specs field if it exists
-      if (product.specs && typeof product.specs === 'object') {
-        // Loop through all spec values
-        specsMatch = Object.values(product.specs).some(spec => 
-          spec && typeof spec === 'string' && spec.toLowerCase().includes(searchTermLower)
-        );
-      }
-      
-      // Check features array if it exists
-      if (Array.isArray(product.features)) {
-        const featuresMatch = product.features.some(feature => 
-          feature && typeof feature === 'string' && feature.toLowerCase().includes(searchTermLower)
-        );
-        if (featuresMatch) specsMatch = true;
-      }
-      
-      // If didn't find a match but search has multiple words, try matching individual words
-      if (!nameMatch && !categoryMatch && !brandMatch && !specsMatch && searchTermLower.includes(' ')) {
-        const searchWords = searchTermLower.split(' ').filter(word => word.length > 0);
-        
-        return searchWords.some(word => {
-          const wordNameMatch = product.name?.toLowerCase().includes(word) || false;
-          const wordCategoryMatch = product.category?.toLowerCase().includes(word) || false;
-          const wordBrandMatch = product.brand?.toLowerCase().includes(word) || false;
-          
-          // Check description
-          let wordSpecsMatch = false;
-          if (product.description && product.description.toLowerCase().includes(word)) {
-            wordSpecsMatch = true;
-          }
-          
-          // Check specs
-          if (product.specs && typeof product.specs === 'object') {
-            const specValues = Object.values(product.specs);
-            for (const spec of specValues) {
-              if (spec && typeof spec === 'string' && spec.toLowerCase().includes(word)) {
-                wordSpecsMatch = true;
-                break;
-              }
-            }
-          }
-          
-          // Check features
-          if (Array.isArray(product.features)) {
-            for (const feature of product.features) {
-              if (feature && typeof feature === 'string' && feature.toLowerCase().includes(word)) {
-                wordSpecsMatch = true;
-                break;
-              }
-            }
-          }
-          
-          return wordNameMatch || wordCategoryMatch || wordBrandMatch || wordSpecsMatch;
-        });
-      }
-      
-      return nameMatch || categoryMatch || brandMatch || specsMatch;
-    });
-    
-    setSearchResults(filtered.slice(0, 5));
-    // Show results as soon as we have matches
-    if (filtered.length > 0) {
-      setShowResults(true);
+    // Don't search for very short terms (less than 2 characters)
+    if (searchTerm.trim().length < 2) {
+      setSearchResults([]);
+      setShowResults(false);
+      setIsSearching(false);
+      return;
     }
+
+    setIsSearching(true);
+    
+    // Debounce the search by 300ms (reduced for better responsiveness)
+    const timeoutId = setTimeout(() => {
+      const allProducts = getAllProducts();
+      
+      console.log("🔍 Searching for:", searchTerm, "in", allProducts.length, "products");
+      
+      const searchResults = searchProducts(searchTerm, allProducts);
+      
+      console.log("🎯 Found", searchResults.length, "matching products");
+      if (searchResults.length > 0) {
+        console.log("📊 Top results:", searchResults.slice(0, 3).map(p => ({ name: p.name, score: p.searchScore })));
+      }
+      
+      setSearchResults(searchResults.slice(0, 8)); // Show up to 8 results
+      setShowResults(searchResults.length > 0);
+      setIsSearching(false);
+    }, 300); // Reduced delay for better UX
+    
+    return () => {
+      clearTimeout(timeoutId);
+    };
   }, [searchTerm]);
 
   // We'll keep the handleClickOutside functionality to close the dropdown when clicking outside
@@ -164,11 +253,10 @@ const Navbar = () => {
     if (searchResults.length > 0) {
       setShowResults(true);
     }
-  };
-
-  const handleProductClick = (productId: number) => {
+  };  const handleProductClick = (productId: number | string) => {
     setShowResults(false);
     setSearchTerm("");
+    setSelectedResultIndex(-1);
     navigate(`/product/${productId}`);
   };
 
@@ -183,6 +271,33 @@ const Navbar = () => {
       navigate(`/search`);
     }
   };
+    // Handle keyboard navigation
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      setShowResults(false);
+      setSelectedResultIndex(-1);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedResultIndex(prev => 
+        prev < searchResults.length - 1 ? prev + 1 : prev
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedResultIndex(prev => prev > -1 ? prev - 1 : -1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (selectedResultIndex >= 0 && selectedResultIndex < searchResults.length) {
+        handleProductClick(searchResults[selectedResultIndex].id);
+      } else {
+        handleSearchSubmit(e);
+      }
+    }
+  };
+
+  // Reset selected index when search results change
+  useEffect(() => {
+    setSelectedResultIndex(-1);
+  }, [searchResults]);
 
   return (
     <header className="sticky top-0 z-50 bg-white shadow-sm">
@@ -195,68 +310,122 @@ const Navbar = () => {
             <img src={logo_ntan} alt="ntan" className="h-16 scale-125 xl:ml- xl:" />
             {/* <img src={logo_ntan} alt="ntan" className="h-16 scale-125" /> */}
           </Link>
-          
-          {/* Search Bar - hide for admin users and users with pending admin requests */}
+            {/* Search Bar - hide for admin users and users with pending admin requests */}
           {!isAdminUser() && !hasPendingAdminRequest && (
           <div className="flex-1 mx-4 search-container relative xl:-ml">
-            <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md mx-auto">
-              <Input
-                type="text"              placeholder="Search for products..."
-              className="pl-9 focus:border-ntan-red focus:ring-ntan-red w-full"
+            <form onSubmit={handleSearchSubmit} className="relative w-full max-w-md mx-auto">              <Input
+                type="text"
+                placeholder="Search for products..."
+                className="pl-9 focus:border-ntan-red focus:ring-ntan-red w-full"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onFocus={handleSearchFocus}
+                onKeyDown={handleKeyDown}
               />
-              <button type="submit" className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-joy-red">
+              <button type="submit" className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-ntan-red transition-colors">
                 <Search className="h-4 w-4" />
               </button>
               
-              {searchResults.length > 0 && showResults && (
-                <div className="absolute z-50 mt-1 w-full bg-white rounded-md shadow-lg max-h-60 overflow-auto border border-gray-200 animate-in fade-in-50 duration-100">
-                  <div className="py-1 px-2 border-b border-gray-100 bg-gray-50">
-                    <p className="text-xs text-gray-500">Product Suggestions</p>
-                  </div>
-                  {searchResults.map(product => (
-                    <Link 
-                      to={`/product/${product.id}`} 
-                      key={product.id} 
-                      className="flex items-center p-2 hover:bg-gray-100 cursor-pointer transition-colors duration-150"
-                      onClick={() => handleProductClick(product.id)}
-                    >
-                      <img 
-                        src={product.image} 
-                        alt={product.name} 
-                        className="w-10 h-10 object-cover rounded-md mr-3"
-                      />
-                      <div>
-                        <p className="text-sm font-medium">{product.name}</p>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-gray-600">${product.price.toFixed(2)}</span>
-                          {product.brand && (
-                            <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded-full text-gray-600">
-                              {product.brand}
-                            </span>
-                          )}
-                          {product.category && !product.brand && (
-                            <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded-full text-gray-600">
-                              {product.category}
-                            </span>
+              {/* Loading indicator */}
+              {isSearching && searchTerm.trim() && (
+                <div className="absolute right-2 top-1/2 transform -translate-y-1/2">
+                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-ntan-red border-t-transparent"></div>
+                </div>
+              )}
+                {/* Search Results Dropdown */}
+              {showResults && searchResults.length > 0 && (
+                <div className="absolute z-50 mt-1 w-full bg-white rounded-lg shadow-lg max-h-80 overflow-hidden border border-gray-200 animate-in fade-in-50 duration-200">
+                  <div className="py-2 px-3 border-b border-gray-100 bg-gray-50">
+                    <p className="text-xs text-gray-500 font-medium">
+                      Product Suggestions {searchResults.length > 0 && `(${searchResults.length})`}
+                    </p>
+                  </div>                  <div className="max-h-64 overflow-y-auto">
+                    {searchResults.map((product, index) => {
+                      // Highlight matching terms in product name
+                      const highlightedName = highlightSearchTerms(product.name || '', searchTerm);
+                      const isSelected = index === selectedResultIndex;
+                      
+                      return (
+                        <div 
+                          key={product.id} 
+                          className={`flex items-center p-3 cursor-pointer transition-colors duration-150 border-b border-gray-50 last:border-b-0 ${
+                            isSelected ? 'bg-ntan-red/10' : 'hover:bg-gray-50'
+                          }`}
+                          onClick={() => handleProductClick(product.id)}
+                        >
+                          <img 
+                            src={product.image} 
+                            alt={product.name} 
+                            className="w-12 h-12 object-cover rounded-lg mr-3 flex-shrink-0 bg-gray-100"
+                            onError={(e) => {
+                              e.currentTarget.src = '/placeholder.svg';
+                            }}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div 
+                              className="text-sm font-medium text-gray-900 truncate"
+                              dangerouslySetInnerHTML={{ __html: highlightedName }}
+                            />
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-sm font-semibold text-ntan-red">₹{product.price}</span>
+                              {product.originalPrice && product.originalPrice > product.price && (
+                                <span className="text-xs text-gray-500 line-through">₹{product.originalPrice}</span>
+                              )}
+                              {product.category && (
+                                <span className="text-xs bg-gray-100 px-2 py-0.5 rounded-full text-gray-600 ml-auto">
+                                  {product.category}
+                                </span>
+                              )}
+                            </div>
+                            {/* Show brand if available and different from category */}
+                            {product.brand && product.brand !== product.category && (
+                              <div className="text-xs text-gray-500 mt-1">
+                                Brand: {product.brand}
+                              </div>
+                            )}
+                          </div>
+                          {/* Show relevance score in development */}
+                          {process.env.NODE_ENV === 'development' && product.searchScore && (
+                            <div className="text-xs text-gray-400 ml-2">
+                              {product.searchScore}
+                            </div>
                           )}
                         </div>
-                      </div>
-                    </Link>
-                  ))}
-                  <div className="p-2 border-t border-gray-100">
+                      );
+                    })}
+                  </div>
+                  <div className="p-3 border-t border-gray-100 bg-gray-50">
                     <Button 
-                      variant="link" 
-                      className="w-full text-joy-red justify-center"
+                      variant="ghost" 
+                      className="w-full text-ntan-red hover:bg-ntan-red/10 justify-center text-sm font-medium"
                       onClick={(e) => {
                         e.preventDefault();
                         navigate(`/search?q=${encodeURIComponent(searchTerm.trim())}`);
                         setShowResults(false);
+                        setSearchTerm("");
                       }}
                     >
-                      View all results
+                      View all {searchResults.length === 8 ? "8+" : searchResults.length} results for "{searchTerm}"
+                    </Button>
+                  </div>
+                </div>
+              )}
+              
+              {/* No Results Message */}
+              {showResults && searchResults.length === 0 && !isSearching && searchTerm.trim() && (
+                <div className="absolute z-50 mt-1 w-full bg-white rounded-lg shadow-lg border border-gray-200 animate-in fade-in-50 duration-200">
+                  <div className="p-4 text-center">
+                    <p className="text-sm text-gray-500">No products found for "{searchTerm}"</p>
+                    <Button 
+                      variant="ghost" 
+                      className="mt-2 text-ntan-red hover:bg-ntan-red/10 text-sm"
+                      onClick={() => {
+                        navigate('/search');
+                        setShowResults(false);
+                        setSearchTerm("");
+                      }}
+                    >
+                      Browse all products
                     </Button>
                   </div>
                 </div>
@@ -266,13 +435,12 @@ const Navbar = () => {
           )}
           
           {/* Right Side Navigation */}
-          <div className="flex items-center space-x-4 ml-auto">
-            {/* Become a Seller Button - hide for admin users, users with pending admin requests, and show only for logged in users */}
+          <div className="flex items-center space-x-4 ml-auto">            {/* Become a Seller Button - hide for admin users, users with pending admin requests, and show only for logged in users */}
             {isLoggedIn && !isAdminUser() && !hasPendingAdminRequest && (
             <Button 
               variant="outline" 
               size="sm" 
-              className="hidden sm:flex items-center gap-1 text-joy-red border-joy-red hover:bg-joy-red/10"
+              className="hidden sm:flex items-center gap-1 text-ntan-red border-ntan-red hover:bg-ntan-red/10"
               onClick={() => setSellerModalOpen(true)}
             >
               <Store className="h-4 w-4 mr-1" />
@@ -288,10 +456,10 @@ const Navbar = () => {
             
             {/* Notifications Bell - hide for users with pending admin requests */}
             {!hasPendingAdminRequest && (
-            <Link to={isAdminUser() ? "/admin/orders" : "/account/notifications"} className="text-gray-700 hover:text-joy-red relative">
+            <Link to={isAdminUser() ? "/admin/orders" : "/account/notifications"} className="text-gray-700 hover:text-ntan-red relative">
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
-                <Badge className="absolute -top-2 -right-2 bg-joy-red" variant="destructive">
+                <Badge className="absolute -top-2 -right-2 bg-ntan-red" variant="destructive">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </Badge>
               )}
@@ -302,9 +470,8 @@ const Navbar = () => {
             {isLoggedIn ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="rounded-full">
-                    <Avatar className="h-8 w-8">
-                      <AvatarFallback className="bg-joy-red text-white">
+                  <Button variant="ghost" size="icon" className="rounded-full">                    <Avatar className="h-8 w-8">
+                      <AvatarFallback className="bg-ntan-red text-white">
                         {user ? user.name.substring(0, 2).toUpperCase() : "JD"}
                       </AvatarFallback>
                     </Avatar>
@@ -337,13 +504,12 @@ const Navbar = () => {
                 </Link>
               </Button>
             )}
-            
-            {/* Cart Button - hide for admin users and users with pending admin requests */}
+              {/* Cart Button - hide for admin users and users with pending admin requests */}
             {!isAdminUser() && !hasPendingAdminRequest && (
-            <Link to="/cart" className="text-gray-700 hover:text-joy-red relative">
+            <Link to="/cart" className="text-gray-700 hover:text-ntan-red relative">
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (
-                <Badge className="absolute -top-4 -right-4 bg-joy-red" variant="destructive">
+                <Badge className="absolute -top-4 -right-4 bg-ntan-red" variant="destructive">
                   {totalItems}
                 </Badge>
               )}

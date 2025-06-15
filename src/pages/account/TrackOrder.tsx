@@ -339,7 +339,7 @@ const TrackOrder = () => {
         
         <div ref={receiptRef} className="bg-white p-6 border rounded-md">
           <div className="header text-center mb-6">
-            <div className="text-2xl font-bold text-joy-red mb-2">Your Store</div>
+            <div className="text-2xl font-bold text-joy-red mb-2">ntan Store</div>
             <h1 className="text-xl font-semibold">Order Receipt</h1>
             <p className="text-gray-500">Order #{order.id}</p>
             <p className="text-gray-400 text-sm">Date: {formatDate(order.createdAt)}</p>
@@ -866,7 +866,7 @@ const TrackOrder = () => {
           {order && (
             <div id="receipt-content" className="bg-white p-6 border rounded-md">
               <div className="header text-center mb-6">
-                <div className="text-2xl font-bold text-joy-red mb-2">Your Store</div>
+                <div className="text-2xl font-bold text-joy-red mb-2">ntan Store</div>
                 <h1 className="text-xl font-semibold">Order Receipt</h1>
                 <p className="text-gray-500">Order #{order.id}</p>
                 <p className="text-gray-400 text-sm">Date: {new Date(order.createdAt).toLocaleDateString('en-US', {
