@@ -205,21 +205,20 @@ export const userAPI = {
 };
 
 // Product API Services
-export const productAPI = {
-  // Get all products with filtering and pagination
+export const productAPI = {  // Get all products with filtering and pagination
   getProducts: (keyword = '', category = '', page = 1, pageSize = 10, seller = '') => {
     let url = `/products?page=${page}&pageSize=${pageSize}`;
-    if (keyword) url += `&keyword=${keyword}`;
-    if (category) url += `&category=${category}`;
-    if (seller) url += `&seller=${seller}`;
+    if (keyword && keyword.trim()) url += `&keyword=${encodeURIComponent(keyword.trim())}`;
+    if (category) url += `&category=${encodeURIComponent(category)}`;
+    if (seller) url += `&seller=${encodeURIComponent(seller)}`;
     return api.get(url);
   },
 
   // Get products created by the authenticated user
   getMyProducts: (keyword = '', category = '', page = 1, pageSize = 10) => {
     let url = `/products/my-products?page=${page}&pageSize=${pageSize}`;
-    if (keyword) url += `&keyword=${keyword}`;
-    if (category) url += `&category=${category}`;
+    if (keyword && keyword.trim()) url += `&keyword=${encodeURIComponent(keyword.trim())}`;
+    if (category) url += `&category=${encodeURIComponent(category)}`;
     return api.get(url);
   },
 

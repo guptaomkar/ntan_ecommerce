@@ -49,30 +49,52 @@ const Navbar = () => {
     });
     
     return highlightedText;
-  };
-  // Enhanced product fetching function
-  const getAllProducts = () => {
-    const productsDataString = localStorage.getItem("productsData");
-    
-    let adminProducts = [];
+  };  // Enhanced product fetching function - now uses API instead of localStorage
+  const fetchProductsFromAPI = async (searchQuery?: string) => {
     try {
-      if (productsDataString) {
-        const parsedProducts = JSON.parse(productsDataString);
-        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
-          adminProducts = parsedProducts.map(product => ({
+      const params = new URLSearchParams();
+      params.append('pageSize', '20'); // Get top 20 products for suggestions
+      params.append('page', '1');
+      
+      if (searchQuery && searchQuery.trim() !== '') {
+        params.append('keyword', searchQuery.trim());
+      }
+      
+      const response = await fetch(`/api/products?${params.toString()}`);
+      
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.products) {
+          return data.products.map((product: any) => ({
             ...product,
             id: product._id || product.id,
             image: product.images?.[0] || product.image || '/placeholder.svg'
           }));
-          return adminProducts;
         }
       }
     } catch (error) {
-      console.error("Error parsing admin products:", error);
+      console.error("Error fetching products from API:", error);
+      
+      // Fallback to localStorage as last resort
+      const productsDataString = localStorage.getItem("productsData");
+      if (productsDataString) {
+        try {
+          const parsedProducts = JSON.parse(productsDataString);
+          if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
+            return parsedProducts.map(product => ({
+              ...product,
+              id: product._id || product.id,
+              image: product.images?.[0] || product.image || '/placeholder.svg'
+            }));
+          }
+        } catch (localError) {
+          console.error("Error parsing localStorage products:", localError);
+        }
+      }
     }
     
     return [];
-  };  // Enhanced search function with better partial matching
+  };// Enhanced search function with better partial matching
   const searchProducts = (searchQuery: string, products: any[]) => {
     const query = searchQuery.toLowerCase().trim();
     
@@ -190,8 +212,7 @@ const Navbar = () => {
     })));
     
     return filteredResults;
-  };
-  // Debounced search function
+  };  // Debounced search function - now uses API
   useEffect(() => {
     if (searchTerm.trim() === "") {
       setSearchResults([]);
@@ -211,21 +232,30 @@ const Navbar = () => {
     setIsSearching(true);
     
     // Debounce the search by 300ms (reduced for better responsiveness)
-    const timeoutId = setTimeout(() => {
-      const allProducts = getAllProducts();
-      
-      console.log("🔍 Searching for:", searchTerm, "in", allProducts.length, "products");
-      
-      const searchResults = searchProducts(searchTerm, allProducts);
-      
-      console.log("🎯 Found", searchResults.length, "matching products");
-      if (searchResults.length > 0) {
-        console.log("📊 Top results:", searchResults.slice(0, 3).map(p => ({ name: p.name, score: p.searchScore })));
+    const timeoutId = setTimeout(async () => {
+      try {
+        console.log("🔍 Searching for:", searchTerm, "via API");
+        
+        // Fetch products from API with search query
+        const apiProducts = await fetchProductsFromAPI(searchTerm);
+        
+        console.log("🎯 Found", apiProducts.length, "matching products from API");
+        if (apiProducts.length > 0) {
+          console.log("📊 Top API results:", apiProducts.slice(0, 3).map(p => ({ name: p.name })));
+        }
+        
+        // The API already handles the search filtering, so we just need to score for relevance
+        const searchResults = searchProducts(searchTerm, apiProducts);
+        
+        setSearchResults(searchResults.slice(0, 8)); // Show up to 8 results
+        setShowResults(searchResults.length > 0);
+        setIsSearching(false);
+      } catch (error) {
+        console.error("Error in API search:", error);
+        setSearchResults([]);
+        setShowResults(false);
+        setIsSearching(false);
       }
-      
-      setSearchResults(searchResults.slice(0, 8)); // Show up to 8 results
-      setShowResults(searchResults.length > 0);
-      setIsSearching(false);
     }, 300); // Reduced delay for better UX
     
     return () => {
