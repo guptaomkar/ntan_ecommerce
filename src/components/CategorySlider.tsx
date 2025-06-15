@@ -65,7 +65,7 @@ const CategorySlider = () => {
                         alt={category.name} 
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex items-end p-4 sm:p-6">
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent flex items-end p-4 sm:p-6">
                         <div>
                           <h3 className="text-white text-xl sm:text-2xl font-bold mb-2">{category.name}</h3>
                           <button className="bg-joy-red text-white px-3 py-1.5 sm:px-4 sm:py-2 rounded hover:bg-joy-red/90 transition-colors text-sm sm:text-base">

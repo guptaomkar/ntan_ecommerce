@@ -48,8 +48,8 @@ const Index = () => {
       <main className="flex-grow">
         {isLoggedIn && <div className="container mx-auto px-4 pt-4"><RoleIndicator requiredRole="user" /></div>}
         <CategorySlider />
-        <PromoSection />
         <FeaturedProducts />
+        <PromoSection />
         
         {categories.map((category) => {
           // Only render category section if it has products
