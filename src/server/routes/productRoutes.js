@@ -15,10 +15,36 @@ router.get('/', async (req, res) => {
     const page = Number(req.query.page) || 1;
     const keyword = req.query.keyword
       ? {
-          name: {
-            $regex: req.query.keyword,
-            $options: 'i',
-          },
+          $or: [
+            // Search in product name with flexible word matching - handles multi-word case-insensitive search
+            {
+              name: {
+                $regex: req.query.keyword.split(/\s+/).map(word => `(?=.*${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`).join(''),
+                $options: 'i',
+              }
+            },
+            // Also search in description
+            {
+              description: {
+                $regex: req.query.keyword.split(/\s+/).map(word => `(?=.*${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`).join(''),
+                $options: 'i',
+              }
+            },
+            // Simple substring search for exact matches
+            {
+              name: {
+                $regex: req.query.keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              }
+            },
+            // Search in category
+            {
+              category: {
+                $regex: req.query.keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              }
+            }
+          ]
         }
       : {};
     const category = req.query.category ? { category: req.query.category } : {};
@@ -68,10 +94,36 @@ router.get('/my-products', protect, async (req, res) => {
     const page = Number(req.query.page) || 1;
     const keyword = req.query.keyword
       ? {
-          name: {
-            $regex: req.query.keyword,
-            $options: 'i',
-          },
+          $or: [
+            // Search in product name with flexible word matching - handles multi-word case-insensitive search
+            {
+              name: {
+                $regex: req.query.keyword.split(/\s+/).map(word => `(?=.*${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`).join(''),
+                $options: 'i',
+              }
+            },
+            // Also search in description
+            {
+              description: {
+                $regex: req.query.keyword.split(/\s+/).map(word => `(?=.*${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`).join(''),
+                $options: 'i',
+              }
+            },
+            // Simple substring search for exact matches
+            {
+              name: {
+                $regex: req.query.keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              }
+            },
+            // Search in category
+            {
+              category: {
+                $regex: req.query.keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              }
+            }
+          ]
         }
       : {};
     const category = req.query.category ? { category: req.query.category } : {};
