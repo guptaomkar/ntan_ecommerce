@@ -49,16 +49,13 @@ const Navbar = () => {
     });
     
     return highlightedText;
-  };  // Enhanced product fetching function - now uses API instead of localStorage
-  const fetchProductsFromAPI = async (searchQuery?: string) => {
+  };  // Enhanced product fetching function - now fetches all products for consistent client-side search
+  const fetchProductsFromAPI = async () => {
     try {
       const params = new URLSearchParams();
-      params.append('pageSize', '20'); // Get top 20 products for suggestions
+      params.append('pageSize', '100'); // Get all products for comprehensive search
       params.append('page', '1');
-      
-      if (searchQuery && searchQuery.trim() !== '') {
-        params.append('keyword', searchQuery.trim());
-      }
+      // Remove keyword parameter to get all products, we'll filter client-side
       
       const response = await fetch(`/api/products?${params.toString()}`);
       
@@ -212,7 +209,7 @@ const Navbar = () => {
     })));
     
     return filteredResults;
-  };  // Debounced search function - now uses API
+  };  // Debounced search function - now uses all products with client-side search for consistency
   useEffect(() => {
     if (searchTerm.trim() === "") {
       setSearchResults([]);
@@ -234,24 +231,26 @@ const Navbar = () => {
     // Debounce the search by 300ms (reduced for better responsiveness)
     const timeoutId = setTimeout(async () => {
       try {
-        console.log("🔍 Searching for:", searchTerm, "via API");
+        console.log("🔍 Searching for:", searchTerm, "with client-side search");
         
-        // Fetch products from API with search query
-        const apiProducts = await fetchProductsFromAPI(searchTerm);
+        // Fetch all products from API (no search filter)
+        const allProducts = await fetchProductsFromAPI();
         
-        console.log("🎯 Found", apiProducts.length, "matching products from API");
-        if (apiProducts.length > 0) {
-          console.log("📊 Top API results:", apiProducts.slice(0, 3).map(p => ({ name: p.name })));
+        console.log("🎯 Fetched", allProducts.length, "products from API");
+        
+        // Apply client-side search with scoring (same as SearchResults page)
+        const searchResults = searchProducts(searchTerm, allProducts);
+        
+        console.log("🎯 Found", searchResults.length, "matching products after client-side search");
+        if (searchResults.length > 0) {
+          console.log("📊 Top search results:", searchResults.slice(0, 3).map(p => ({ name: p.name, score: p.searchScore })));
         }
-        
-        // The API already handles the search filtering, so we just need to score for relevance
-        const searchResults = searchProducts(searchTerm, apiProducts);
         
         setSearchResults(searchResults.slice(0, 8)); // Show up to 8 results
         setShowResults(searchResults.length > 0);
         setIsSearching(false);
       } catch (error) {
-        console.error("Error in API search:", error);
+        console.error("Error in search:", error);
         setSearchResults([]);
         setShowResults(false);
         setIsSearching(false);

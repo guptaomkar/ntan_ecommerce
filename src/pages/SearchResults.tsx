@@ -110,17 +110,15 @@ const SearchResults = () => {
   useEffect(() => {
     const adminStatus = localStorage.getItem("isAdmin") === "true";
     setIsAdmin(adminStatus);
-  }, []);
-  // Fetch products from API with search functionality
+  }, []);  // Fetch products from API - same method as Navbar for consistency
   const fetchProducts = async (searchQuery?: string) => {
     try {
-      // If there's a search query, use the keyword parameter for server-side search
       const params = new URLSearchParams();
-      params.append("pageSize", "100"); // Get a large number of products for comprehensive search
-      params.append("page", "1");
-
-      if (searchQuery && searchQuery.trim() !== "") {
-        params.append("keyword", searchQuery.trim());
+      params.append('pageSize', '100'); // Get more products for comprehensive search
+      params.append('page', '1');
+      
+      if (searchQuery && searchQuery.trim() !== '') {
+        params.append('keyword', searchQuery.trim());
       }
 
       console.log(
@@ -128,69 +126,194 @@ const SearchResults = () => {
         params.toString()
       );
 
-      const response = await axios.get(`/api/products?${params.toString()}`);
-
-      if (response.data && response.data.products) {
-        // Transform the API response to match our Product interface
-        const apiProducts: Product[] = response.data.products.map(
-          (product: any) => ({
+      const response = await fetch(`/api/products?${params.toString()}`);
+      
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.products) {
+          const apiProducts = data.products.map((product: any) => ({
             id: product._id || product.id,
             name: product.name,
             price: product.price,
             originalPrice: product.originalPrice,
-            image:
-              product.image ||
-              product.images?.[0] ||
-              "https://via.placeholder.com/300",
+            image: product.images?.[0] || product.image || '/placeholder.svg',
             category: product.category,
             rating: product.rating || product.avgRating || 4.0,
             inStock: (product.countInStock || product.stock || 0) > 0,
-            isSale:
-              product.originalPrice && product.price < product.originalPrice,
-            isNew:
-              new Date(product.createdAt).getTime() >
-              new Date().getTime() - 30 * 24 * 60 * 60 * 1000, // 30 days
+            isSale: product.originalPrice && product.price < product.originalPrice,
+            isNew: new Date(product.createdAt).getTime() > new Date().getTime() - 30 * 24 * 60 * 60 * 1000,
             description: product.description,
-          })
-        );
+            brand: product.brand,
+            tags: product.tags,
+            specifications: product.specifications,
+            features: product.features
+          }));
 
-        console.log(
-          "SearchResults - Fetched products from API:",
-          apiProducts.map((p) => p.name)
-        );
-        return apiProducts;
+          console.log(
+            "SearchResults - Fetched products from API:",
+            apiProducts.map((p) => p.name)
+          );
+          return apiProducts;
+        }
       }
     } catch (error) {
       console.error("SearchResults - Error fetching products from API:", error);
-
+      
       // Fallback to localStorage as last resort
       const productsDataString = localStorage.getItem("productsData");
       if (productsDataString) {
         try {
           const localProducts = JSON.parse(productsDataString);
           if (Array.isArray(localProducts)) {
-            console.log(
-              "SearchResults - Falling back to localStorage products"
-            );
-            return localProducts;
+            console.log("SearchResults - Falling back to localStorage products");
+            return localProducts.map(product => ({
+              ...product,
+              id: product._id || product.id,
+              image: product.images?.[0] || product.image || '/placeholder.svg'
+            }));
           }
         } catch (localError) {
-          console.error(
-            "SearchResults - Error parsing localStorage products:",
-            localError
-          );
+          console.error("SearchResults - Error parsing localStorage products:", localError);
         }
       }
     }
 
     return [];
   };
-  // Load products with API call
+
+  // Enhanced search function with same scoring logic as Navbar - ensures consistency
+  const searchProducts = (searchQuery: string, products: Product[]) => {
+    const query = searchQuery.toLowerCase().trim();
+    
+    if (!query) return products; // Return all products if no search query
+    
+    // Split search query into individual words for partial matching
+    const queryWords = query.split(/\s+/).filter(word => word.length > 0);
+    
+    console.log("SearchResults - Search query words:", queryWords);
+    
+    const scoredResults = products.map(product => {
+      let score = 0;
+      const productName = (product.name || '').toLowerCase();
+      const productCategory = (product.category || '').toLowerCase();
+      const productBrand = ((product as any).brand || '').toLowerCase();
+      const productDescription = (product.description || '').toLowerCase();
+      
+      // Split product name into words for better matching
+      const productNameWords = productName.split(/\s+/).filter(word => word.length > 0);
+      
+      // SCORING SYSTEM for better relevance (same as Navbar)
+      
+      // 1. Exact phrase match in name (highest score)
+      if (productName.includes(query)) {
+        score += 100;
+        console.log(`SearchResults - Exact phrase match for "${product.name}": +100`);
+      }
+      
+      // 2. All query words found in product name
+      const nameWordsMatched = queryWords.filter(queryWord => 
+        productNameWords.some(nameWord => nameWord.includes(queryWord))
+      );
+      if (nameWordsMatched.length === queryWords.length) {
+        score += 80;
+        console.log(`SearchResults - All words match for "${product.name}": +80`);
+      } else if (nameWordsMatched.length > 0) {
+        score += nameWordsMatched.length * 20; // Partial word matches
+        console.log(`SearchResults - Partial words match for "${product.name}": +${nameWordsMatched.length * 20} (${nameWordsMatched.length}/${queryWords.length} words)`);
+      }
+      
+      // 3. Individual word matching
+      queryWords.forEach(queryWord => {
+        // Check if any product name word starts with query word
+        if (productNameWords.some(nameWord => nameWord.startsWith(queryWord))) {
+          score += 30;
+          console.log(`SearchResults - Word starts with "${queryWord}" in "${product.name}": +30`);
+        }
+        // Check if any product name word contains query word
+        else if (productNameWords.some(nameWord => nameWord.includes(queryWord))) {
+          score += 20;
+          console.log(`SearchResults - Word contains "${queryWord}" in "${product.name}": +20`);
+        }
+        // Check if product name contains query word anywhere
+        else if (productName.includes(queryWord)) {
+          score += 15;
+          console.log(`SearchResults - Name contains "${queryWord}" in "${product.name}": +15`);
+        }
+      });
+      
+      // 4. Brand matching
+      if (productBrand && queryWords.some(word => productBrand.includes(word))) {
+        score += 25;
+        console.log(`SearchResults - Brand match for "${product.name}": +25`);
+      }
+      
+      // 5. Category matching
+      if (productCategory && queryWords.some(word => productCategory.includes(word))) {
+        score += 15;
+        console.log(`SearchResults - Category match for "${product.name}": +15`);
+      }
+      
+      // 6. Description matching (lower priority)
+      if (productDescription && queryWords.some(word => productDescription.includes(word))) {
+        score += 5;
+      }
+      
+      // 7. Check tags if available
+      if (Array.isArray((product as any).tags)) {
+        const tagsText = (product as any).tags.join(' ').toLowerCase();
+        if (queryWords.some(word => tagsText.includes(word))) {
+          score += 10;
+        }
+      }
+      
+      // 8. Check specifications
+      if (Array.isArray((product as any).specifications)) {
+        const specsText = (product as any).specifications
+          .map((spec: any) => `${spec.name || ''} ${spec.value || ''}`)
+          .join(' ')
+          .toLowerCase();
+        if (queryWords.some(word => specsText.includes(word))) {
+          score += 8;
+        }
+      }
+      
+      // 9. Check features if available
+      if (Array.isArray((product as any).features)) {
+        const featuresText = (product as any).features.join(' ').toLowerCase();
+        if (queryWords.some(word => featuresText.includes(word))) {
+          score += 8;
+        }
+      }
+      
+      return { ...product, searchScore: score };
+    });
+    
+    // Filter products with score > 0 and sort by relevance
+    const filteredResults = scoredResults
+      .filter(product => (product as any).searchScore > 0)
+      .sort((a, b) => (b as any).searchScore - (a as any).searchScore);
+    
+    console.log("SearchResults - Top search results:", filteredResults.slice(0, 5).map(p => ({ 
+      name: p.name, 
+      score: (p as any).searchScore 
+    })));
+    
+    return filteredResults;
+  };  // Load products with API call and apply search scoring
   useEffect(() => {
     const loadProducts = async () => {
-      // Fetch products with the current search query
-      const products = await fetchProducts(query);
-      setAllProducts(products);
+      // Fetch all products from API (without search filtering, we'll do it client-side for consistency)
+      const allProductsFromAPI = await fetchProducts();
+      
+      // Apply the same search scoring logic as Navbar if there's a search query
+      let processedProducts = allProductsFromAPI;
+      if (query && query.trim() !== '') {
+        processedProducts = searchProducts(query, allProductsFromAPI);
+        console.log("SearchResults - Applied search scoring for query:", query);
+        console.log("SearchResults - Processed products count:", processedProducts.length);
+      }
+      
+      setAllProducts(processedProducts);
     };
 
     loadProducts();
@@ -260,18 +383,13 @@ const SearchResults = () => {
   const categories = Array.from(
     new Set(allProducts.map((product) => product.category))
   );
-
-  // Handle search and filtering
+  // Handle filtering and sorting (search is now handled in loadProducts)
   useEffect(() => {
     // Scroll to top when component mounts or query changes
     window.scrollTo(0, 0);
 
     let results = [...allProducts];
-    console.log("SearchResults - Initial results from API:", results);
-    console.log("SearchResults - Search query:", query);
-
-    // Note: Search filtering is now handled server-side by the API
-    // The allProducts already contain the search results from the server
+    console.log("SearchResults - Initial results (already search-filtered):", results.length);
 
     // Apply category filter
     if (selectedCategories.length > 0) {
@@ -279,7 +397,7 @@ const SearchResults = () => {
         (product) =>
           product.category && selectedCategories.includes(product.category)
       );
-      console.log("SearchResults - After category filtering:", results);
+      console.log("SearchResults - After category filtering:", results.length);
     }
 
     // Apply price range filter
@@ -287,21 +405,21 @@ const SearchResults = () => {
       (product) =>
         product.price >= priceRange[0] && product.price <= priceRange[1]
     );
-    console.log("SearchResults - After price filtering:", results);
+    console.log("SearchResults - After price filtering:", results.length);
 
     // Apply rating filter
     if (minRating > 0) {
       results = results.filter((product) => product.rating >= minRating);
-      console.log("SearchResults - After rating filtering:", results);
+      console.log("SearchResults - After rating filtering:", results.length);
     }
 
     // Apply availability filter
     if (availability === "inStock") {
       results = results.filter((product) => product.inStock);
-      console.log("SearchResults - After inStock filtering:", results);
+      console.log("SearchResults - After inStock filtering:", results.length);
     } else if (availability === "outOfStock") {
       results = results.filter((product) => !product.inStock);
-      console.log("SearchResults - After outOfStock filtering:", results);
+      console.log("SearchResults - After outOfStock filtering:", results.length);
     }
 
     // Apply sorting
@@ -315,15 +433,15 @@ const SearchResults = () => {
       case "rating":
         results.sort((a, b) => b.rating - a.rating);
         break;
+      case "relevance":
       default:
-        // Keep default relevance sorting from the API
+        // Keep the search relevance sorting (products are already sorted by searchScore)
         break;
     }
 
-    console.log("SearchResults - Final filtered results:", results);
+    console.log("SearchResults - Final filtered results:", results.length);
     setFilteredResults(results);
   }, [
-    query,
     selectedCategories,
     priceRange,
     minRating,
