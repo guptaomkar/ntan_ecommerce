@@ -172,14 +172,14 @@ const CategoryPage = () => {
       <Navbar />
       
       {/* Category Banner */}
-      <div 
+      {/* <div 
         className="w-full h-[300px] bg-cover bg-center"
         style={{ backgroundImage: `url(${currentCategory.bannerImage})` }}
       >
         <div className="w-full h-full flex items-center justify-center bg-black/40">
           <h1 className="text-4xl font-bold text-white">{categoryName}</h1>
         </div>
-      </div>
+      </div> */}
       
       <div className="container mx-auto px-4 py-8 flex-1">
         {loading ? (
