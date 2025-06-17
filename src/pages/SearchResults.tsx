@@ -94,7 +94,7 @@ const SearchResults = () => {
   // Filter states
   const [filteredResults, setFilteredResults] = useState<Product[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
-  const [priceRange, setPriceRange] = useState<[number, number]>([0, 2500]); // Price range in rupees (₹)
+  const [priceRange, setPriceRange] = useState<[number, number]>([0, 10000000]); // Price range in rupees (₹) up to 1 crore
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number>(0);
   const [availability, setAvailability] = useState<string>("all");
@@ -147,11 +147,16 @@ const SearchResults = () => {
             tags: product.tags,
             specifications: product.specifications,
             features: product.features
-          }));
-
-          console.log(
+          }));          console.log(
             "SearchResults - Fetched products from API:",
             apiProducts.map((p) => p.name)
+          );
+          console.log(
+            "SearchResults - Products by category:",
+            apiProducts.reduce((acc, p) => {
+              acc[p.category] = (acc[p.category] || 0) + 1;
+              return acc;
+            }, {})
           );
           return apiProducts;
         }
@@ -304,13 +309,19 @@ const SearchResults = () => {
     const loadProducts = async () => {
       // Fetch all products from API (without search filtering, we'll do it client-side for consistency)
       const allProductsFromAPI = await fetchProducts();
-      
-      // Apply the same search scoring logic as Navbar if there's a search query
+        // Apply the same search scoring logic as Navbar if there's a search query
       let processedProducts = allProductsFromAPI;
       if (query && query.trim() !== '') {
         processedProducts = searchProducts(query, allProductsFromAPI);
         console.log("SearchResults - Applied search scoring for query:", query);
         console.log("SearchResults - Processed products count:", processedProducts.length);
+        console.log(
+          "SearchResults - Processed products by category:",
+          processedProducts.reduce((acc, p) => {
+            acc[p.category] = (acc[p.category] || 0) + 1;
+            return acc;
+          }, {})
+        );
       }
       
       setAllProducts(processedProducts);
@@ -437,9 +448,14 @@ const SearchResults = () => {
       default:
         // Keep the search relevance sorting (products are already sorted by searchScore)
         break;
-    }
-
-    console.log("SearchResults - Final filtered results:", results.length);
+    }    console.log("SearchResults - Final filtered results:", results.length);
+    console.log(
+      "SearchResults - Final results by category:",
+      results.reduce((acc, p) => {
+        acc[p.category] = (acc[p.category] || 0) + 1;
+        return acc;
+      }, {})
+    );
     setFilteredResults(results);
   }, [
     selectedCategories,
@@ -468,10 +484,9 @@ const SearchResults = () => {
       setSearchParams({ q: searchQuery.trim() });
     }
   };
-
   // Reset all filters
   const resetFilters = () => {
-    setPriceRange([0, 2500]);
+    setPriceRange([0, 10000000]);
     setSelectedCategories([]);
     setMinRating(0);
     setAvailability("all");
@@ -511,23 +526,56 @@ const SearchResults = () => {
             <Button type="submit">Search</Button>
           </form> */}
 
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center">
+          <div className="flex items-center justify-between flex-wrap gap-4">            <div className="flex items-center">
               <p className="text-gray-600">
                 {filteredResults.length}{" "}
                 {filteredResults.length === 1 ? "result" : "results"} found
-                {!query && " (showing all admin products)"}
+                {query ? (
+                  <span className="ml-1">
+                    for <span className="font-semibold text-gray-800">"{query}"</span>
+                  </span>
+                ) : (
+                  " (showing all products)"
+                )}
               </p>
 
-              {(selectedCategories.length > 0 ||
+              {query && filteredResults.length > 0 && (
+                <div className="ml-4 flex items-center text-sm text-green-600">
+                  <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+                  Suggestions matched
+                </div>
+              )}
+
+              {/* Active filters indicator */}
+              <div className="ml-4 flex items-center gap-2">
+                {selectedCategories.length > 0 && (
+                  <Badge variant="secondary" className="text-xs">
+                    Categories: {selectedCategories.length}
+                  </Badge>
+                )}                {(priceRange[0] > 0 || priceRange[1] < 10000000) && (
+                  <Badge variant="secondary" className="text-xs">
+                    Price: ₹{priceRange[0].toLocaleString()}-₹{priceRange[1].toLocaleString()}
+                  </Badge>
+                )}
+                {minRating > 0 && (
+                  <Badge variant="secondary" className="text-xs">
+                    Rating: {minRating}+ ⭐
+                  </Badge>
+                )}
+                {availability !== "all" && (
+                  <Badge variant="secondary" className="text-xs">
+                    {availability === "inStock" ? "In Stock" : "Out of Stock"}
+                  </Badge>
+                )}
+              </div>              {(selectedCategories.length > 0 ||
                 minRating > 0 ||
                 availability !== "all" ||
                 sortBy !== "relevance" ||
                 priceRange[0] > 0 ||
-                priceRange[1] < 2500) && (
+                priceRange[1] < 10000000) && (
                 <Button
                   variant="link"
-                  className="text-joy-red ml-4"
+                  className="text-ntan-red ml-4"
                   onClick={resetFilters}
                 >
                   Reset Filters
@@ -555,11 +603,21 @@ const SearchResults = () => {
                 </SelectContent>
               </Select>
 
-              <Sheet open={isFilterOpen} onOpenChange={setIsFilterOpen}>
-                <SheetTrigger asChild>
-                  <Button variant="outline" className="md:hidden">
+              <Sheet open={isFilterOpen} onOpenChange={setIsFilterOpen}>                <SheetTrigger asChild>
+                  <Button variant="outline" className="md:hidden relative">
                     <Filter className="h-4 w-4 mr-2" />
-                    Filters
+                    Filters                    {(selectedCategories.length > 0 ||
+                      minRating > 0 ||
+                      availability !== "all" ||
+                      priceRange[0] > 0 ||
+                      priceRange[1] < 10000000) && (
+                      <Badge className="absolute -top-2 -right-2 bg-ntan-red text-white text-xs min-w-[20px] h-5 rounded-full flex items-center justify-center p-0">
+                        {selectedCategories.length + 
+                         (minRating > 0 ? 1 : 0) + 
+                         (availability !== "all" ? 1 : 0) + 
+                         ((priceRange[0] > 0 || priceRange[1] < 10000000) ? 1 : 0)}
+                      </Badge>
+                    )}
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="left" className="w-[300px] sm:w-[400px]">
@@ -603,22 +661,21 @@ const SearchResults = () => {
 
                     <div>
                       <h3 className="font-medium mb-3">Price Range</h3>
-                      <div className="px-2">
-                        <Slider
-                          defaultValue={[0, 2500]}
-                          max={2500}
-                          step={50}
+                      <div className="px-2">                        <Slider
+                          defaultValue={[0, 10000000]}
+                          max={10000000}
+                          step={1000}
                           value={priceRange}
                           onValueChange={(value) =>
                             setPriceRange(value as [number, number])
                           }
                           className="mb-6"
-                        />
-                        <div className="flex items-center justify-between">
-                          <p className="text-right w-20">
-                            <span>₹{priceRange[0]}</span>
-                            <span>₹{priceRange[1]}</span>
-                          </p>
+                        />                        <div className="flex items-center justify-between">
+                          <div className="text-sm text-gray-600">
+                            <span>₹{priceRange[0].toLocaleString()}</span>
+                            <span className="mx-2">-</span>
+                            <span>₹{priceRange[1].toLocaleString()}</span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -734,11 +791,11 @@ const SearchResults = () => {
 
         <div className="flex flex-col md:flex-row gap-8">
           {/* Desktop Filter Panel */}
-          <div className="hidden md:block w-64 shrink-0">
-            <div className="bg-white rounded-lg border p-6 space-y-6 sticky top-20">
+          <div className="hidden md:block w-64 shrink-0">            <div className="bg-white rounded-lg border p-6 space-y-6 sticky top-20">
               <h2 className="font-semibold text-lg mb-4">Filters</h2>
 
-              {/* <Collapsible defaultOpen>
+              {/* Categories Filter */}
+              <Collapsible defaultOpen>
                 <CollapsibleTrigger className="flex items-center justify-between w-full">
                   <h3 className="font-medium">Categories</h3>
                   <ArrowUpDown className="h-4 w-4" />
@@ -763,33 +820,34 @@ const SearchResults = () => {
               </Collapsible>
               
               <Separator />
-               */}
-              {/* <Collapsible defaultOpen>
+
+              {/* Price Range Filter */}
+              <Collapsible defaultOpen>
                 <CollapsibleTrigger className="flex items-center justify-between w-full">
                   <h3 className="font-medium">Price Range</h3>
                   <ArrowUpDown className="h-4 w-4" />
                 </CollapsibleTrigger>
-                <CollapsibleContent className="mt-3">
-                  <div className="px-2">
+                <CollapsibleContent className="mt-3">                  <div className="px-2">
                     <Slider
-                      defaultValue={[0, 2500]}
-                      max={2500}
-                      step={50}
+                      defaultValue={[0, 10000000]}
+                      max={10000000}
+                      step={1000}
                       value={priceRange}
                       onValueChange={(value) => setPriceRange(value as [number, number])}
                       className="mb-6"
                     />
                     <div className="flex items-center justify-between">
-                      <p className="text-right w-20">
-                        <span>₹{priceRange[0]}</span>
-                        <span>₹{priceRange[1]}</span>
-                      </p>
+                      <div className="text-sm text-gray-600">
+                        <span>₹{priceRange[0].toLocaleString()}</span>
+                        <span className="mx-2">-</span>
+                        <span>₹{priceRange[1].toLocaleString()}</span>
+                      </div>
                     </div>
                   </div>
                 </CollapsibleContent>
               </Collapsible>
               
-              <Separator /> */}
+              <Separator />
 
               <Collapsible defaultOpen>
                 <CollapsibleTrigger className="flex items-center justify-between w-full">
