@@ -8,6 +8,7 @@ import {
   Check,
   Trash2,
   AlertCircle,
+  Loader2,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -90,10 +91,10 @@ const SearchResults = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get("q") || "";
   const navigate = useNavigate();
-
   // Filter states
   const [filteredResults, setFilteredResults] = useState<Product[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 10000000]); // Price range in rupees (₹) up to 1 crore
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number>(0);
@@ -307,24 +308,33 @@ const SearchResults = () => {
   };  // Load products with API call and apply search scoring
   useEffect(() => {
     const loadProducts = async () => {
-      // Fetch all products from API (without search filtering, we'll do it client-side for consistency)
-      const allProductsFromAPI = await fetchProducts();
+      setLoading(true);
+      try {
+        // Fetch all products from API (without search filtering, we'll do it client-side for consistency)
+        const allProductsFromAPI = await fetchProducts();
+        
         // Apply the same search scoring logic as Navbar if there's a search query
-      let processedProducts = allProductsFromAPI;
-      if (query && query.trim() !== '') {
-        processedProducts = searchProducts(query, allProductsFromAPI);
-        console.log("SearchResults - Applied search scoring for query:", query);
-        console.log("SearchResults - Processed products count:", processedProducts.length);
-        console.log(
-          "SearchResults - Processed products by category:",
-          processedProducts.reduce((acc, p) => {
-            acc[p.category] = (acc[p.category] || 0) + 1;
-            return acc;
-          }, {})
-        );
+        let processedProducts = allProductsFromAPI;
+        if (query && query.trim() !== '') {
+          processedProducts = searchProducts(query, allProductsFromAPI);
+          console.log("SearchResults - Applied search scoring for query:", query);
+          console.log("SearchResults - Processed products count:", processedProducts.length);
+          console.log(
+            "SearchResults - Processed products by category:",
+            processedProducts.reduce((acc, p) => {
+              acc[p.category] = (acc[p.category] || 0) + 1;
+              return acc;
+            }, {})
+          );
+        }
+        
+        setAllProducts(processedProducts);
+      } catch (error) {
+        console.error("SearchResults - Error loading products:", error);
+        toast.error("Failed to load products. Please try again.");
+      } finally {
+        setLoading(false);
       }
-      
-      setAllProducts(processedProducts);
     };
 
     loadProducts();
@@ -952,11 +962,19 @@ const SearchResults = () => {
                 Reset All Filters
               </Button>
             </div>
-          </div>
-
-          {/* Search Results */}
+          </div>          {/* Search Results */}
           <div className="flex-1">
-            {filteredResults.length > 0 ? (
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-joy-red mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-1">
+                  Loading products...
+                </h3>
+                <p className="text-gray-600 text-center">
+                  {query ? `Searching for "${query}"` : "Fetching all products"}
+                </p>
+              </div>
+            ) : filteredResults.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredResults.map((product) => (
                   <div
