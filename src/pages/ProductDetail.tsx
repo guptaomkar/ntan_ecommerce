@@ -60,7 +60,7 @@ interface Product {
 // Mock product data
 const productData: Product = {
   id: 1,
-  name: "Stylish Summer Dress",
+  name: "Loading",
   price: 59.99,
   originalPrice: 79.99,
   description: "A beautiful and comfortable summer dress made from lightweight, breathable fabric. Perfect for hot days and casual outings. Features a flattering cut and elegant design.",
