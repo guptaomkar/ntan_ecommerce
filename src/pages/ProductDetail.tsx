@@ -60,11 +60,11 @@ interface Product {
 // Mock product data
 const productData: Product = {
   id: 1,
-  name: "Loading",
-  price: 59.99,
-  originalPrice: 79.99,
-  description: "A beautiful and comfortable summer dress made from lightweight, breathable fabric. Perfect for hot days and casual outings. Features a flattering cut and elegant design.",
-  category: "Women",
+  name: "Loading..",
+  price: 0.00,
+  originalPrice: 0.00,
+  description: "Fetching..",
+  category: "Fetching..",
   images: [
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E",
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E",
@@ -72,16 +72,16 @@ const productData: Product = {
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23f3f4f6'/%3E%3Cpath d='M160 140h80v120h-80z' fill='%23e5e7eb'/%3E%3Cpath d='M180 180h40v40h-40z' fill='%23d1d5db'/%3E%3C/svg%3E"
   ],
   defaultImageIndex: 0,
-  colors: ["White", "Blue", "Pink", "Black"],
-  sizes: ["XS", "S", "M", "L", "XL"],
-  rating: 4.8,
+  colors: ["White", "Blue"],
+  sizes: ["S", "M", "L", "XL"],
+  rating: 0.0,
   reviewCount: 0,
-  stock: 15,
+  stock: 0,
   specifications: [
-    { name: "Material", value: "95% Cotton, 5% Elastane" },
-    { name: "Pattern", value: "Solid" },
-    { name: "Care", value: "Machine wash cold" },
-    { name: "Origin", value: "Imported" }
+    { name: "loading", value: "fetching" },
+    { name: "loading", value: "fetching" },
+    { name: "loading", value: "fetching" },
+    { name: "loading", value: "fetching" }
   ]
 };
 
