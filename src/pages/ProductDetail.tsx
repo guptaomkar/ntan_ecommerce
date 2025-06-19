@@ -873,7 +873,6 @@ const ProductDetail = () => {
       }
     }
   };
-
   // Enhanced variant change handler
   const handleVariantChange = (variant: string) => {
     console.log(`⚖️ Variant selected: ${variant}`);
@@ -887,11 +886,112 @@ const ProductDetail = () => {
     }
   };
 
+  // Handle image thumbnail click with smart color/variant detection
+  const handleImageClick = (imageIndex: number) => {
+    console.log(`🖼️ Image ${imageIndex} clicked`);
+    setSelectedImage(imageIndex);
+    
+    // Try to detect which color/variant this image represents
+    if (product.variantImages && product.colors && (product.variants || product.sizes)) {
+      const variants = product.variants || product.sizes || [];
+      const imageUrl = product.images[imageIndex];
+      
+      // Strategy 1: Check variantImages structure for exact matches
+      let foundMatch = false;
+      
+      if (Array.isArray(product.variantImages)) {
+        // Array format: find matching color and variant
+        const matchingEntry = product.variantImages.find(entry => 
+          entry.images && entry.images.includes(imageUrl)
+        );
+        
+        if (matchingEntry && matchingEntry.color && matchingEntry.variant) {
+          console.log(`🎯 Found match in variantImages array: ${matchingEntry.color} - ${matchingEntry.variant}`);
+          setSelectedColor(matchingEntry.color);
+          setSelectedVariant(matchingEntry.variant);
+          foundMatch = true;
+        }
+      } else if (typeof product.variantImages === 'object') {
+        // Object format: search through color-variant combinations
+        for (const color of product.colors) {
+          if (product.variantImages[color]) {
+            for (const variant of variants) {
+              if (product.variantImages[color][variant] && 
+                  Array.isArray(product.variantImages[color][variant]) &&
+                  product.variantImages[color][variant].includes(imageUrl)) {
+                console.log(`🎯 Found match in variantImages object: ${color} - ${variant}`);
+                setSelectedColor(color);
+                setSelectedVariant(variant);
+                foundMatch = true;
+                break;
+              }
+            }
+            if (foundMatch) break;
+          }
+        }
+      }
+      
+      // Strategy 2: Matrix-based reverse calculation
+      if (!foundMatch) {
+        const colorCount = product.colors.length;
+        const variantCount = variants.length;
+        
+        if (colorCount > 0 && variantCount > 0) {
+          const colorIndex = Math.floor(imageIndex / variantCount);
+          const variantIndex = imageIndex % variantCount;
+          
+          if (colorIndex < colorCount && variantIndex < variantCount) {
+            const detectedColor = product.colors[colorIndex];
+            const detectedVariant = variants[variantIndex];
+            console.log(`🧮 Matrix calculation: Image ${imageIndex} = Color ${colorIndex} (${detectedColor}) + Variant ${variantIndex} (${detectedVariant})`);
+            setSelectedColor(detectedColor);
+            setSelectedVariant(detectedVariant);
+            foundMatch = true;
+          }
+        }
+      }
+      
+      // Strategy 3: URL-based detection
+      if (!foundMatch) {
+        const imageUrlLower = imageUrl.toLowerCase();
+        
+        // Try to detect color from URL
+        const detectedColor = product.colors.find(color => {
+          const colorLower = color.toLowerCase();
+          return imageUrlLower.includes(colorLower) ||
+                 (colorLower === 'black' && (imageUrlLower.includes('blk') || imageUrlLower.includes('black'))) ||
+                 (colorLower === 'white' && (imageUrlLower.includes('wht') || imageUrlLower.includes('white'))) ||
+                 (colorLower === 'blue' && (imageUrlLower.includes('blu') || imageUrlLower.includes('blue'))) ||
+                 (colorLower === 'golden' && (imageUrlLower.includes('gold') || imageUrlLower.includes('golden')));
+        });
+        
+        // Try to detect variant from URL
+        const detectedVariant = variants.find(variant => {
+          const variantLower = variant.toLowerCase();
+          return imageUrlLower.includes(variantLower) ||
+                 (variantLower.includes('200') && (/200(g|gm|gram|ml)/i.test(imageUrlLower))) ||
+                 (variantLower.includes('230') && (/230(g|gm|gram|ml)/i.test(imageUrlLower))) ||
+                 (variantLower === 'm' && /\bm\b/i.test(imageUrlLower)) ||
+                 (variantLower === 'l' && /\bl\b/i.test(imageUrlLower));
+        });
+        
+        if (detectedColor || detectedVariant) {
+          console.log(`🔍 URL detection: Color=${detectedColor || 'unchanged'}, Variant=${detectedVariant || 'unchanged'}`);
+          if (detectedColor) setSelectedColor(detectedColor);
+          if (detectedVariant) setSelectedVariant(detectedVariant);
+          foundMatch = true;
+        }
+      }
+      
+      if (!foundMatch) {
+        console.log(`⚠️ No automatic color/variant detection for image ${imageIndex}`);
+      }
+    }
+  };
+
   return (
     <>
-      <Navbar />
-      
-      <div className="container mx-auto py-8 px-4">
+      <Navbar />        <div className="container mx-auto py-8 px-4">
         {/* Breadcrumbs */}
         {/* <div className="mb-8">
           <div className="flex items-center gap-1 text-sm text-gray-500">
@@ -902,8 +1002,9 @@ const ProductDetail = () => {
             <span className="text-gray-700 font-medium">{product.name}</span>
           </div>
         </div> */}
-        
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-16">          {/* Product Images */}          <div>            {/* Enhanced Debug info - remove this in production */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:divide-x lg:divide-gray-200">          {/* Product Images - Fixed Position */}
+          <div className="sticky-product-images lg:max-h-[calc(100vh-2rem)] lg:overflow-hidden order-1 lg:order-none lg:pr-6">
+            {/* Enhanced Debug info - remove this in production */}
             {/* Debug Panel - Commented out for production */}
             {/* {process.env.NODE_ENV === 'development' && (
               <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded text-xs space-y-2">
@@ -966,14 +1067,12 @@ const ProductDetail = () => {
                 </button>
               </div>
               </div>
-            )} */}
-            
-            <div className="mb-4 aspect-square relative overflow-hidden rounded-xl border border-gray-200">
+            )} */}              <div className="mb-4 aspect-square relative overflow-hidden rounded-xl border border-gray-200 lg:max-h-[60vh] lg:aspect-auto main-product-image">
               {product.images && product.images.length > 0 ? (
                 <img
                   src={product.images[selectedImage]}
                   alt={product.name}
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain lg:max-h-[60vh]"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gray-100">
@@ -982,38 +1081,45 @@ const ProductDetail = () => {
               )}
               <button
                 onClick={openImageModal}
-                className="absolute bottom-4 right-4 bg-white/80 hover:bg-white p-2 rounded-full text-gray-800 shadow-sm"
+                className="image-zoom-button"
               >
                 <Maximize2 className="h-5 w-5" />
               </button>
+            </div>              {/* Thumbnail Gallery - Always show for better UX */}
+            <div className="image-preview-grid lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
+              {product.images && product.images.length > 0 ? (
+              product.images.map((image, idx) => (
+                <button
+                key={idx}
+                onClick={() => handleImageClick(idx)}
+                className={`aspect-square rounded-md border-2 overflow-hidden transition-colors ${
+                  selectedImage === idx 
+                  ? "border-ntan-red bg-gray-50" 
+                  : "border-gray-200 bg-white"
+                }`}
+                >
+                <img
+                  src={image}
+                  alt={`${product.name} - View ${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
+                </button>
+              ))
+              ) : (
+              // Show placeholder thumbnails even when no images
+              Array.from({ length: 1 }).map((_, idx) => (
+                <div
+                key={idx}
+                className="aspect-square rounded-md border-2 border-gray-200 flex items-center justify-center bg-gray-100"
+                >
+                <ImageIcon className="h-8 w-8 text-gray-400" />
+                </div>
+              ))
+              )}
             </div>
-            
-            {/* Thumbnail Gallery */}
-            {product.images && product.images.length > 1 && (
-              <div className="grid grid-cols-5 gap-2">
-                {product.images.map((image, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setSelectedImage(idx)}
-                    className={`aspect-square rounded-md overflow-hidden border-2 ${
-                      selectedImage === idx
-                        ? "border-ntan-red"
-                        : "border-transparent hover:border-gray-300"
-                    }`}
-                  >
-                    <img
-                      src={image}
-                      alt={`${product.name} - View ${idx + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          
-          {/* Product Info */}
-          <div>
+          </div>          {/* Product Info - Scrollable */}
+          <div className="lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pl-6 product-detail-scroll order-2 lg:order-none">
+            <div className="product-info-section">
             <h1 className="text-3xl font-bold mb-2">{product.name}</h1>
             
             {/* Ratings */}
@@ -1073,13 +1179,15 @@ const ProductDetail = () => {
                   Out of Stock
                 </span>
               )}
-            </div>
-              {/* Color Selection */}
-            {product.colors && product.colors.length > 0 && (              <div className="mb-6">
-                <h3 className="font-medium mb-2">Color:</h3>
-                <div className="flex flex-wrap gap-2">                  {product.colors.map((color) => (
+            </div>            {/* Color Selection */}
+            {product.colors && product.colors.length > 0 && (
+              <div className="variant-selection-group">
+                <h3 className="variant-label">Color:</h3>
+                <div className="variant-options">
+                  {product.colors.map((color) => (
                     <button
-                      key={color}                      onClick={() => handleColorChange(color)}
+                      key={color}
+                      onClick={() => handleColorChange(color)}
                       className={
                         selectedColor === color
                           ? "variant-button variant-button-active"
@@ -1095,11 +1203,14 @@ const ProductDetail = () => {
             
             {/* Size/Variant Selection */}
             {((product.variants && product.variants.length > 0) || 
-              (product.sizes && product.sizes.length > 0)) && (              <div className="mb-6">
-                <h3 className="font-medium mb-2">{getVariantLabel()}:</h3>
-                <div className="flex flex-wrap gap-2">                  {(product.variants || product.sizes || []).map((variant) => (
+              (product.sizes && product.sizes.length > 0)) && (
+              <div className="variant-selection-group">
+                <h3 className="variant-label">{getVariantLabel()}:</h3>
+                <div className="variant-options">
+                  {(product.variants || product.sizes || []).map((variant) => (
                     <button
-                      key={variant}                      onClick={() => handleVariantChange(variant)}
+                      key={variant}
+                      onClick={() => handleVariantChange(variant)}
                       className={
                         selectedVariant === variant
                           ? "variant-button variant-button-active"
@@ -1115,17 +1226,19 @@ const ProductDetail = () => {
             
             {/* Quantity */}
             <div>
-              <h3 className="font-medium mb-2">Quantity:</h3>
-              <div className="flex items-center border border-gray-300 rounded-full w-fit">                <button 
+              <h3 className="variant-label">Quantity:</h3>
+              <div className="quantity-selector">
+                <button 
                   onClick={decrementQuantity}
-                  className="px-3 py-2 text-gray-600 hover:text-ntan-red disabled:opacity-50"
+                  className="quantity-button"
                   disabled={quantity <= 1}
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="px-4 font-medium">{quantity}</span>                <button 
+                <span className="quantity-display">{quantity}</span>
+                <button 
                   onClick={incrementQuantity}
-                  className="px-3 py-2 text-gray-600 hover:text-ntan-red disabled:opacity-50"
+                  className="quantity-button"
                   disabled={quantity >= product.stock}
                 >
                   <Plus className="h-4 w-4" />
@@ -1225,19 +1338,21 @@ const ProductDetail = () => {
                   <h4 className="font-medium">Easy Returns</h4>
                   <p className="text-sm text-gray-600">30 days return policy</p>
                 </div>
-              </div>
+              </div>            </div>
+            
+            {/* Product Specifications */}
+            <div className="mt-16">
+              <h2 className="text-2xl font-bold mb-6">Specifications</h2>
+              {renderSpecifications()}
+            </div>
+            
+            {/* Product Reviews */}
+            <div className="mt-16">
+              <ProductDetailReviews />
+            </div>
             </div>
           </div>
         </div>
-        
-        {/* Product Specifications */}
-        <div className="mb-16">
-          <h2 className="text-2xl font-bold mb-6">Specifications</h2>
-          {renderSpecifications()}
-        </div>
-        
-        {/* Product Reviews */}
-        <ProductDetailReviews />
       </div>
       
       {/* Image Modal for fullscreen viewing */}

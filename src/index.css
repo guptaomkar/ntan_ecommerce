@@ -1,4 +1,3 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -94,5 +93,125 @@
   /* Enhanced hover effects for variant buttons */
   .variant-button:hover {
     @apply shadow-sm;
+  }
+
+  /* Custom scrollbar styles for ProductDetail */
+  .product-detail-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #d1d5db #f3f4f6;
+  }
+  
+  .product-detail-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .product-detail-scroll::-webkit-scrollbar-track {
+    @apply bg-gray-100 rounded-full;
+  }
+  
+  .product-detail-scroll::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 rounded-full hover:bg-gray-400;
+  }
+  
+  .product-detail-scroll::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-400;
+  }
+
+  /* Smooth scrolling behavior */
+  .product-detail-scroll {
+    scroll-behavior: smooth;
+  }
+
+  /* Enhanced sticky positioning for images */
+  .sticky-product-images {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 1rem;
+  }
+  /* Mobile responsive adjustments */
+  @media (max-width: 1023px) {
+    .product-detail-scroll {
+      max-height: none !important;
+      overflow-y: visible !important;
+    }
+    
+    .sticky-product-images {
+      position: static;
+    }
+  }
+
+  /* Enhanced image preview styles */
+  .image-preview-grid {
+    @apply grid grid-cols-5 gap-2;
+  }
+  
+  .image-preview-thumbnail {
+    @apply aspect-square rounded-md overflow-hidden border-2 flex-shrink-0 transition-all duration-200 cursor-pointer;
+  }
+  
+  .image-preview-thumbnail:hover {
+    @apply shadow-md transform scale-105;
+  }
+  
+  .image-preview-thumbnail.active {
+    @apply border-ntan-red shadow-md ring-2 ring-ntan-red/20;
+  }
+  
+  .image-preview-thumbnail.inactive {
+    @apply border-transparent hover:border-gray-300;
+  }
+
+  /* Visual separator for sections */
+  .section-divider {
+    @apply hidden lg:block w-px bg-gradient-to-b from-transparent via-gray-200 to-transparent;
+  }
+
+  /* Enhanced main product image */
+  .main-product-image {
+    @apply relative overflow-hidden rounded-xl border border-gray-200 transition-all duration-300;
+  }
+  
+  .main-product-image:hover {
+    @apply shadow-lg;
+  }
+
+  /* Image zoom button enhancement */
+  .image-zoom-button {
+    @apply absolute bottom-4 right-4 bg-white/80 hover:bg-white p-2 rounded-full text-gray-800 shadow-sm backdrop-blur-sm transition-all duration-200;
+  }
+  
+  .image-zoom-button:hover {
+    @apply shadow-md transform scale-110;
+  }
+
+  /* Product info section styling */
+  .product-info-section {
+    @apply space-y-6 pb-8;
+  }
+
+  /* Enhanced variant selection styling */
+  .variant-selection-group {
+    @apply mb-6;
+  }
+  
+  .variant-label {
+    @apply font-medium mb-2 text-gray-800;
+  }
+  
+  .variant-options {
+    @apply flex flex-wrap gap-2;
+  }
+
+  /* Quantity selector enhancement */
+  .quantity-selector {
+    @apply flex items-center border border-gray-300 rounded-full w-fit bg-white;
+  }
+  
+  .quantity-button {
+    @apply px-3 py-2 text-gray-600 hover:text-ntan-red disabled:opacity-50 transition-colors duration-200;
+  }
+  
+  .quantity-display {
+    @apply px-4 font-medium min-w-[3rem] text-center;
   }
 }
