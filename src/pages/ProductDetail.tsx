@@ -884,16 +884,26 @@ const ProductDetail = () => {
       console.log(`🔄 Auto-selecting first color:`, product.colors[0]);
       setSelectedColor(product.colors[0]);
     }
-  };
-
-  // Handle image thumbnail click with smart color/variant detection
+  };  // Handle image thumbnail click with smart color/variant detection
   const handleImageClick = (imageIndex: number) => {
-    console.log(`🖼️ Image ${imageIndex} clicked`);
+    console.log(`🖼️ Image ${imageIndex} clicked - setting selectedImage from ${selectedImage} to ${imageIndex}`);
+    
+    // Always set the selected image first (this is the primary function)
     setSelectedImage(imageIndex);
     
-    // Try to detect which color/variant this image represents
-    if (product.variantImages && product.colors && (product.variants || product.sizes)) {
-      const variants = product.variants || product.sizes || [];
+    // Check if we have multiple variants to try smart detection
+    const variants = product.variants || product.sizes || [];
+    const hasMultipleColors = product.colors && product.colors.length > 1;
+    const hasMultipleVariants = variants.length > 1;
+    
+    // If we only have one color and one variant, just switch the image (no need for complex detection)
+    if (!hasMultipleColors && !hasMultipleVariants) {
+      console.log(`ℹ️ Single color/variant product - just switching to image ${imageIndex}`);
+      return;
+    }
+    
+    // Only try complex detection if we have multiple colors or variants AND variantImages structure
+    if ((hasMultipleColors || hasMultipleVariants) && product.variantImages) {
       const imageUrl = product.images[imageIndex];
       
       // Strategy 1: Check variantImages structure for exact matches
@@ -907,21 +917,21 @@ const ProductDetail = () => {
         
         if (matchingEntry && matchingEntry.color && matchingEntry.variant) {
           console.log(`🎯 Found match in variantImages array: ${matchingEntry.color} - ${matchingEntry.variant}`);
-          setSelectedColor(matchingEntry.color);
-          setSelectedVariant(matchingEntry.variant);
+          if (hasMultipleColors) setSelectedColor(matchingEntry.color);
+          if (hasMultipleVariants) setSelectedVariant(matchingEntry.variant);
           foundMatch = true;
         }
       } else if (typeof product.variantImages === 'object') {
         // Object format: search through color-variant combinations
-        for (const color of product.colors) {
+        for (const color of product.colors || []) {
           if (product.variantImages[color]) {
             for (const variant of variants) {
               if (product.variantImages[color][variant] && 
                   Array.isArray(product.variantImages[color][variant]) &&
                   product.variantImages[color][variant].includes(imageUrl)) {
                 console.log(`🎯 Found match in variantImages object: ${color} - ${variant}`);
-                setSelectedColor(color);
-                setSelectedVariant(variant);
+                if (hasMultipleColors) setSelectedColor(color);
+                if (hasMultipleVariants) setSelectedVariant(variant);
                 foundMatch = true;
                 break;
               }
@@ -931,8 +941,8 @@ const ProductDetail = () => {
         }
       }
       
-      // Strategy 2: Matrix-based reverse calculation
-      if (!foundMatch) {
+      // Strategy 2: Matrix-based reverse calculation (only if we have multiple options)
+      if (!foundMatch && hasMultipleColors && hasMultipleVariants) {
         const colorCount = product.colors.length;
         const variantCount = variants.length;
         
@@ -951,41 +961,52 @@ const ProductDetail = () => {
         }
       }
       
-      // Strategy 3: URL-based detection
-      if (!foundMatch) {
+      // Strategy 3: URL-based detection (only try if we haven't found a match)
+      if (!foundMatch && (hasMultipleColors || hasMultipleVariants)) {
         const imageUrlLower = imageUrl.toLowerCase();
         
-        // Try to detect color from URL
-        const detectedColor = product.colors.find(color => {
-          const colorLower = color.toLowerCase();
-          return imageUrlLower.includes(colorLower) ||
-                 (colorLower === 'black' && (imageUrlLower.includes('blk') || imageUrlLower.includes('black'))) ||
-                 (colorLower === 'white' && (imageUrlLower.includes('wht') || imageUrlLower.includes('white'))) ||
-                 (colorLower === 'blue' && (imageUrlLower.includes('blu') || imageUrlLower.includes('blue'))) ||
-                 (colorLower === 'golden' && (imageUrlLower.includes('gold') || imageUrlLower.includes('golden')));
-        });
+        // Try to detect color from URL (only if multiple colors exist)
+        if (hasMultipleColors) {
+          const detectedColor = product.colors.find(color => {
+            const colorLower = color.toLowerCase();
+            return imageUrlLower.includes(colorLower) ||
+                   (colorLower === 'black' && (imageUrlLower.includes('blk') || imageUrlLower.includes('black'))) ||
+                   (colorLower === 'white' && (imageUrlLower.includes('wht') || imageUrlLower.includes('white'))) ||
+                   (colorLower === 'blue' && (imageUrlLower.includes('blu') || imageUrlLower.includes('blue'))) ||
+                   (colorLower === 'golden' && (imageUrlLower.includes('gold') || imageUrlLower.includes('golden')));
+          });
+          
+          if (detectedColor) {
+            console.log(`🔍 URL color detection: ${detectedColor}`);
+            setSelectedColor(detectedColor);
+            foundMatch = true;
+          }
+        }
         
-        // Try to detect variant from URL
-        const detectedVariant = variants.find(variant => {
-          const variantLower = variant.toLowerCase();
-          return imageUrlLower.includes(variantLower) ||
-                 (variantLower.includes('200') && (/200(g|gm|gram|ml)/i.test(imageUrlLower))) ||
-                 (variantLower.includes('230') && (/230(g|gm|gram|ml)/i.test(imageUrlLower))) ||
-                 (variantLower === 'm' && /\bm\b/i.test(imageUrlLower)) ||
-                 (variantLower === 'l' && /\bl\b/i.test(imageUrlLower));
-        });
-        
-        if (detectedColor || detectedVariant) {
-          console.log(`🔍 URL detection: Color=${detectedColor || 'unchanged'}, Variant=${detectedVariant || 'unchanged'}`);
-          if (detectedColor) setSelectedColor(detectedColor);
-          if (detectedVariant) setSelectedVariant(detectedVariant);
-          foundMatch = true;
+        // Try to detect variant from URL (only if multiple variants exist)
+        if (hasMultipleVariants) {
+          const detectedVariant = variants.find(variant => {
+            const variantLower = variant.toLowerCase();
+            return imageUrlLower.includes(variantLower) ||
+                   (variantLower.includes('200') && (/200(g|gm|gram|ml)/i.test(imageUrlLower))) ||
+                   (variantLower.includes('230') && (/230(g|gm|gram|ml)/i.test(imageUrlLower))) ||
+                   (variantLower === 'm' && /\bm\b/i.test(imageUrlLower)) ||
+                   (variantLower === 'l' && /\bl\b/i.test(imageUrlLower));
+          });
+          
+          if (detectedVariant) {
+            console.log(`🔍 URL variant detection: ${detectedVariant}`);
+            setSelectedVariant(detectedVariant);
+            foundMatch = true;
+          }
         }
       }
       
-      if (!foundMatch) {
-        console.log(`⚠️ No automatic color/variant detection for image ${imageIndex}`);
+      if (!foundMatch && (hasMultipleColors || hasMultipleVariants)) {
+        console.log(`⚠️ No automatic color/variant detection for image ${imageIndex}, but image switched successfully`);
       }
+    } else {
+      console.log(`ℹ️ No variantImages structure or only single options - just switching image to index ${imageIndex}`);
     }
   };
 
@@ -1079,42 +1100,64 @@ const ProductDetail = () => {
                   <ImageIcon className="h-24 w-24 text-gray-400" />
                 </div>
               )}
+                {/* Image counter for debugging */}
+              {product.images && product.images.length > 1 && (
+                <div className="absolute top-4 left-4 bg-black/60 text-white px-2 py-1 rounded text-sm">
+                  {selectedImage + 1} / {product.images.length}
+                </div>
+              )}
+              
+              {/* Debug info for single variant products */}
+              {/* {process.env.NODE_ENV === 'development' && (
+                <div className="absolute top-4 right-16 bg-blue-600/80 text-white px-2 py-1 rounded text-xs">
+                  C:{product.colors?.length || 0} V:{(product.variants || product.sizes || []).length}
+                </div>
+              )} */}
+              
               <button
                 onClick={openImageModal}
                 className="image-zoom-button"
               >
                 <Maximize2 className="h-5 w-5" />
               </button>
-            </div>              {/* Thumbnail Gallery - Always show for better UX */}
-            <div className="image-preview-grid lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
+            </div>            {/* Thumbnail Gallery - Always show for better UX */}
+            <div className="grid grid-cols-5 gap-2 lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
               {product.images && product.images.length > 0 ? (
-              product.images.map((image, idx) => (
-                <button
-                key={idx}
-                onClick={() => handleImageClick(idx)}
-                className={`aspect-square rounded-md border-2 overflow-hidden transition-colors ${
-                  selectedImage === idx 
-                  ? "border-ntan-red bg-gray-50" 
-                  : "border-gray-200 bg-white"
-                }`}
-                >
-                <img
-                  src={image}
-                  alt={`${product.name} - View ${idx + 1}`}
-                  className="w-full h-full object-cover"
-                />
-                </button>
-              ))
+                product.images.map((image, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      console.log(`Thumbnail ${idx} clicked`);
+                      handleImageClick(idx);
+                    }}
+                    className={`aspect-square rounded-md overflow-hidden border-2 flex-shrink-0 transition-all duration-200 hover:shadow-md cursor-pointer relative ${
+                      selectedImage === idx
+                        ? "border-ntan-red shadow-md ring-2 ring-ntan-red/20"
+                        : "border-transparent hover:border-gray-300"
+                    }`}
+                    type="button"
+                  >
+                    <img
+                      src={image}
+                      alt={`${product.name} - View ${idx + 1}`}
+                      className="w-full h-full object-cover pointer-events-none"
+                    />
+                    {/* Small indicator for selected image */}
+                    {selectedImage === idx && (
+                      <div className="absolute top-1 right-1 w-2 h-2 bg-ntan-red rounded-full"></div>
+                    )}
+                  </button>
+                ))
               ) : (
-              // Show placeholder thumbnails even when no images
-              Array.from({ length: 1 }).map((_, idx) => (
-                <div
-                key={idx}
-                className="aspect-square rounded-md border-2 border-gray-200 flex items-center justify-center bg-gray-100"
-                >
-                <ImageIcon className="h-8 w-8 text-gray-400" />
-                </div>
-              ))
+                // Show placeholder thumbnails even when no images
+                Array.from({ length: 1 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aspect-square rounded-md border-2 border-gray-200 flex items-center justify-center bg-gray-100"
+                  >
+                    <ImageIcon className="h-8 w-8 text-gray-400" />
+                  </div>
+                ))
               )}
             </div>
           </div>          {/* Product Info - Scrollable */}
