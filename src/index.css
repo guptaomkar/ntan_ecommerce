@@ -121,12 +121,29 @@
   .product-detail-scroll {
     scroll-behavior: smooth;
   }
-
   /* Enhanced sticky positioning for images */
   .sticky-product-images {
     position: -webkit-sticky;
     position: sticky;
     top: 1rem;
+  }
+
+  /* Thumbnail interaction enhancements */
+  .product-thumbnail {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transform-origin: center;
+  }
+
+  .product-thumbnail:active {
+    transform: scale(0.95);
+  }
+
+  .product-thumbnail.selected {
+    transform: scale(1.05);
+  }
+
+  .product-thumbnail:hover:not(.selected) {
+    transform: scale(1.02);
   }
   /* Mobile responsive adjustments */
   @media (max-width: 1023px) {

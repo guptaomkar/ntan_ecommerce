@@ -15,7 +15,7 @@ import readline from 'readline';
 dotenv.config();
 
 // Get MongoDB connection string
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/ntandb';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://himanshu:FiiGVU6NqpzzD8Q4@sher.svcm4sg.mongodb.net/n_tan?retryWrites=true&w=majority&appName=Sherdb';
 
 const rl = readline.createInterface({
   input: process.stdin,

@@ -463,6 +463,17 @@ const ProductDetail = () => {
       return;
     }
     
+    // IMPORTANT: Skip automatic image switching if we only have one color and one variant
+    // This prevents interference with manual image selection via thumbnails
+    const variants = product.variants || product.sizes || [];
+    const hasMultipleColors = product.colors && product.colors.length > 1;
+    const hasMultipleVariants = variants.length > 1;
+    
+    if (!hasMultipleColors && !hasMultipleVariants) {
+      console.log("ℹ️ Single color/variant product - skipping automatic image switching to preserve manual selection");
+      return;
+    }
+    
     // Debug logs for troubleshooting
     console.log("🔍 Image switching triggered:", { selectedColor, selectedVariant });
     console.log("📸 Product images array length:", product.images.length);
@@ -898,12 +909,35 @@ const ProductDetail = () => {
     
     // If we only have one color and one variant, just switch the image (no need for complex detection)
     if (!hasMultipleColors && !hasMultipleVariants) {
-      console.log(`ℹ️ Single color/variant product - just switching to image ${imageIndex}`);
+      console.log(`ℹ️ Single color/variant product - just switching to image ${imageIndex}, no variant sync needed`);
       return;
     }
     
-    // Only try complex detection if we have multiple colors or variants AND variantImages structure
-    if ((hasMultipleColors || hasMultipleVariants) && product.variantImages) {
+    // If we have only one color but multiple variants, still try variant detection
+    if (!hasMultipleColors && hasMultipleVariants) {
+      console.log(`ℹ️ Single color, multiple variants - attempting variant detection for image ${imageIndex}`);
+      // Try to detect variant from URL or position
+      if (variants.length > 0 && imageIndex < variants.length) {
+        const detectedVariant = variants[imageIndex];
+        console.log(`🎯 Position-based variant detection: ${detectedVariant}`);
+        setSelectedVariant(detectedVariant);
+        return;
+      }
+    }
+    
+    // If we have multiple colors but only one variant, try color detection
+    if (hasMultipleColors && !hasMultipleVariants) {
+      console.log(`ℹ️ Multiple colors, single variant - attempting color detection for image ${imageIndex}`);
+      if (product.colors && product.colors.length > 0 && imageIndex < product.colors.length) {
+        const detectedColor = product.colors[imageIndex];
+        console.log(`🎯 Position-based color detection: ${detectedColor}`);
+        setSelectedColor(detectedColor);
+        return;
+      }
+    }
+    
+    // Only try complex detection if we have multiple colors AND variants AND variantImages structure
+    if (hasMultipleColors && hasMultipleVariants && product.variantImages) {
       const imageUrl = product.images[imageIndex];
       
       // Strategy 1: Check variantImages structure for exact matches
@@ -1123,19 +1157,21 @@ const ProductDetail = () => {
             </div>            {/* Thumbnail Gallery - Always show for better UX */}
             <div className="grid grid-cols-5 gap-2 lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
               {product.images && product.images.length > 0 ? (
-                product.images.map((image, idx) => (
-                  <button
+                product.images.map((image, idx) => (                  <button
                     key={idx}
-                    onClick={() => {
-                      console.log(`Thumbnail ${idx} clicked`);
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      console.log(`Thumbnail ${idx} clicked - immediate response`);
                       handleImageClick(idx);
                     }}
-                    className={`aspect-square rounded-md overflow-hidden border-2 flex-shrink-0 transition-all duration-200 hover:shadow-md cursor-pointer relative ${
+                    className={`product-thumbnail aspect-square rounded-md overflow-hidden border-2 flex-shrink-0 transition-all duration-200 hover:shadow-md cursor-pointer relative ${
                       selectedImage === idx
-                        ? "border-ntan-red shadow-md ring-2 ring-ntan-red/20"
+                        ? "selected border-ntan-red shadow-md ring-2 ring-ntan-red/20"
                         : "border-transparent hover:border-gray-300"
                     }`}
                     type="button"
+                    aria-label={`View image ${idx + 1} of ${product.name}`}
                   >
                     <img
                       src={image}
