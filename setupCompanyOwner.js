@@ -28,7 +28,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Get MongoDB connection string
-const MONGODB_URI = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb+srv://himanshu:FiiGVU6NqpzzD8Q4@sher.svcm4sg.mongodb.net/n_tan?retryWrites=true&w=majority&appName=Sherdb';
+const MONGODB_URI = process.env.MONGO_URI || process.env.MONGODB_URI || 'ongodb://localhost:27017/ntandb';
 
 // Company owner constants
 const COMPANY_OWNER_EMAIL = process.env.COMPANY_OWNER_EMAIL || 'owner@company.com';

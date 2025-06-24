@@ -53,7 +53,7 @@ npm run reset:db
 You can customize the setup by setting these environment variables:
 
 ```
-MONGODB_URI=mongodb+srv://himanshu:FiiGVU6NqpzzD8Q4@sher.svcm4sg.mongodb.net/n_tan?retryWrites=true&w=majority&appName=Sherdb
+MONGODB_URI=ongodb://localhost:27017/ntandb
 COMPANY_OWNER_EMAIL=owner@company.com
 COMPANY_OWNER_PASSWORD=company123
 CLEAR_DATABASE=true  # Only for complete database clearing

@@ -31,6 +31,138 @@ import {
 } from "@/components/ui/dialog";
 import WishlistButton from "@/components/WishlistButton";
 
+// Shimmer Loading Components
+const ShimmerBox = ({ className = "", children }: { className?: string; children?: React.ReactNode }) => (
+  <div className={`animate-pulse bg-gray-200 rounded ${className}`}>
+    {children}
+  </div>
+);
+
+const ProductImageShimmer = () => (
+  <div className="sticky-product-images lg:max-h-[calc(100vh-2rem)] lg:overflow-hidden order-1 lg:order-none lg:pr-6">
+    {/* Main Image Shimmer */}
+    <div className="mb-4 aspect-square relative overflow-hidden rounded-xl border border-gray-200 lg:max-h-[60vh] lg:aspect-auto">
+      <ShimmerBox className="w-full h-full" />
+    </div>
+    
+    {/* Thumbnail Gallery Shimmer */}
+    <div className="grid grid-cols-5 gap-2 lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
+      {Array.from({ length: 5 }).map((_, idx) => (
+        <ShimmerBox key={idx} className="aspect-square rounded-md" />
+      ))}
+    </div>
+  </div>
+);
+
+const ProductInfoShimmer = () => (
+  <div className="lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pl-6 product-detail-scroll order-2 lg:order-none">
+    <div className="product-info-section space-y-6">
+      {/* Product Name Shimmer */}
+      <ShimmerBox className="h-8 w-3/4" />
+      
+      {/* Rating Shimmer */}
+      <div className="flex items-center gap-2">
+        <ShimmerBox className="h-4 w-24" />
+        <ShimmerBox className="h-4 w-16" />
+      </div>
+      
+      {/* Price Shimmer */}
+      <div className="space-y-2">
+        <ShimmerBox className="h-8 w-32" />
+        <ShimmerBox className="h-4 w-40" />
+      </div>
+      
+      {/* Description Shimmer */}
+      <div className="space-y-2">
+        <ShimmerBox className="h-5 w-24" />
+        <ShimmerBox className="h-4 w-full" />
+        <ShimmerBox className="h-4 w-full" />
+        <ShimmerBox className="h-4 w-2/3" />
+      </div>
+      
+      {/* Stock Status Shimmer */}
+      <ShimmerBox className="h-5 w-20" />
+      
+      {/* Color Selection Shimmer */}
+      <div className="space-y-3">
+        <ShimmerBox className="h-5 w-16" />
+        <div className="flex gap-2">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <ShimmerBox key={idx} className="h-10 w-16" />
+          ))}
+        </div>
+      </div>
+      
+      {/* Size/Variant Selection Shimmer */}
+      <div className="space-y-3">
+        <ShimmerBox className="h-5 w-16" />
+        <div className="flex gap-2">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <ShimmerBox key={idx} className="h-10 w-12" />
+          ))}
+        </div>
+      </div>
+      
+      {/* Quantity Shimmer */}
+      <div className="space-y-3">
+        <ShimmerBox className="h-5 w-20" />
+        <ShimmerBox className="h-10 w-32" />
+      </div>
+      
+      {/* Action Buttons Shimmer */}
+      <div className="flex gap-4">
+        <ShimmerBox className="h-11 w-32" />
+        <ShimmerBox className="h-11 w-24" />
+        <ShimmerBox className="h-11 w-11" />
+        <ShimmerBox className="h-11 w-11" />
+      </div>
+      
+      {/* Shipping Info Shimmer */}
+      <div className="space-y-3">
+        {Array.from({ length: 3 }).map((_, idx) => (
+          <div key={idx} className="flex items-start gap-3">
+            <ShimmerBox className="w-5 h-5 mt-0.5 flex-shrink-0" />
+            <div className="flex-1 space-y-1">
+              <ShimmerBox className="h-4 w-24" />
+              <ShimmerBox className="h-3 w-40" />
+            </div>
+          </div>
+        ))}
+      </div>
+      
+      {/* Specifications Shimmer */}
+      <div className="mt-16 space-y-6">
+        <ShimmerBox className="h-8 w-40" />
+        <div className="space-y-2">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="py-2 grid grid-cols-2 gap-4">
+              <ShimmerBox className="h-4" />
+              <ShimmerBox className="h-4" />
+            </div>
+          ))}
+        </div>
+      </div>
+      
+      {/* Reviews Shimmer */}
+      <div className="mt-16 space-y-6">
+        <ShimmerBox className="h-8 w-32" />
+        <div className="space-y-4">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="space-y-2">
+              <div className="flex items-center gap-2">
+                <ShimmerBox className="h-4 w-16" />
+                <ShimmerBox className="h-4 w-24" />
+              </div>
+              <ShimmerBox className="h-4 w-full" />
+              <ShimmerBox className="h-4 w-2/3" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 // Define a unified Product interface
 interface Product {
   id: string | number;
@@ -213,6 +345,7 @@ const DescriptionPreviewModal = ({
 const ProductDetail = () => {
   const { id } = useParams();
   const [product, setProduct] = useState<Product>(productData);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedColor, setSelectedColor] = useState(product.colors[0]);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
@@ -252,23 +385,27 @@ const ProductDetail = () => {
       }
     } catch (error) {
       console.error("Error loading review count:", error);
-    }
-  };
+    }  };
   
   // Update calls to loadReviewsCount with the new function
   useEffect(() => {
     if (!id) {
       console.log("ProductDetail - No product ID provided, using mock data");
       setProduct(productData);
+      setIsLoading(false);
       return;
     }
-    
-    const fetchProductFromAPI = async () => {
+      const fetchProductFromAPI = async () => {
       try {
+        setIsLoading(true);
         console.log("ProductDetail - Fetching product with ID:", id);
         
-        // Fetch the product from the API
-        const response = await fetch(`/api/products/${id}`);
+        // Simulate minimum loading time for better UX
+        const fetchPromise = fetch(`/api/products/${id}`);
+        const minLoadingTime = new Promise(resolve => setTimeout(resolve, 800));
+        
+        // Wait for both the API call and minimum loading time
+        const [response] = await Promise.all([fetchPromise, minLoadingTime]);
         
         if (!response.ok) {
           throw new Error(`Failed to fetch product: ${response.status}`);
@@ -321,8 +458,7 @@ const ProductDetail = () => {
           specifications: productData.specifications || [],
           specificationSections: productData.specificationSections || []
         };
-        
-        setProduct(enrichedProduct);
+          setProduct(enrichedProduct);
         setSelectedImage(initialSelectedImage);
         
         // Initialize selected variant based on product variant structure
@@ -334,6 +470,9 @@ const ProductDetail = () => {
         
         // Load reviews count for this product
         fetchAndUpdateReviewCount(id.toString());
+        
+        // Set loading to false after successful fetch
+        setIsLoading(false);
         
       } catch (error) {
         console.error("Error fetching product from API:", error);
@@ -371,8 +510,7 @@ const ProductDetail = () => {
               productImages = [foundProduct.image];
             }
               // Set initial selected image to default image if available
-            const initialSelectedImage = 
-              foundProduct.defaultImageIndex !== undefined && 
+            const initialSelectedImage =              foundProduct.defaultImageIndex !== undefined && 
               foundProduct.defaultImageIndex >= 0 && 
               foundProduct.defaultImageIndex < productImages.length
                 ? foundProduct.defaultImageIndex
@@ -409,9 +547,9 @@ const ProductDetail = () => {
             } else if (enrichedProduct.sizes && enrichedProduct.sizes.length > 0) {
               setSelectedVariant(enrichedProduct.sizes[0]);
             }
-            
-            // Load reviews count for this product
+              // Load reviews count for this product
             fetchAndUpdateReviewCount(id.toString());
+            setIsLoading(false);
             return;
           }
         }
@@ -423,7 +561,7 @@ const ProductDetail = () => {
       console.log("ProductDetail - Using mock product data");
       setProduct(productData);
       fetchAndUpdateReviewCount(id?.toString() || "1");
-    };
+      setIsLoading(false);    };
     
     // First try to fetch from API
     fetchProductFromAPI();
@@ -434,7 +572,8 @@ const ProductDetail = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
-    // Update selected color and variant when product changes
+  
+  // Update selected color and variant when product changes
   useEffect(() => {
     if (product.colors && product.colors.length > 0 && !selectedColor) {
       console.log("🔧 Initializing color:", product.colors[0]);
@@ -1046,19 +1185,30 @@ const ProductDetail = () => {
 
   return (
     <>
-      <Navbar />        <div className="container mx-auto py-8 px-4">
-        {/* Breadcrumbs */}
-        {/* <div className="mb-8">
-          <div className="flex items-center gap-1 text-sm text-gray-500">
-            <span className="hover:text-ntan-red"><Link to="/">Home</Link></span>
-            <ChevronRight className="h-4 w-4" />
-            <span className="hover:text-ntan-red"><Link to={`/category/${product.category}`}>{product.category}</Link></span>
-            <ChevronRight className="h-4 w-4" />
-            <span className="text-gray-700 font-medium">{product.name}</span>
+      <Navbar />
+      <div className="container mx-auto py-8 px-4">
+        {isLoading ? (
+          // Show shimmer loading state
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:divide-x lg:divide-gray-200">
+            <ProductImageShimmer />
+            <ProductInfoShimmer />
           </div>
-        </div> */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:divide-x lg:divide-gray-200">          {/* Product Images - Fixed Position */}
-          <div className="sticky-product-images lg:max-h-[calc(100vh-2rem)] lg:overflow-hidden order-1 lg:order-none lg:pr-6">
+        ) : (
+          // Show actual product content
+          <>
+            {/* Breadcrumbs */}
+            {/* <div className="mb-8">
+              <div className="flex items-center gap-1 text-sm text-gray-500">
+                <span className="hover:text-ntan-red"><Link to="/">Home</Link></span>
+                <ChevronRight className="h-4 w-4" />
+                <span className="hover:text-ntan-red"><Link to={`/category/${product.category}`}>{product.category}</Link></span>
+                <ChevronRight className="h-4 w-4" />
+                <span className="text-gray-700 font-medium">{product.name}</span>
+              </div>
+            </div> */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:divide-x lg:divide-gray-200">
+              {/* Product Images - Fixed Position */}
+              <div className="sticky-product-images lg:max-h-[calc(100vh-2rem)] lg:overflow-hidden order-1 lg:order-none lg:pr-6">
             {/* Enhanced Debug info - remove this in production */}
             {/* Debug Panel - Commented out for production */}
             {/* {process.env.NODE_ENV === 'development' && (
@@ -1428,10 +1578,11 @@ const ProductDetail = () => {
             {/* Product Reviews */}
             <div className="mt-16">
               <ProductDetailReviews />
-            </div>
-            </div>
+            </div>            </div>
           </div>
-        </div>
+            </div>
+          </>
+        )}
       </div>
       
       {/* Image Modal for fullscreen viewing */}
@@ -1455,3 +1606,168 @@ const ProductDetail = () => {
 };
 
 export default ProductDetail;
+const ProductDetailSkeleton = () => {
+  return (
+    <div className="container mx-auto py-8 px-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:divide-x lg:divide-gray-200">
+        {/* Product Images Skeleton - Fixed Position */}
+        <div className="sticky-product-images lg:max-h-[calc(100vh-2rem)] lg:overflow-hidden order-1 lg:order-none lg:pr-6">
+          {/* Main Image Skeleton */}
+          <div className="mb-4 aspect-square relative overflow-hidden rounded-xl border border-gray-200 lg:max-h-[60vh] lg:aspect-auto">
+            <div className="w-full h-full shimmer-skeleton lg:max-h-[60vh]"></div>
+            {/* Zoom button skeleton */}
+            <div className="absolute bottom-4 right-4 w-10 h-10 shimmer-circle"></div>
+          </div>
+
+          {/* Thumbnail Gallery Skeleton */}
+          <div className="grid grid-cols-5 gap-2 lg:max-h-[30vh] lg:overflow-y-auto product-detail-scroll">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="aspect-square rounded-md overflow-hidden border-2 border-transparent flex-shrink-0"
+              >
+                <div className="w-full h-full shimmer-skeleton"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Product Info Skeleton - Scrollable */}
+        <div className="lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pl-6 product-detail-scroll order-2 lg:order-none">
+          <div className="product-info-section">
+            {/* Title Skeleton */}
+            <div className="h-8 w-3/4 shimmer-skeleton mb-2"></div>
+            
+            {/* Ratings Skeleton */}
+            <div className="flex items-center gap-2 mb-4">
+              <div className="flex gap-1">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="w-4 h-4 shimmer-skeleton"></div>
+                ))}
+              </div>
+              <div className="h-4 w-20 shimmer-skeleton"></div>
+            </div>
+            
+            {/* Price Skeleton */}
+            <div className="mb-6">
+              <div className="flex items-center gap-2 mb-1">
+                <div className="h-8 w-24 shimmer-skeleton"></div>
+                <div className="h-6 w-20 shimmer-skeleton"></div>
+                <div className="h-6 w-16 shimmer-skeleton"></div>
+              </div>
+              <div className="h-4 w-32 shimmer-skeleton"></div>
+            </div>
+            
+            {/* Description Skeleton */}
+            <div className="mb-6">
+              <div className="h-5 w-20 shimmer-skeleton mb-2"></div>
+              <div className="space-y-2">
+                <div className="h-4 w-full shimmer-skeleton"></div>
+                <div className="h-4 w-full shimmer-skeleton"></div>
+                <div className="h-4 w-3/4 shimmer-skeleton"></div>
+              </div>
+              <div className="h-4 w-16 shimmer-skeleton mt-1"></div>
+            </div>
+            
+            {/* Stock Status Skeleton */}
+            <div className="mb-6">
+              <div className="h-5 w-16 shimmer-skeleton"></div>
+            </div>
+
+            {/* Color Selection Skeleton */}
+            <div className="variant-selection-group">
+              <div className="h-5 w-12 shimmer-skeleton mb-2"></div>
+              <div className="variant-options">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="h-8 w-16 shimmer-button"></div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Size/Variant Selection Skeleton */}
+            <div className="variant-selection-group">
+              <div className="h-5 w-16 shimmer-skeleton mb-2"></div>
+              <div className="variant-options">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="h-8 w-12 shimmer-button"></div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Quantity Skeleton */}
+            <div className="mb-6">
+              <div className="h-5 w-16 shimmer-skeleton mb-2"></div>
+              <div className="flex items-center">
+                <div className="h-10 w-10 shimmer-skeleton rounded-md mr-2"></div>
+                <div className="h-10 w-12 shimmer-skeleton mr-2"></div>
+                <div className="h-10 w-10 shimmer-skeleton rounded-md"></div>
+              </div>
+            </div>
+            
+            {/* Action Buttons Skeleton */}
+            <div className="mt-8 flex flex-wrap gap-4">
+              <div className="h-10 w-32 shimmer-button"></div>
+              <div className="h-10 w-24 shimmer-button"></div>
+              <div className="h-10 w-10 shimmer-circle"></div>
+              <div className="h-10 w-10 shimmer-circle"></div>
+            </div>
+            
+            {/* Shipping & Returns Skeleton */}
+            <div className="mt-8 space-y-3">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="flex items-start gap-3">
+                  <div className="w-5 h-5 mt-0.5 shimmer-skeleton flex-shrink-0"></div>
+                  <div className="flex-1">
+                    <div className="h-5 w-24 shimmer-skeleton mb-1"></div>
+                    <div className="h-4 w-40 shimmer-skeleton"></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            
+            {/* Product Specifications Skeleton */}
+            <div className="mt-16">
+              <div className="h-7 w-32 shimmer-skeleton mb-6"></div>
+              <div className="space-y-4">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="py-2 grid grid-cols-2 border-b border-gray-100">
+                    <div className="h-4 w-20 shimmer-skeleton"></div>
+                    <div className="h-4 w-32 shimmer-skeleton"></div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Product Reviews Skeleton */}
+            <div className="mt-16">
+              <div className="h-7 w-24 shimmer-skeleton mb-6"></div>
+              <div className="space-y-6">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="border-b border-gray-200 pb-6">
+                    <div className="flex items-start gap-3 mb-3">
+                      <div className="w-10 h-10 shimmer-circle"></div>
+                      <div className="flex-1">
+                        <div className="h-4 w-24 shimmer-skeleton mb-1"></div>
+                        <div className="h-3 w-16 shimmer-skeleton"></div>
+                      </div>
+                      <div className="flex gap-1">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <div key={i} className="w-4 h-4 shimmer-skeleton"></div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="h-5 w-40 shimmer-skeleton mb-2"></div>
+                    <div className="space-y-2">
+                      <div className="h-4 w-full shimmer-skeleton"></div>
+                      <div className="h-4 w-5/6 shimmer-skeleton"></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

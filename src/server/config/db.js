@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const connectDB = async () => {
   try {
     // Use MONGO_URI for consistency with environment variables
-    const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb+srv://himanshu:FiiGVU6NqpzzD8Q4@sher.svcm4sg.mongodb.net/n_tan?retryWrites=true&w=majority&appName=Sher';
+    const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'ongodb://localhost:27017/ntan';
     const conn = await mongoose.connect(mongoUri, {
       // Options are now included by default in mongoose 6+
     });
